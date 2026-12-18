@@ -38,6 +38,7 @@ These pages are also in the panel itself, for the version you have installed: **
 - [Disk space](disk.md): where the space has gone, warnings at 85% and 95%, and freeing some up.
 - [Updating Flytower](updating.md): self-update, going back, update badges, and upgrading old installs.
 - [Troubleshooting](troubleshooting.md): logs, SSH, and getting the panel itself back.
+- [API keys and service accounts](api-keys.md): scripts, bots and assistants using the API, with only the access you give them.
 
 ## How it fits together
 
