@@ -11,7 +11,12 @@ all-features = false
 # To accept one, add its ID to `ignore` with a reason.
 version = 2
 yanked = "deny"
-ignore = []
+ignore = [
+  # curve25519-dalek 4.1.3 (through ed25519-dalek, release signatures): the bug is only in its
+  # AVX-512 backend, which 4.x enables only on nightly. We build on stable (rust-toolchain.toml),
+  # and only check signatures against our own key. Drop once ed25519-dalek moves to dalek 5.
+  { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend is nightly-only in 4.x; we build on stable" },
+]
 
 [licenses]
 version = 2
