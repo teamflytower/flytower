@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PowerConfirmModal from '~/components/PowerConfirmModal.vue'
+
 /** System, Addresses: one address for every server through the hostname router (#76). */
 interface Messages {
   unknownMotd: string
@@ -18,7 +20,10 @@ interface RouterState {
     unknown: number
     refused: number
     active: number
+    listening?: boolean
   } | null
+  /** Set while the router can't take its port yet (#323). */
+  waiting: { port: number; servers: { name: string; displayName: string }[] } | null
   addresses: { name: string; real: boolean; afterRestart: boolean }[]
 }
 interface Moved {
@@ -64,6 +69,54 @@ const turnOn = () =>
 const turnOff = () => post({ enabled: false }, 'Every server has its own port again', true)
 const saveMessages = () => post({ messages: messages.value }, 'Messages saved', false)
 const resetMessages = () => data.value && (messages.value = { ...data.value.defaults })
+
+// While the router waits for its port, check again shortly after a server it may be waiting
+// on changes state: the router tries the port every two seconds.
+const can = useCan()
+const live = useLiveStatuses()
+let recheck: ReturnType<typeof setTimeout> | null = null
+watch(
+  () => data.value?.waiting?.servers.map((s) => live.value[s.name]).join(),
+  (now, before) => {
+    if (!data.value?.waiting || now === before) return
+    if (recheck) clearTimeout(recheck)
+    recheck = setTimeout(() => void refresh(), 3000)
+  },
+)
+onBeforeUnmount(() => recheck && clearTimeout(recheck))
+
+function waitingTitle(w: NonNullable<RouterState['waiting']>) {
+  const names = w.servers.map((s) => s.displayName)
+  if (!names.length) return `Waiting for port ${w.port} to be free`
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `Waiting for ${who} to free port ${w.port}`
+}
+function waitingDescription(w: NonNullable<RouterState['waiting']>) {
+  if (w.servers.length === 1)
+    return "It moves off at its next restart. Until then, players can't join through the router."
+  if (w.servers.length)
+    return "They move off at their next restart. Until then, players can't join through the router."
+  return "Something else on this machine is using the port. Players can't join through the router until it stops; the router takes the port by itself as soon as it is free."
+}
+
+const confirm = useOverlay().create(PowerConfirmModal)
+const restarting = ref<string | null>(null)
+async function restart(s: { name: string; displayName: string }) {
+  if (!(await confirm.open({ action: 'restart', displayName: s.displayName }))) return
+  restarting.value = s.name
+  try {
+    await $fetch(`/api/servers/${s.name}/restart`, { method: 'POST' })
+    toast.add({ title: `${s.displayName} is restarting`, color: 'success' })
+  } catch (err) {
+    toast.add({
+      title: `Couldn't restart ${s.displayName}`,
+      description: errorMessage(err),
+      color: 'error',
+    })
+  } finally {
+    restarting.value = null
+  }
+}
 
 function realAddress(name: string) {
   const a = data.value?.addresses.find((x) => x.name === name)
@@ -132,6 +185,29 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
               '. Players reach them again once they restart.'
             "
           />
+          <UAlert
+            v-if="data.waiting"
+            color="warning"
+            variant="subtle"
+            icon="i-lucide-hourglass"
+            data-e2e="router-waiting"
+            :title="waitingTitle(data.waiting)"
+            :description="waitingDescription(data.waiting)"
+          >
+            <template v-if="data.waiting.servers.some((s) => can('server.power', s.name))" #actions>
+              <UButton
+                v-for="s in data.waiting.servers.filter((x) => can('server.power', x.name))"
+                :key="s.name"
+                :label="`Restart ${s.displayName}`"
+                icon="i-lucide-rotate-cw"
+                color="warning"
+                variant="outline"
+                size="sm"
+                :loading="restarting === s.name"
+                @click="restart(s)"
+              />
+            </template>
+          </UAlert>
           <div v-if="data.status" data-e2e="router-status">
             <table class="w-full text-left">
               <thead class="text-muted">
