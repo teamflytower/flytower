@@ -93,7 +93,7 @@ describe('tokens', () => {
     const { db, owner } = setup()
     const { token } = createKey(db, owner, everything, owner)
     const row = db.select().from(schema.apiKeys).get()!
-    expect(JSON.stringify(row)).not.toContain(token.split('_')[2]!)
+    expect(JSON.stringify(row)).not.toContain(token.slice('fty_'.length + 11))
     expect(row.secretHash).toHaveLength(64)
   })
 
