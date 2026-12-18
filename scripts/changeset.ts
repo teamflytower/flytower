@@ -238,20 +238,23 @@ function flag(args: string[], name: string): string | undefined {
   return i >= 0 ? args[i + 1] : undefined
 }
 
-function ask(question: string, choices?: readonly string[]): string {
+function ask(name: string, question: string, choices?: readonly string[]): string {
   const hint = choices ? ` (${choices.join(', ')})` : ''
   for (;;) {
-    const answer = (prompt(`${question}${hint}:`) ?? '').trim()
-    if (answer && (!choices || choices.includes(answer))) return answer
-    if (!choices && question.startsWith('Issue')) return answer
+    const raw = prompt(`${question}${hint}:`)
+    // No terminal to ask on (a script, a hook, CI): say which flag is missing.
+    if (raw === null) throw new Error(`pass --${name}`)
+    const answer = raw.trim()
+    if (name === 'issue' || (answer && (!choices || choices.includes(answer)))) return answer
   }
 }
 
 async function create(args: string[]) {
-  const type = (flag(args, 'type') ?? ask('Type', TYPES)) as ChangeType
-  const area = flag(args, 'area') ?? ask('Area', AREAS)
-  const issue = flag(args, 'issue') ?? (flag(args, 'message') ? '' : ask('Issue number, if any'))
-  const text = flag(args, 'message') ?? ask('What changed, for people running Flytower')
+  const type = (flag(args, 'type') ?? ask('type', 'Type', TYPES)) as ChangeType
+  const area = flag(args, 'area') ?? ask('area', 'Area', AREAS)
+  const issue =
+    flag(args, 'issue') ?? (flag(args, 'message') ? '' : ask('issue', 'Issue number, if any'))
+  const text = flag(args, 'message') ?? ask('message', 'What changed, for people running Flytower')
   // Parse what was given, so a bad type, area or issue fails here rather than in CI.
   const draft = `---\ntype: ${type}\narea: ${area}\n${issue ? `issue: ${issue}\n` : ''}---\n${text}\n`
   const parsed = parseChangeset(`${DIR}/new.md`, draft)
