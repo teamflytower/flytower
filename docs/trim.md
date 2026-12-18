@@ -1,4 +1,5 @@
 ---
+description: 'Shrink a Minecraft world by trimming chunks players barely visited, so the world, its backups and its web map all take less space.'
 section: Running servers
 order: 19
 since: '1.5.0'
@@ -37,6 +38,12 @@ The same rules are in the server's YAML under `world.trim`, so they travel with 
 3. Press **Trim**. After your passkey, Flytower checks there's room on the disk, takes a backup of the whole server (tick **Keep the backup forever** to keep it past retention), stops the server, trims, and starts it again. Players are disconnected until the server is back up.
 
 The web map notices the changed region files and redraws by itself. If you've turned on **Unused chunks were trimmed** in [notifications](notifications.md), you're told how many chunks went and how much space came back.
+
+## On a schedule
+
+Once you trust what the preview shows, a server can trim itself, for example at 04:00 on the 1st of each month. Press :ui{anchor="trim.schedule"} (or add a **Trim unused chunks** task under **Settings**, **Schedules**). It's a [scheduled task](schedules.md#trimming) like a restart: players are warned first, then it does exactly what the **Trim** button does, with the rules saved here. The card says when the next one is due.
+
+A trim can run at most once a day. Scheduling one, or running it from the Schedules list, needs permission to change the world as well as the schedules.
 
 ## On the map
 

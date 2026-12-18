@@ -1,6 +1,7 @@
 /**
- * Scheduled tasks: each server's restarts, console commands and announcements, armed on the
- * cron timers and run one at a time per server, under the same lock as backups and changes.
+ * Scheduled tasks: each server's restarts, console commands, announcements and chunk trims,
+ * armed on the cron timers and run one at a time per server, under the same lock as backups
+ * and changes.
  */
 import { asc, eq } from 'drizzle-orm'
 import {
@@ -14,7 +15,7 @@ import {
 import { schema, type Db } from '../db'
 import type { Bus } from '../jobs/bus'
 import type { Notifier } from '../notify/types'
-import { scheduleActions, type Outcome } from './actions'
+import { scheduleActions, Skipped, type ActionContext, type Outcome } from './actions'
 import { RestartCancelled } from './restart'
 import { CronTimers, nextRun } from './timers'
 
@@ -22,16 +23,6 @@ type Row = typeof schema.schedules.$inferSelect
 
 export class ScheduleError extends Error {
   override name = 'ScheduleError'
-}
-
-/** A run that didn't happen, and whether that counts as a failure (`ok` false) or not (null). */
-class Skipped extends Error {
-  constructor(
-    message: string,
-    public ok: false | null,
-  ) {
-    super(message)
-  }
 }
 
 export interface ScheduleDeps {
@@ -47,6 +38,17 @@ export interface ScheduleDeps {
   isRunning: (server: string) => Promise<boolean>
   /** The panel's normal restart; resolves once the server is running again. */
   restart: (server: string) => Promise<void>
+  /**
+   * Trims the server's unused chunks with its saved rules, as the World tab's job does, and
+   * resolves with what it did. It takes the server's lock itself, before its first await, so
+   * it is called only once the lock is free. Throws if the job fails.
+   */
+  trim?: (server: string) => Promise<string>
+  /**
+   * While a trim preview is looking at the server's world, a promise that settles when it
+   * ends; otherwise null. A trim can't start during one, so a scheduled trim waits for it.
+   */
+  trimPreview?: (server: string) => Promise<unknown> | null
   notify?: Notifier
   /** Gets `schedules:<server>` with the server's tasks whenever a run starts or ends. */
   bus?: Bus
@@ -180,19 +182,27 @@ export class ScheduleService {
   }
 
   /**
-   * Runs a task now. A restart still counts down its warnings first. Returns at once; the
-   * result lands on the task.
+   * Runs a task now. A restart or trim still counts down its warnings first. Returns at once;
+   * the result lands on the task.
    */
   runNow(server: string, id: number, userId: number): { done: Promise<void> } {
     const row = this.rows(server).find((r) => r.id === id)
     if (!row) throw new ScheduleError('No such task.')
     if (this.running.has(id)) throw new ScheduleError('That task is already running.')
     const at = this.now() + leadMs(row)
-    return { done: this.run(id, at, userId) }
+    return { done: this.run(id, at, userId, true) }
   }
 
-  /** Runs a task due at `at` (a restart's own time; its countdown starts before). */
-  async run(id: number, at: number, userId: number | null): Promise<void> {
+  /** The kind of a server's task, or null if there's no such task. */
+  kindOf(server: string, id: number): TaskView['kind'] | null {
+    return this.rows(server).find((r) => r.id === id)?.kind ?? null
+  }
+
+  /**
+   * Runs a task due at `at` (a restart's or trim's own time; its countdown starts before).
+   * `now` is a Run now: a trim of a stopped server then starts straight away.
+   */
+  async run(id: number, at: number, userId: number | null, now = false): Promise<void> {
     const row = this.rows().find((r) => r.id === id)
     if (!row || this.running.has(id)) return
     const server = row.server
@@ -202,11 +212,12 @@ export class ScheduleService {
     let release: (() => void) | null = null
     let outcome: Outcome
     try {
-      if (scheduleActions.get(row.kind).lateLock) {
+      const action = scheduleActions.get(row.kind)
+      if (action.lock === 'late') {
         // The countdown runs without the lock, so a backup due meanwhile still happens. The
         // lock is taken only to save and restart, waiting for anything that has it then.
         outcome = (await this.deps.isRunning(server))
-          ? await this.execute(row, at, abort.signal, async (signal) => {
+          ? await this.execute(row, at, abort.signal, now, async (signal) => {
               release = await this.claim(server, signal)
               if (!release) throw new Skipped(this.busyResult(), false)
               if (!(await this.deps.isRunning(server))) {
@@ -214,12 +225,14 @@ export class ScheduleService {
               }
             })
           : { ok: null, result: "Skipped: the server wasn't running" }
+      } else if (action.lock === 'self') {
+        outcome = await this.execute(row, at, abort.signal, now)
       } else {
         release = await this.claim(server, abort.signal)
         outcome = !release
           ? { ok: false, result: this.busyResult() }
           : (await this.deps.isRunning(server))
-            ? await this.execute(row, at, abort.signal)
+            ? await this.execute(row, at, abort.signal, now)
             : { ok: null, result: "Skipped: the server wasn't running" }
       }
     } catch (err) {
@@ -237,9 +250,12 @@ export class ScheduleService {
     this.publish(server)
   }
 
+  private busyMinutes() {
+    return Math.round((this.deps.busyWaitMs ?? BUSY_WAIT_MS) / 60_000)
+  }
+
   private busyResult() {
-    const minutes = Math.round((this.deps.busyWaitMs ?? BUSY_WAIT_MS) / 60_000)
-    return `Skipped: a backup or change was still running after ${minutes} minutes`
+    return `Skipped: a backup or change was still running after ${this.busyMinutes()} minutes`
   }
 
   /**
@@ -266,7 +282,39 @@ export class ScheduleService {
     }
   }
 
-  /** Calls off a restart's countdown. Commands and announcements are over too fast to stop. */
+  /**
+   * Waits until nothing holds the server's lock, without taking it. False if it never frees;
+   * throws RestartCancelled if the run is called off while waiting.
+   */
+  private async waitFree(server: string, signal?: AbortSignal): Promise<boolean> {
+    const deadline = this.now() + (this.deps.busyWaitMs ?? BUSY_WAIT_MS)
+    const aborted = new Promise<void>((resolve) =>
+      signal?.addEventListener('abort', () => resolve(), { once: true }),
+    )
+    for (;;) {
+      if (signal?.aborted) throw new RestartCancelled('Cancelled')
+      if (this.trimFree(server)) return true
+      const left = deadline - this.now()
+      if (left <= 0) return false
+      const preview = this.deps.trimPreview?.(server)
+      await Promise.race([
+        this.deps.lock.isBusy(server) ? this.deps.lock.whenFree(server) : never,
+        preview ? preview.then(noop, noop) : never,
+        this.sleep(left),
+        aborted,
+      ])
+    }
+  }
+
+  /** Whether a trim could start now: nothing holds the lock, and no preview is running. */
+  private trimFree(server: string) {
+    return !this.deps.lock.isBusy(server) && !this.deps.trimPreview?.(server)
+  }
+
+  /**
+   * Calls off a restart's or trim's countdown. Commands and announcements are over too fast to
+   * stop, and a trim that has started its job finishes.
+   */
   cancel(server: string, id: number) {
     const row = this.rows(server).find((r) => r.id === id)
     if (!row) throw new ScheduleError('No such task.')
@@ -279,22 +327,33 @@ export class ScheduleService {
     row: Row,
     at: number,
     signal: AbortSignal,
+    runNow: boolean,
     beforeChange?: (signal?: AbortSignal) => Promise<void>,
   ): Promise<Outcome> {
-    return scheduleActions.get(row.kind).run(
-      {
-        server: row.server,
-        rcon: (command) => this.deps.rcon(row.server, command),
-        restart: () => this.deps.restart(row.server),
-        now: this.now,
-        sleep: this.sleep,
-        colour: this.deps.colour?.(),
-        beforeChange,
+    const server = row.server
+    const trim = this.deps.trim
+    const ctx: ActionContext = {
+      server,
+      rcon: (command) => this.deps.rcon(server, command),
+      restart: () => this.deps.restart(server),
+      isRunning: () => this.deps.isRunning(server),
+      now: this.now,
+      sleep: this.sleep,
+      colour: this.deps.colour?.(),
+      runNow,
+      beforeChange,
+      isFree: () => this.trimFree(server),
+      waitFree: async (s?: AbortSignal) => {
+        if (!(await this.waitFree(server, s))) {
+          throw new Skipped(
+            `Skipped: a backup, change or trim preview was still running after ${this.busyMinutes()} minutes`,
+            false,
+          )
+        }
       },
-      toSpec(row),
-      at,
-      signal,
-    )
+      trim: trim && (() => trim(server)),
+    }
+    return scheduleActions.get(row.kind).run(ctx, toSpec(row), at, signal)
   }
 
   private record(row: Row, o: Outcome, userId: number | null) {
@@ -342,11 +401,14 @@ export class ScheduleService {
   }
 }
 
+const never = new Promise<void>(() => {})
+const noop = () => {}
+
 function toSpec(r: Row): TaskSpec {
   return { kind: r.kind, cron: r.cron, text: r.text, warn: r.warn, skipWhenEmpty: r.skipWhenEmpty }
 }
 
-/** How early a task's run starts, like a restart's longest warning. */
+/** How early a task's run starts, like a restart's or trim's longest warning. */
 function leadMs(r: Row): number {
   return scheduleActions.get(r.kind).leadMs?.(toSpec(r)) ?? 0
 }

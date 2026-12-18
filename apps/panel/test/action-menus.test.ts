@@ -187,6 +187,20 @@ describe('contentActions', () => {
       labels(contentActions({ ...base, item: { ...item, asked: false }, updateTo: null })),
     ).not.toContain('Remove…')
   })
+  test('offers switching off or on, but not for items another needs', () => {
+    const toggle = () => {}
+    expect(labels(contentActions({ ...base, toggle, item, updateTo: null }))).toContain(
+      'Switch off',
+    )
+    expect(
+      labels(
+        contentActions({ ...base, toggle, item: { ...item, enabled: false }, updateTo: null }),
+      ),
+    ).toContain('Switch on')
+    expect(
+      labels(contentActions({ ...base, toggle, item: { ...item, asked: false }, updateTo: null })),
+    ).not.toContain('Switch off')
+  })
 })
 
 describe('playerActions', () => {

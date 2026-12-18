@@ -1,4 +1,5 @@
 ---
+description: 'Every Minecraft server in Flytower can be written as one YAML spec. This reference lists each field, with an example and schema for your editor.'
 section: Running servers
 order: 17
 panelRoute:
@@ -220,13 +221,14 @@ The time zone the server's [scheduled tasks](schedules.md) run in, such as `Euro
 
 ### `schedules`
 
-Restarts, console commands and announcements the server runs by itself. See [Scheduled tasks](schedules.md). When present, the whole list is replaced (tasks that haven't changed keep their last run). Left out, the current tasks stay; write `schedules: []` to remove them all. Each item is one of:
+Restarts, console commands, announcements and chunk trims the server runs by itself. See [Scheduled tasks](schedules.md). When present, the whole list is replaced (tasks that haven't changed keep their last run). Left out, the current tasks stay; write `schedules: []` to remove them all. Each item is one of:
 
-| Item                                                 | Meaning                                                                                                                                                                                                                          |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `restart: '0 5 * * *'`                               | Restart at these times. `warn` lists when to warn players beforehand, like `[15m, 5m, 1m, 10s]` (the default), up to `2h`; `[]` for none. `skipWarningsWhenEmpty` (default `true`) restarts straight away when nobody is online. |
-| `command: save-all`<br>`cron: '*/30 * * * *'`        | Run a console command, without the slash. It can't be `stop`; use a restart instead.                                                                                                                                             |
-| `announce: 'Restart at 5am'`<br>`cron: '0 22 * * *'` | Show a line in everyone's chat, in gold or the brand colour. At most 256 characters.                                                                                                                                             |
+| Item                                                 | Meaning                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `restart: '0 5 * * *'`                               | Restart at these times. `warn` lists when to warn players beforehand, like `[15m, 5m, 1m, 10s]` (the default), up to `2h`; `[]` for none. `skipWarningsWhenEmpty` (default `true`) restarts straight away when nobody is online.                                      |
+| `command: save-all`<br>`cron: '*/30 * * * *'`        | Run a console command, without the slash. It can't be `stop`; use a restart instead.                                                                                                                                                                                  |
+| `announce: 'Restart at 5am'`<br>`cron: '0 22 * * *'` | Show a line in everyone's chat, in gold or the brand colour. At most 256 characters.                                                                                                                                                                                  |
+| `trim: '0 4 1 * *'`                                  | [Trim unused chunks](trim.md) with the rules in `world.trim`, after a backup, stopping the server while it runs. At most once a day. `warn` and `skipWarningsWhenEmpty` work as for a restart. Adding, changing or removing one needs permission to change the world. |
 
 Applying changed schedules never restarts the server. The plan lists tasks added and removed under **Schedules**.
 

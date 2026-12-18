@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import {
+  countsDown,
   describeCron,
+  ordinal,
   formatDuration,
   parseDuration,
   spokenDuration,
@@ -14,6 +16,9 @@ import {
 const { server } = useServerContext()
 const name = computed(() => server.value?.name ?? '')
 const toast = useToast()
+const can = useCan()
+const withElevation = useElevation()
+const canTrim = computed(() => can('world.manage', name.value))
 
 const { data, refresh } = await useFetch<SchedulesView>(
   () => `/api/servers/${name.value}/schedules`,
@@ -38,6 +43,7 @@ const KINDS: Record<TaskKind, { label: string; icon: string }> = {
   restart: { label: 'Restart', icon: 'i-lucide-rotate-cw' },
   command: { label: 'Command', icon: 'i-lucide-terminal' },
   announce: { label: 'Announcement', icon: 'i-lucide-megaphone' },
+  trim: { label: 'Trim unused chunks', icon: 'i-lucide-scissors' },
 }
 
 function when(at: string | null) {
@@ -47,13 +53,14 @@ function when(at: string | null) {
 
 function title(t: TaskSpec) {
   if (t.kind === 'restart') return 'Restart'
+  if (t.kind === 'trim') return 'Trim unused chunks'
   if (t.kind === 'command') return t.text ?? ''
   return `“${t.text ?? ''}”`
 }
 
 function detail(t: TaskSpec) {
   const parts = [describeCron(t.cron)]
-  if (t.kind === 'restart') {
+  if (countsDown(t.kind)) {
     parts.push(
       t.warn.length ? `warns ${t.warn.map(formatDuration).join(', ')} before` : 'no warnings',
     )
@@ -112,24 +119,31 @@ async function saveZone() {
   }
 }
 
-// Run now: a restart asks first, since it counts down and then restarts.
+// Run now: a restart or trim asks first, since it counts down and then stops the server. A
+// trim also asks for a passkey, like the World tab's Trim button.
 const confirming = ref<TaskView | null>(null)
 function askRun(t: TaskView) {
-  if (t.kind === 'restart') confirming.value = t
+  if (countsDown(t.kind)) confirming.value = t
   else void runNow(t)
 }
 async function runNow(t: TaskView) {
   confirming.value = null
   try {
-    data.value = await $fetch<SchedulesView>(
-      `/api/servers/${name.value}/schedules/${t.id}/run` as string,
-      { method: 'POST' },
-    )
+    const run = () =>
+      $fetch<SchedulesView>(`/api/servers/${name.value}/schedules/${t.id}/run` as string, {
+        method: 'POST',
+      })
+    data.value = t.kind === 'trim' ? await withElevation(run) : await run()
     toast.add({
-      title: t.kind === 'restart' ? 'Restart started' : 'Running it now',
+      title:
+        t.kind === 'restart'
+          ? 'Restart started'
+          : t.kind === 'trim'
+            ? 'Trim started'
+            : 'Running it now',
       description:
-        t.kind === 'restart' && t.warn.length
-          ? `Anyone online is warned first, and it restarts in ${spokenDuration(Math.max(...t.warn))}.`
+        countsDown(t.kind) && t.warn.length
+          ? `Anyone online is warned first, and the server ${t.kind === 'trim' ? 'stops to be trimmed' : 'restarts'} in ${spokenDuration(Math.max(...t.warn))}.`
           : undefined,
       color: 'success',
     })
@@ -144,7 +158,10 @@ async function cancel(t: TaskView) {
       `/api/servers/${name.value}/schedules/${t.id}/run` as string,
       { method: 'DELETE' },
     )
-    toast.add({ title: 'Restart called off', color: 'success' })
+    toast.add({
+      title: t.kind === 'trim' ? 'Trim called off' : 'Restart called off',
+      color: 'success',
+    })
   } catch (err) {
     toast.add({ title: "Couldn't call it off", description: errorMessage(err), color: 'error' })
   }
@@ -162,22 +179,31 @@ async function remove() {
 }
 
 // Add and edit
-type Preset = 'daily' | 'weekly' | 'hourly' | 'minutes' | 'custom'
-const presets = [
+type Preset = 'daily' | 'weekly' | 'monthly' | 'hourly' | 'minutes' | 'custom'
+const allPresets: { label: string; value: Preset }[] = [
   { label: 'Every day at…', value: 'daily' },
   { label: 'Every week on…', value: 'weekly' },
+  { label: 'Every month on…', value: 'monthly' },
   { label: 'Every hour', value: 'hourly' },
   { label: 'Every few minutes', value: 'minutes' },
   { label: 'Custom (cron)', value: 'custom' },
 ]
+// A trim runs at most once a day, so the hourly choices are left out for it.
+const presets = computed(() =>
+  form.kind === 'trim'
+    ? allPresets.filter((p) => p.value !== 'hourly' && p.value !== 'minutes')
+    : allPresets,
+)
+const monthDays = Array.from({ length: 28 }, (_, i) => ({ label: ordinal(i + 1), value: i + 1 }))
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
   (label, value) => ({ label, value }),
 )
-const kindItems = (Object.keys(KINDS) as TaskKind[]).map((k) => ({
-  label: KINDS[k].label,
-  value: k,
-  icon: KINDS[k].icon,
-}))
+// Only people who may trim the world can schedule a trim.
+const kindItems = computed(() =>
+  (Object.keys(KINDS) as TaskKind[])
+    .filter((k) => k !== 'trim' || canTrim.value)
+    .map((k) => ({ label: KINDS[k].label, value: k, icon: KINDS[k].icon })),
+)
 
 const editing = ref<{ index: number | null } | null>(null)
 const form = reactive({
@@ -186,6 +212,7 @@ const form = reactive({
   preset: 'daily' as Preset,
   time: '05:00',
   day: 0,
+  date: 1,
   minute: 0,
   every: 30,
   custom: '',
@@ -194,21 +221,22 @@ const form = reactive({
 })
 const pad = (n: string) => n.padStart(2, '0')
 
-function open(index: number | null) {
+function open(index: number | null, kind: TaskKind = 'restart') {
   const t = index === null ? null : tasks.value[index]
   Object.assign(form, {
-    kind: t?.kind ?? 'restart',
+    kind: t?.kind ?? kind,
     text: t?.text ?? '',
     preset: 'daily',
     time: '05:00',
     day: 0,
+    date: 1,
     minute: 0,
     every: 30,
     custom: t?.cron ?? '',
     warn: (t ? t.warn : [900, 300, 60, 10]).map(formatDuration).join(', '),
     skipWhenEmpty: t?.skipWhenEmpty ?? true,
   })
-  const c = t?.cron ?? '0 5 * * *'
+  const c = t?.cron ?? (form.kind === 'trim' ? '0 4 1 * *' : '0 5 * * *')
   let m: RegExpMatchArray | null
   if ((m = c.match(/^(\d{1,2}) (\d{1,2}) \* \* \*$/))) {
     form.preset = 'daily'
@@ -217,6 +245,10 @@ function open(index: number | null) {
     form.preset = 'weekly'
     form.time = `${pad(m[2]!)}:${pad(m[1]!)}`
     form.day = Number(m[3])
+  } else if ((m = c.match(/^(\d{1,2}) (\d{1,2}) ([1-9]|1\d|2[0-8]) \* \*$/))) {
+    form.preset = 'monthly'
+    form.time = `${pad(m[2]!)}:${pad(m[1]!)}`
+    form.date = Number(m[3])
   } else if ((m = c.match(/^(\d{1,2}) \* \* \* \*$/))) {
     form.preset = 'hourly'
     form.minute = Number(m[1])
@@ -235,6 +267,8 @@ const cron = computed(() => {
       return `${hm} * * *`
     case 'weekly':
       return `${hm} * * ${form.day}`
+    case 'monthly':
+      return `${hm} ${form.date} * *`
     case 'hourly':
       return `${form.minute} * * * *`
     case 'minutes':
@@ -279,13 +313,16 @@ watch(
 const formError = computed(() => {
   if (!cron.value) return 'Choose when it runs.'
   if (preview.value.error) return preview.value.error
-  if (form.kind !== 'restart' && !form.text.trim()) {
+  if (form.kind === 'trim' && (form.preset === 'hourly' || form.preset === 'minutes')) {
+    return 'A trim can run at most once a day.'
+  }
+  if (!countsDown(form.kind) && !form.text.trim()) {
     return form.kind === 'command' ? 'Type the command.' : 'Type the message.'
   }
   if (form.kind === 'command' && form.text.trim().startsWith('/')) {
     return 'Leave out the slash at the start.'
   }
-  if (form.kind === 'restart' && !warnings.value) {
+  if (countsDown(form.kind) && !warnings.value) {
     return 'Write warnings like 15m, 5m, 1m, 10s.'
   }
   return null
@@ -294,9 +331,9 @@ const formError = computed(() => {
 async function submit() {
   if (!editing.value || formError.value) return
   const task: TaskSpec =
-    form.kind === 'restart'
+    form.kind === 'restart' || form.kind === 'trim'
       ? {
-          kind: 'restart',
+          kind: form.kind,
           cron: cron.value,
           text: null,
           warn: warnings.value ?? [],
@@ -318,13 +355,19 @@ async function submit() {
     editing.value = null
   }
 }
+
+// The World tab's trim section links here with ?addTrim to add a scheduled trim.
+useOpenFromQuery('addTrim', () => {
+  if (canTrim.value) open(null, 'trim')
+})
 </script>
 
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
-        Restarts, commands and announcements that run by themselves. They're in the server's YAML as
+        Restarts, commands, announcements and chunk trims that run by themselves. They're in the
+        server's YAML as
         <code class="font-mono">schedules</code>.
       </p>
       <UButton
@@ -376,7 +419,7 @@ async function submit() {
               />
             </UTooltip>
             <UButton
-              v-if="t.running && t.kind === 'restart'"
+              v-if="t.running && countsDown(t.kind)"
               label="Call off"
               icon="i-lucide-circle-stop"
               size="xs"
@@ -454,8 +497,13 @@ async function submit() {
       <template #body>
         <form class="space-y-4" @submit.prevent="submit">
           <UFormField label="What">
-            <USelect v-model="form.kind" :items="kindItems" class="w-48" />
+            <USelect v-model="form.kind" :items="kindItems" class="w-56" />
           </UFormField>
+          <p v-if="form.kind === 'trim'" class="text-sm text-muted">
+            Trims with the rules saved under <strong>World</strong>, <strong>Tools</strong>, after a
+            safety backup, stopping the server while it runs. Use the preview there to check what
+            would go. At most once a day.
+          </p>
           <UFormField v-if="form.kind === 'command'" label="Command" help="Without the slash.">
             <UInput
               v-model="form.text"
@@ -480,7 +528,15 @@ async function submit() {
             <UFormField v-if="form.preset === 'weekly'" label="On">
               <USelect v-model="form.day" :items="days" class="w-36" />
             </UFormField>
-            <UFormField v-if="form.preset === 'daily' || form.preset === 'weekly'" label="At">
+            <UFormField v-if="form.preset === 'monthly'" label="On the">
+              <USelect v-model="form.date" :items="monthDays" class="w-28" />
+            </UFormField>
+            <UFormField
+              v-if="
+                form.preset === 'daily' || form.preset === 'weekly' || form.preset === 'monthly'
+              "
+              label="At"
+            >
               <UInput v-model="form.time" type="time" class="w-32" />
             </UFormField>
             <UFormField v-if="form.preset === 'hourly'" label="Minutes past">
@@ -506,7 +562,7 @@ async function submit() {
             >
           </p>
 
-          <template v-if="form.kind === 'restart'">
+          <template v-if="countsDown(form.kind)">
             <UFormField
               label="Warn players"
               help="How long before, like 15m, 5m, 1m, 10s. The last 10 seconds also show on screen. Leave it empty for no warnings."
@@ -515,13 +571,13 @@ async function submit() {
             </UFormField>
             <UCheckbox
               v-model="form.skipWhenEmpty"
-              label="Restart straight away when nobody is online"
+              :label="`${form.kind === 'trim' ? 'Trim' : 'Restart'} straight away when nobody is online`"
               description="Skips the countdown, so the restart can happen up to the first warning early."
             />
           </template>
 
           <p
-            v-if="formError && (form.text || form.custom || form.kind === 'restart')"
+            v-if="formError && (form.text || form.custom || countsDown(form.kind))"
             class="text-sm text-error"
           >
             {{ formError }}
@@ -538,11 +594,20 @@ async function submit() {
 
     <UModal
       :open="confirming !== null"
-      title="Restart now?"
+      :title="confirming?.kind === 'trim' ? 'Trim now?' : 'Restart now?'"
       @update:open="(v) => !v && (confirming = null)"
     >
       <template #body>
-        <p v-if="confirming" class="text-sm">
+        <p v-if="confirming?.kind === 'trim'" class="text-sm">
+          A safety backup is taken, then the server stops while unused chunks are trimmed with the
+          saved rules, and starts again.
+          <template v-if="confirming.warn.length">
+            Anyone online is warned in chat first, and it stops in
+            {{ spokenDuration(Math.max(...confirming.warn)) }}. You can call it off until then.
+          </template>
+          You'll be asked for your passkey.
+        </p>
+        <p v-else-if="confirming" class="text-sm">
           <template v-if="confirming.warn.length">
             Anyone online is warned in chat, and the server restarts in
             {{ spokenDuration(Math.max(...confirming.warn)) }}. You can call it off until then.
@@ -557,8 +622,12 @@ async function submit() {
         <div class="flex w-full justify-end gap-2">
           <UButton label="Cancel" color="neutral" variant="ghost" @click="confirming = null" />
           <UButton
-            label="Start the countdown"
-            icon="i-lucide-rotate-cw"
+            :label="
+              confirming?.kind === 'trim' && !confirming.warn.length
+                ? 'Trim now'
+                : 'Start the countdown'
+            "
+            :icon="confirming?.kind === 'trim' ? 'i-lucide-scissors' : 'i-lucide-rotate-cw'"
             @click="confirming && runNow(confirming)"
           />
         </div>

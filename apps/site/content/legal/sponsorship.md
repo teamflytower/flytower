@@ -18,7 +18,7 @@ charity**. That means:
 
 - your payment is not a charitable donation, Gift Aid cannot be claimed on it, and it is unlikely to be
   tax-deductible for you;
-- Matt declares the money he receives as income and pays any tax due on it;
+- Matt declares the money they receive as income and pays any tax due on it;
 - Flytower is not registered for VAT, so no VAT is charged by us and we cannot issue a VAT invoice.
 
 ## How to give

@@ -171,11 +171,21 @@ export function contentPage(item: { source: string; slug: string }): string | nu
 }
 
 export interface ContentActionContext {
-  item: { title: string; source: string; slug: string; versionNumber: string; asked: boolean }
+  item: {
+    title: string
+    source: string
+    slug: string
+    versionNumber: string
+    asked: boolean
+    /** Left out by older callers, meaning on. */
+    enabled?: boolean
+  }
   /** The version an update would bring, if there is one. */
   updateTo: string | null
   update: () => void
   remove: () => void
+  /** Switches it on or off; left out where that isn't offered. */
+  toggle?: (on: boolean) => void
   copy: (text: string, what: string) => void
   openInNewTab: (url: string) => void
 }
@@ -210,8 +220,19 @@ export function contentActions(ctx: ContentActionContext): ActionItem[][] {
       onSelect: () => ctx.copy(item.versionNumber, 'Version'),
     },
   ])
-  // Items pulled in by another one go when it does, so they can't be removed alone.
+  // Items pulled in by another one go when it does, so they can't be removed or switched alone.
   if (item.asked) {
+    const on = item.enabled !== false
+    const toggle = ctx.toggle
+    if (toggle) {
+      groups.push([
+        {
+          label: on ? 'Switch off' : 'Switch on',
+          icon: on ? 'i-lucide-toggle-left' : 'i-lucide-toggle-right',
+          onSelect: () => toggle(!on),
+        },
+      ])
+    }
     groups.push([
       {
         label: 'Remove…',

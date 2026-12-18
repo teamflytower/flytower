@@ -26,10 +26,26 @@ const editLink = computed(
     `${site.repo}/edit/main/${page.value?.stem ? `docs/${page.value.stem.split('/').pop()}.md` : 'docs'}`,
 )
 
-useSeoMeta({
-  title: page.value.title,
+// The docs home is "Overview" in the sidebar, which says too little in search results.
+usePageSeo({
+  title: page.value.path === '/docs/readme' ? 'Documentation' : page.value.title,
   description: page.value.description,
 })
+// The docs home is also served at /docs/readme; /docs is its one address.
+const canonical = new URL(page.value.path === '/docs/readme' ? '/docs' : page.value.path, site.url)
+  .href
+useHead({ link: [{ rel: 'canonical', href: canonical, key: 'canonical' }] })
+useSeoMeta({ ogType: 'article', ogUrl: canonical })
+// Docs › Page, shown by search engines in place of the bare address.
+if (page.value.path !== '/docs/readme') {
+  useJsonLd({
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Docs', item: `${site.url}/docs` },
+      { '@type': 'ListItem', position: 2, name: page.value.title, item: canonical },
+    ],
+  })
+}
 </script>
 
 <template>
