@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::Context;
 use super::files::{mkdir, read, remove as rm, write};
+use super::runtime;
 use super::service::unit_name;
 use crate::envelope::{AgentError, ErrorCode};
 use crate::folders::archive_dir;
@@ -138,7 +139,14 @@ pub fn create(
     run(ctx, "chmod", &["2770", dir])?;
 
     mkdir(&Path::new(&ctx.paths.config).join("servers"), 0o755)?;
-    write(&f.env, &env_file(str(&java), memory_mb), 0o644)?;
+    {
+        // Resolved again under the major's lock, so an update can't remove the build between
+        // choosing it and naming it in the env file (which keeps it from being removed).
+        let lock = runtime::lock_for(java_major);
+        let _held = runtime::hold(&lock);
+        let java = java_home(ctx, java_major).unwrap_or(java);
+        write(&f.env, &env_file(str(&java), memory_mb), 0o644)?;
+    }
     mkdir(&f.drop_in_dir, 0o755)?;
     write(
         &f.template,
@@ -233,6 +241,15 @@ pub fn configure(
         ));
     }
     if memory_mb.is_some() || java_major.is_some() {
+        // The lock of the major being written (or, keeping Java, the one the file names now)
+        // is held from reading the file to writing it, so an update rewriting it and removing
+        // the old build in between can't be undone by writing the old path back.
+        let major = java_major.or_else(|| {
+            let env = read(&f.env).unwrap_or_default();
+            env_value(&env, "JAVA_HOME").and_then(|j| runtime::major_of_home(ctx, j))
+        });
+        let lock = major.map(runtime::lock_for);
+        let _held = lock.as_deref().map(runtime::hold);
         let env = read(&f.env).unwrap_or_default();
         let java = match java_major {
             Some(major) => Some(str(&java_home(ctx, major)?).to_string()),
@@ -549,6 +566,40 @@ mod tests {
             permissions("nope", &s.ctx()).unwrap_err().code,
             ErrorCode::NotFound
         );
+    }
+
+    #[test]
+    fn configure_waits_for_a_java_update_and_keeps_what_it_wrote() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let env_path = s.path("etc/servers/survival.env");
+        let newer = crate::handlers::testing::fake_java(
+            &s.root.paths.runtimes,
+            "temurin-25.0.2+10",
+            "25.0.2+10",
+        );
+        // An update of Java 25 is running: it holds the lock while it rewrites the env file.
+        let lock = runtime::lock_for(25);
+        let held = runtime::hold(&lock);
+        // What the update read before rewriting: without the lock, configure would write in
+        // between and the update would then undo its memory change, or the other way round.
+        let env = fs::read_to_string(&env_path).unwrap();
+        std::thread::scope(|scope| {
+            let ctx = s.ctx();
+            let configuring =
+                scope.spawn(move || configure("survival", Some(2048), None, None, &ctx));
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let old = format!("{}/temurin-25", s.root.paths.runtimes);
+            fs::write(&env_path, env.replace(&old, &newer.to_string_lossy())).unwrap();
+            drop(held);
+            configuring.join().unwrap().unwrap();
+        });
+        let env = fs::read_to_string(&env_path).unwrap();
+        assert!(
+            env.contains(&format!("JAVA_HOME={}\n", newer.display())),
+            "{env}"
+        );
+        assert!(env.contains("HEAP_MB=2048"));
     }
 
     #[test]

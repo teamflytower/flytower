@@ -243,13 +243,13 @@ fn install_build(ctx: &Context, asset: &Asset) -> Result<PathBuf, AgentError> {
 
 /// One lock per Java version, so an install, an update and a clean-up of one major take turns:
 /// two servers created at once then share one download.
-fn lock_for(major: i64) -> Arc<Mutex<()>> {
+pub(crate) fn lock_for(major: i64) -> Arc<Mutex<()>> {
     static LOCKS: Mutex<BTreeMap<i64, Arc<Mutex<()>>>> = Mutex::new(BTreeMap::new());
     let mut locks = LOCKS.lock().unwrap_or_else(PoisonError::into_inner);
     Arc::clone(locks.entry(major).or_default())
 }
 
-fn hold(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
+pub(crate) fn hold(lock: &Mutex<()>) -> MutexGuard<'_, ()> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -310,6 +310,11 @@ fn env_files(ctx: &Context) -> Vec<(String, PathBuf, String)> {
 fn env_value<'a>(env: &'a str, key: &str) -> Option<&'a str> {
     env.lines()
         .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+}
+
+/// The major of the build a `JAVA_HOME` names, if it names one.
+pub(crate) fn major_of_home(ctx: &Context, java_home: &str) -> Option<i64> {
+    build_of(&builds(ctx), Path::new(java_home)).map(|b| b.major)
 }
 
 /// The build a path is inside of, if any.
