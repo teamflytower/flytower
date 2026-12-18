@@ -23,7 +23,8 @@ const presets = [
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
   (label, value) => ({ label, value }),
 )
-const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+// New schedules start in the zone the person chose to see times in (#142).
+const myTz = computed(personTimeZone)
 
 const form = reactive({
   preset: 'off' as Preset,
@@ -73,8 +74,8 @@ const cron = computed(() => {
       return form.custom.trim() || null
   }
 })
-// Keep the zone it was saved in unless the schedule changes; then use this browser's.
-const tz = computed(() => (cron.value === props.schedule.cron ? props.schedule.tz : browserTz))
+// Keep the zone it was saved in unless the schedule changes; then use the person's.
+const tz = computed(() => (cron.value === props.schedule.cron ? props.schedule.tz : myTz.value))
 
 // What the schedule on screen would do, checked by the server as it's typed.
 const preview = ref<{ next: string[]; error: string | null }>({ next: [], error: null })
@@ -99,19 +100,7 @@ watch(
   },
   { immediate: true },
 )
-const previewText = computed(() =>
-  preview.value.next
-    .map((at) =>
-      new Date(at).toLocaleString(undefined, {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    )
-    .join(' · '),
-)
+const previewText = computed(() => preview.value.next.map((at) => formatDayTime(at)).join(' · '))
 
 const saving = ref(false)
 async function save() {
@@ -140,17 +129,7 @@ async function save() {
   }
 }
 
-const nextText = computed(() =>
-  props.schedule.next
-    ? new Date(props.schedule.next).toLocaleString(undefined, {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null,
-)
+const nextText = computed(() => (props.schedule.next ? formatDayTime(props.schedule.next) : null))
 </script>
 
 <template>
@@ -160,7 +139,7 @@ const nextText = computed(() =>
         <h2 class="text-base font-semibold">Schedule</h2>
         <span v-if="nextText" class="text-sm text-muted">
           Next backup {{ nextText }}
-          <span v-if="schedule.tz !== browserTz" class="text-dimmed">({{ schedule.tz }})</span>
+          <span v-if="schedule.tz !== myTz" class="text-dimmed">({{ schedule.tz }})</span>
         </span>
       </div>
     </template>

@@ -3,8 +3,7 @@ const { server, health, status } = useServerContext()
 const toast = useToast()
 
 const crash = computed(() => health.value.crash)
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => formatDateTime(iso)
 
 const title = computed(() => {
   const c = crash.value

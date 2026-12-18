@@ -27,12 +27,7 @@ export const DEFAULT_DATE_TIME: DateTimePrefs = { clock: 'auto', dateOrder: 'aut
  * - `weekdayTime` "Wed 23:48" (charts)
  */
 export type DateTimeStyle =
-  | 'dateTime'
-  | 'dateTimeSeconds'
-  | 'date'
-  | 'time'
-  | 'dayTime'
-  | 'weekdayTime'
+  'dateTime' | 'dateTimeSeconds' | 'date' | 'time' | 'dayTime' | 'weekdayTime'
 
 export type When = string | number | Date
 
