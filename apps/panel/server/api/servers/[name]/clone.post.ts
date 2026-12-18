@@ -16,7 +16,7 @@ const Body = z.object({
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'servers.create')
   await requireServerPermission(event, 'server.view')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const from = findServer(getRouterParam(event, 'name') ?? '')
   const body = await readValidatedBody(event, Body.parse)
   const staging = join(

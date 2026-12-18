@@ -120,7 +120,8 @@ export default defineNuxtConfig({
   },
   nitro: {
     preset: 'bun',
-    experimental: { websocket: true },
+    // asyncContext lets the audit table see which API key a request came in with (#127).
+    experimental: { websocket: true, asyncContext: true },
   },
   $development: {
     runtimeConfig: {

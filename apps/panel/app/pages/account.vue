@@ -17,6 +17,7 @@ useHead({ title: 'Your account' })
           <NotifyChannels personal />
         </div>
         <AccountSessions />
+        <AccountApiKeys />
         <AccountBrowser />
       </div>
     </template>

@@ -34,6 +34,6 @@ export async function importHttp<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 export async function importContext(event: H3Event) {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   return { user, id: getRouterParam(event, 'id') ?? '', imports: useImports() }
 }

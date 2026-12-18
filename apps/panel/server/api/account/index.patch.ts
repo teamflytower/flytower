@@ -19,7 +19,7 @@ const Body = z.object({
 
 /** Changes the signed-in person's own name, appearance or how dates and times show. */
 export default defineEventHandler(async (event) => {
-  const { session } = await requireSignedIn(event)
+  const { session } = await requirePerson(event)
   const body = await readValidatedBody(event, Body.parse)
   const db = useDb()
   const id = session.user.id

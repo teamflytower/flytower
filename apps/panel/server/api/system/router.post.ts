@@ -32,7 +32,7 @@ export default defineEventHandler(async (event) => {
       audit(user.id, 'router.disable', null)
       return { moved: [] }
     }
-    const { user } = await requireUserSession(event)
+    const { user } = await requireUser(event)
     await routing.saveMessages(body.messages)
     audit(user.id, 'router.messages', null)
     return { moved: [] }

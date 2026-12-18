@@ -6,7 +6,7 @@ import { schema } from '../../db'
  * version they began under, and this one moves to the new version.
  */
 export default defineEventHandler(async (event) => {
-  const { session } = await requireSignedIn(event)
+  const { session } = await requirePerson(event)
   await requireElevated(event)
   const id = session.user.id
   const row = useDb()

@@ -19,6 +19,14 @@ export function limitAll(bucket: string, max: number, windowMs = 15 * 60_000) {
   hit(`${bucket}:*`, max, windowMs)
 }
 
+/**
+ * The same, counted per API key rather than per address, for scripts that call often. The
+ * error carries `retryAfter` in seconds.
+ */
+export function limitKey(keyId: number, max = 120, windowMs = 60_000) {
+  hit(`api-key:${keyId}`, max, windowMs)
+}
+
 function hit(key: string, max: number, windowMs: number) {
   const now = Date.now()
   sweep(now)
@@ -33,6 +41,7 @@ function hit(key: string, max: number, windowMs: number) {
     throw createError({
       statusCode: 429,
       statusMessage: `Too many attempts. Wait ${minutes} minute${minutes === 1 ? '' : 's'} and try again.`,
+      data: { retryAfter: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) },
     })
   }
 }
