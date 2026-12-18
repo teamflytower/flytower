@@ -299,6 +299,14 @@ export function describeAudit(
       return `Added the off-site backup target ${str(d.name)}`
     case 'backup.target.remove':
       return `Removed the off-site backup target ${str(d.name)}`
+    case 'backup.target.encrypt':
+      return d.encrypt
+        ? `Switched on encryption for the off-site backup target ${str(d.name)}`
+        : `Switched off encryption for the off-site backup target ${str(d.name)}`
+    case 'backup.key.kit':
+      return 'Downloaded the backup recovery kit'
+    case 'backup.key.import':
+      return 'Added the backup key from a recovery kit'
     case 'notify.channel.add':
       return `Added the notification channel ${str(d.name)}`
     case 'notify.channel.edit':
