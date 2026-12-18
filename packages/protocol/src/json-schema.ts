@@ -22,7 +22,10 @@ import { routerVerbNames, routerVerbs } from './router.ts'
 import { subscriptionNames, subscriptions, verbNames, verbs } from './verbs.ts'
 
 const toSchema = (schema: z.ZodType) => {
-  const json = z.toJSONSchema(schema, { unrepresentable: 'any' }) as Record<string, unknown>
+  const json = z.toJSONSchema(schema, { unrepresentable: 'any', io: 'input' }) as Record<
+    string,
+    unknown
+  >
   delete json.$schema
   return json
 }

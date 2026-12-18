@@ -53,8 +53,7 @@
           "id",
           "ok",
           "result"
-        ],
-        "additionalProperties": false
+        ]
       },
       {
         "type": "object",
@@ -89,16 +88,14 @@
             "required": [
               "code",
               "message"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "required": [
           "id",
           "ok",
           "error"
-        ],
-        "additionalProperties": false
+        ]
       }
     ]
   },
@@ -142,8 +139,7 @@
           "version",
           "protocols",
           "subscriptions"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "disk.clean-apt": {
@@ -163,8 +159,7 @@
         },
         "required": [
           "freedBytes"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "disk.prune-flytower": {
@@ -191,8 +186,7 @@
         "required": [
           "freedBytes",
           "removed"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "disk.usage": {
@@ -275,8 +269,7 @@
                     "backups",
                     "exports",
                     "other"
-                  ],
-                  "additionalProperties": false
+                  ]
                 },
                 "unreadable": {
                   "type": "integer",
@@ -287,8 +280,7 @@
               "required": [
                 "groups",
                 "unreadable"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "shared": {
@@ -316,8 +308,7 @@
                   "imports",
                   "archive",
                   "unreadable"
-                ],
-                "additionalProperties": false
+                ]
               },
               {
                 "type": "null"
@@ -379,8 +370,7 @@
                   "journal",
                   "aptCache",
                   "oldReleases"
-                ],
-                "additionalProperties": false
+                ]
               },
               {
                 "type": "null"
@@ -392,8 +382,7 @@
           "servers",
           "shared",
           "system"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "disk.vacuum-journal": {
@@ -422,8 +411,7 @@
         },
         "required": [
           "freedBytes"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "ping": {
@@ -447,8 +435,7 @@
         "required": [
           "agentVersion",
           "protocol"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "router.disable": {
@@ -459,8 +446,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "router.enable": {
@@ -480,8 +466,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "runtime.install": {
@@ -521,8 +506,7 @@
           "javaHome",
           "version",
           "alreadyInstalled"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "runtime.prune": {
@@ -551,8 +535,7 @@
               "required": [
                 "major",
                 "version"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "running": {
@@ -575,16 +558,14 @@
               "required": [
                 "major",
                 "version"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "removed",
           "running"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "runtime.update": {
@@ -648,8 +629,7 @@
               "required": [
                 "major",
                 "version"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -660,8 +640,7 @@
           "updated",
           "servers",
           "removed"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "server.configure": {
@@ -695,8 +674,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "server.create": {
@@ -748,8 +726,7 @@
           "directory",
           "user",
           "unit"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "server.delete": {
@@ -778,8 +755,7 @@
         },
         "required": [
           "archivedTo"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "server.expose": {
@@ -808,8 +784,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "server.permissions": {
@@ -828,8 +803,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "service.restart": {
@@ -848,8 +822,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "service.start": {
@@ -868,8 +841,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "service.status": {
@@ -955,8 +927,7 @@
         "required": [
           "active",
           "since"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "service.stop": {
@@ -975,8 +946,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       }
     },
     "service.usage": {
@@ -1028,15 +998,13 @@
                 "active",
                 "cpuNs",
                 "memoryBytes"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "usage"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "service.wait": {
@@ -1095,8 +1063,7 @@
           "cursor",
           "changed",
           "following"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "ssh.set": {
@@ -1146,8 +1113,7 @@
           "ports",
           "closesAt",
           "firewall"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "ssh.status": {
@@ -1185,8 +1151,7 @@
           "ports",
           "closesAt",
           "firewall"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "update.install": {
@@ -1213,8 +1178,7 @@
         },
         "required": [
           "started"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "update.leave": {
@@ -1241,8 +1205,7 @@
         },
         "required": [
           "started"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "update.rollback": {
@@ -1269,8 +1232,7 @@
         },
         "required": [
           "started"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "update.status": {
@@ -1331,8 +1293,7 @@
                   "reason",
                   "at",
                   "manual"
-                ],
-                "additionalProperties": false
+                ]
               },
               {
                 "type": "null"
@@ -1382,8 +1343,7 @@
           "current",
           "releases",
           "last"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "update.try": {
@@ -1410,8 +1370,7 @@
         },
         "required": [
           "started"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   },
@@ -1437,8 +1396,7 @@
         "required": [
           "routerVersion",
           "protocol"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "routes.set": {
@@ -1582,8 +1540,7 @@
         },
         "required": [
           "routes"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "routes.status": {
@@ -1622,8 +1579,7 @@
                 "name",
                 "active",
                 "total"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "unknown": {
@@ -1648,8 +1604,7 @@
           "unknown",
           "refused",
           "active"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   },
@@ -1714,8 +1669,7 @@
               "id",
               "ok",
               "result"
-            ],
-            "additionalProperties": false
+            ]
           },
           {
             "type": "object",
@@ -1750,16 +1704,14 @@
                 "required": [
                   "code",
                   "message"
-                ],
-                "additionalProperties": false
+                ]
               }
             },
             "required": [
               "id",
               "ok",
               "error"
-            ],
-            "additionalProperties": false
+            ]
           }
         ]
       },
@@ -1865,8 +1817,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       },
       "event": {
         "anyOf": [
@@ -2012,15 +1963,13 @@
               "required": [
                 "active",
                 "since"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
         "required": [
           "states"
-        ],
-        "additionalProperties": false
+        ]
       },
       "event": {
         "type": "object",
@@ -2098,15 +2047,13 @@
             "required": [
               "active",
               "since"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "required": [
           "server",
           "status"
-        ],
-        "additionalProperties": false
+        ]
       }
     },
     "testing.ticks": {
@@ -2132,8 +2079,7 @@
       },
       "result": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {}
       },
       "event": {
         "type": "object",
@@ -2146,8 +2092,7 @@
         },
         "required": [
           "n"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   }
