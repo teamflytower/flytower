@@ -188,8 +188,19 @@ async fn subscribe(conn: &Connection) -> zbus::Result<()> {
 
 impl Systemd for Bus {
     fn reachable(&self) -> Result<(), String> {
-        // Connects once; after that it's the connection already held.
-        self.with(&async |_| Ok(()))
+        // A round trip to systemd itself, so a bus that has gone away since is noticed (and
+        // `with` reconnects when it can).
+        self.with(&async |conn| {
+            conn.call_method(
+                Some(SYSTEMD),
+                MANAGER_PATH,
+                Some("org.freedesktop.DBus.Peer"),
+                "Ping",
+                &(),
+            )
+            .await
+            .map(drop)
+        })
     }
 
     fn show(&self, unit: &str, properties: &[&str]) -> Result<BTreeMap<String, String>, String> {
