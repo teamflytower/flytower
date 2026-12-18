@@ -352,7 +352,7 @@ describe('ScheduleService', () => {
     service.replace('survival', [trimTask({ warn: [60] })])
     const id = service.view('survival').tasks[0]!.id
     expect(service.view('survival').tasks[0]!.nextRunAt).toBe('2026-07-01T03:00:00.000Z')
-    await service.runNow('survival', id, null).done
+    await service.runNow('survival', id, 1).done
     expect(trims).toEqual([{ server: 'survival', lockedBefore: false }])
     expect(restarts).toBe(0)
     expect(commands[1]).toContain('Server restarting in 1 minute for world maintenance')
@@ -376,7 +376,7 @@ describe('ScheduleService', () => {
   it('waits for a backup before trimming, and skips after ten minutes', async () => {
     service.replace('survival', [trimTask({ warn: [] })])
     busy.add('survival')
-    await service.runNow('survival', service.view('survival').tasks[0]!.id, null).done
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
     expect(trims).toEqual([])
     expect(service.view('survival').tasks[0]!.lastResult).toContain('still running after 10')
     expect(sent.map((s) => s.e.title)).toEqual(['Scheduled trim failed'])
@@ -385,7 +385,7 @@ describe('ScheduleService', () => {
   it('reports a failed trim job', async () => {
     trimResult = new Error('There is not enough free space to trim safely.')
     service.replace('survival', [trimTask({ warn: [] })])
-    await service.runNow('survival', service.view('survival').tasks[0]!.id, null).done
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
     expect(service.view('survival').tasks[0]!).toMatchObject({
       lastOk: false,
       lastResult: 'There is not enough free space to trim safely.',
