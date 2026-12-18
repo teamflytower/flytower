@@ -630,7 +630,6 @@ pub struct DeleteResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServerDiskGroups {
     pub world: u64,
     pub logs: u64,

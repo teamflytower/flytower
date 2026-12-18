@@ -51,13 +51,42 @@ const REFINED: &[(&str, &str, &str)] = &[
     ("server.configure", "params", "/memoryMb left out"),
 ];
 
-/// A value of a JSON type other than any `schema` allows, if its type is simple enough to say.
-fn wrong_type(schema: &Value) -> Option<Value> {
-    let types: Vec<&str> = match &schema["type"] {
+/// The JSON types `schema` allows, through `anyOf` too; empty when it doesn't say.
+fn types_of(schema: &Value) -> Vec<&str> {
+    if let Some(branches) = schema["anyOf"].as_array() {
+        let each: Vec<Vec<&str>> = branches.iter().map(types_of).collect();
+        return if each.iter().any(Vec::is_empty) {
+            Vec::new()
+        } else {
+            each.concat()
+        };
+    }
+    match &schema["type"] {
         Value::String(t) => vec![t.as_str()],
         Value::Array(ts) => ts.iter().filter_map(Value::as_str).collect(),
-        _ => return None,
-    };
+        _ if schema.get("const").is_some_and(Value::is_boolean) => vec!["boolean"],
+        _ => Vec::new(),
+    }
+}
+
+/// The one schema a value that isn't null must meet: the schema itself, or the branch of a
+/// nullable `anyOf` that isn't `null`.
+fn not_null(schema: &Value) -> &Value {
+    match schema["anyOf"].as_array() {
+        Some(branches) => {
+            let rest: Vec<&Value> = branches.iter().filter(|b| b["type"] != "null").collect();
+            if rest.len() == 1 { rest[0] } else { schema }
+        }
+        None => schema,
+    }
+}
+
+/// A value of a JSON type other than any `schema` allows, if it says which types it allows.
+fn wrong_type(schema: &Value) -> Option<Value> {
+    let types = types_of(schema);
+    if types.is_empty() {
+        return None;
+    }
     let candidates = [
         ("string", json!("not this")),
         ("boolean", json!(true)),
@@ -132,7 +161,8 @@ fn cases(whole: &Value, pointer: &str, schema: &Value, out: &mut Vec<Case>) {
                 valid: false,
             });
         }
-        if prop["enum"].is_array() || prop.get("const").is_some() {
+        let inner = not_null(prop);
+        if inner["enum"].is_array() || inner.get("const").is_some() {
             out.push(Case {
                 what: format!("{at} outside its enum"),
                 value: edit(&|o| {
@@ -141,9 +171,40 @@ fn cases(whole: &Value, pointer: &str, schema: &Value, out: &mut Vec<Case>) {
                 valid: false,
             });
         }
-        if prop["type"] == "object" {
-            cases(whole, &at, prop, out);
+        descend(whole, &at, inner, out);
+    }
+}
+
+/// The objects inside the value at `pointer`: itself, an array's items, or a map's values.
+fn descend(whole: &Value, pointer: &str, schema: &Value, out: &mut Vec<Case>) {
+    let Some(value) = whole.pointer(pointer) else {
+        return;
+    };
+    match value {
+        Value::Object(_) if schema["properties"].is_object() => {
+            cases(whole, pointer, schema, out);
         }
+        Value::Object(map) if schema["additionalProperties"].is_object() => {
+            for key in map.keys() {
+                descend(
+                    whole,
+                    &format!("{pointer}/{key}"),
+                    not_null(&schema["additionalProperties"]),
+                    out,
+                );
+            }
+        }
+        Value::Array(items) if schema["items"].is_object() => {
+            for i in 0..items.len() {
+                descend(
+                    whole,
+                    &format!("{pointer}/{i}"),
+                    not_null(&schema["items"]),
+                    out,
+                );
+            }
+        }
+        _ => {}
     }
 }
 
