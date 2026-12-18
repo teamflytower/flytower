@@ -4,13 +4,16 @@ order: 16
 since: '1.1.0'
 panelRoute:
   - '/system/notifications'
+  - '/account#notifications'
 ---
 
 # Notifications
 
 Flytower can tell you when something needs attention, so you don't have to watch the panel. It sends to a **Discord** channel, to your phone through **ntfy**, or to anything else as a signed **JSON webhook**.
 
-Set them up on **System**, **Notifications**. Each place Flytower sends to is a **channel**. You can have as many as you like, each with its own events and servers: for example, problems to an admins' Discord channel and joins to a public one.
+There are two kinds. **Install-wide channels**, on **System**, **Notifications**, are set up by whoever looks after the panel and can send anything. **Your own**, on **Your account**, are just for you: see [Just for you](#just-for-you).
+
+Each place Flytower sends to is a **channel**. You can have as many as you like, each with its own events and servers: for example, problems to an admins' Discord channel and joins to a public one.
 
 ::screenshot{name="notifications" anchor="system.notifications" labels="notifications.add"}
 The notification channels, on System, Notifications.
@@ -41,6 +44,20 @@ New channels start with the problems and updates ticked, and the activity left o
 **Quiet periods.** The same problem on the same server is sent at most once every 30 minutes (ten for crashes), so a backup that fails every hour doesn't flood the channel. Once a problem has cleared, the next one is sent straight away. Updates are sent once per version. Activity isn't held back.
 
 **Servers.** Leave **Servers** empty to hear about every server, including ones you create later, or pick some. Machine-wide events (the disk, Flytower updates) go to every channel that has them ticked.
+
+## Just for you
+
+Anyone with an account can have up to ten channels of their own, on **Your account**, **Notifications**. They send to your own Discord webhook or ntfy topic, and you pick the events and servers, as on System.
+
+::screenshot{name="account-notifications" anchor="account.notifications" labels="account.notifications-add"}
+Your own notifications, on Your account.
+::
+
+- **Only what you can see.** You only hear about servers you can see, checked each time something happens. If you're given a new server you start hearing about it (when **Servers** is empty), and if you lose one you stop at once. When an account is removed, its channels go with it.
+- **Which events.** Server events need you to be able to see that server. **A new version of Flytower is out** is only offered to people who can update Flytower. **The disk is nearly full** is offered to everyone, as the disk card is.
+- **Where to.** Discord and ntfy, set up as below. For Discord, use a channel only you can read, such as one on a Discord server of your own. JSON webhooks are install-wide only. ntfy addresses must be public `https://` ones, not on the panel's own machine or a private network.
+- They add to the install-wide channels rather than replacing them, so you may hear about something twice if you're on both.
+- Adding, changing and removing one asks for your passkey, and shows in **Activity**.
 
 ## Discord
 
