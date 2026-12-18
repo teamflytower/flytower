@@ -284,6 +284,12 @@ export const ServerSpec = z
   .object({
     name: Name,
     displayName: z.string().trim().min(1).max(60).optional(),
+    game: z
+      .literal('minecraft', {
+        error: 'Flytower runs Minecraft servers, so game can only be minecraft.',
+      })
+      .default('minecraft')
+      .describe('The game this server runs. Always minecraft, so it can be left out.'),
     loader: Loader,
     memory: Memory.optional(),
     port: z

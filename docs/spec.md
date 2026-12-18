@@ -60,6 +60,10 @@ The short name, used for the server's folder, user and unit. Lowercase letters, 
 
 What players and you see. Defaults to the name.
 
+### `game`
+
+The game the server runs. Always `minecraft`, which is also what it means when left out, so you don't need to write it.
+
 ### `loader` (required)
 
 | Field       | Meaning                                                                                                     |
