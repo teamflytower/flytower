@@ -56,6 +56,29 @@ const NOT_FOR_KEYS = [
 
 export const notForKeys = (path: string) => NOT_FOR_KEYS.some((r) => r.test(path))
 
+/**
+ * Whether a 401 here should carry `WWW-Authenticate: Bearer`: always on /mcp, whose clients
+ * look for it, and whenever a key was sent. Never otherwise, so browsers don't prompt.
+ */
+export const bearerChallenge = (path: string, sentKey: boolean) => sentKey || path === '/mcp'
+
+/**
+ * Marks the API calls the MCP server makes for a tool, so the key's rate limit counts the
+ * MCP request once rather than twice. The value is random per process and never leaves it,
+ * so a request from outside can't claim to be one.
+ */
+export const INTERNAL_HEADER = 'x-flytower-internal'
+const INTERNAL_SECRET = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
+
+export function internalCallHeader() {
+  return { [INTERNAL_HEADER]: INTERNAL_SECRET }
+}
+
+export function isInternalCall(value: string | null | undefined): boolean {
+  if (!value || value.length !== INTERNAL_SECRET.length) return false
+  return timingSafeEqual(Buffer.from(value), Buffer.from(INTERNAL_SECRET))
+}
+
 /** The bearer token in an Authorization header, if it is one of ours. */
 export function bearerToken(header: string | null | undefined): string | null {
   const m = header?.match(/^Bearer\s+(\S+)\s*$/i)

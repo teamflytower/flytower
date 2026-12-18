@@ -3,6 +3,7 @@ import { createLoaders, hangarProvider, LOADER_IDS, modrinthProvider } from '@fl
 import { Registry, RegistryError } from '../server/registry'
 import { contentRegistry, loaderRegistry } from '../server/sources'
 import { scheduleActions } from '../server/schedules/actions'
+import { backupTargetKinds, DEFAULT_TARGET_KIND, openStore } from '../server/backups/targets'
 import { TASK_KINDS } from '../shared/schedules'
 import { notifySenders } from '../server/notify/senders'
 import { CHANNEL_KINDS } from '../shared/notify'
@@ -95,5 +96,21 @@ describe('schedule actions', () => {
     expect(scheduleActions.get('trim').lock).toBe('self')
     expect(scheduleActions.get('command').lock ?? 'hold').toBe('hold')
     expect(scheduleActions.get('announce').lock ?? 'hold').toBe('hold')
+  })
+})
+
+describe('backup target kinds', () => {
+  it('has S3 as the only kind, and opens every target through it', () => {
+    expect(backupTargetKinds.ids()).toEqual(['s3'])
+    expect(DEFAULT_TARGET_KIND).toBe('s3')
+    const store = openStore({
+      endpoint: 'https://s3.example.com',
+      region: 'auto',
+      bucket: 'flytower',
+      accessKeyId: 'id',
+      secretAccessKey: 'secret',
+    })
+    expect(Object.keys(store).sort()).toEqual(['delete', 'get', 'put', 'size'])
+    expect(() => openStore({} as never, 'tape')).toThrow(RegistryError)
   })
 })

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { ExportService } from '../backups/exports'
 import { BackupScheduler } from '../backups/scheduler'
 import { BackupError, BackupService } from '../backups/service'
-import { OffsiteService, s3Store, sealer } from '../backups/offsite'
+import { OffsiteService, sealer } from '../backups/offsite'
+import { openStore } from '../backups/targets'
 import { BackupKeys } from '../backups/encryption'
 import { schema } from '../db'
 
@@ -25,7 +26,7 @@ export function useOffsite(): OffsiteService {
   const seal = sealer(() => deriveSecret('flytower:backup-targets'))
   offsite ??= new OffsiteService({
     db: useDb(),
-    store: s3Store,
+    store: (config, kind) => openStore(config, kind),
     seal: seal.seal,
     unseal: seal.unseal,
     localPath: (row) => join(useRuntimeConfig().backupsDir, row.server, row.file),

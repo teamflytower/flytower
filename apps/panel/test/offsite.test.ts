@@ -41,12 +41,14 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ft-offsite-'))
   const bucket = fakeBucket()
   const secrets: string[] = []
+  const kinds: (string | undefined)[] = []
   const notes: { kind: string; severity: string }[] = []
   const keys = new BackupKeys({ db, seal: seal.seal, unseal: seal.unseal })
   const offsite = new OffsiteService({
     db,
-    store: (t) => {
+    store: (t, kind) => {
       secrets.push(t.secretAccessKey)
+      kinds.push(kind)
       return bucket.store
     },
     seal: seal.seal,
@@ -81,7 +83,7 @@ function setup() {
   }
   const row = (id: number) =>
     db.select().from(schema.backups).where(eq(schema.backups.id, id)).get()!
-  return { db, dir, bucket, offsite, secrets, backup, row, notes, keys }
+  return { db, dir, bucket, offsite, secrets, kinds, backup, row, notes, keys }
 }
 
 const input = {
@@ -115,6 +117,16 @@ describe('OffsiteService', () => {
     const stored = db.select().from(schema.backupTargets).get()!
     expect(stored.secretSealed).not.toContain('shh-secret')
     await expect(offsite.addTarget(input)).rejects.toThrow('already a target called b2')
+  })
+
+  it('saves new targets as S3 and opens saved ones through their kind', async () => {
+    const { offsite, db, kinds, backup } = setup()
+    const { id: target } = await offsite.addTarget(input)
+    expect(db.select().from(schema.backupTargets).get()!.kind).toBe('s3')
+    db.update(schema.servers).set({ offsiteTarget: target }).run()
+    offsite.queue(backup('survival-0.tar.zst'))
+    await offsite.kick()
+    expect(kinds.at(-1)).toBe('s3')
   })
 
   it('still uploads after a sweep that found nothing to do', async () => {

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8f419b63-846a-4118-8d12-5ea4ad87f3da",
+  "id": "4221925d-76d7-4b57-a437-2b539594d1e1",
   "prevId": "7720196c-2fa6-4f05-9758-9e1cc5337497",
   "tables": {
     "api_keys": {
@@ -233,6 +233,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'s3'"
+        },
         "endpoint": {
           "name": "endpoint",
           "type": "text",
@@ -276,14 +284,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "encrypt": {
-          "name": "encrypt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -411,14 +411,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "offsite_encrypted": {
-          "name": "offsite_encrypted",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {

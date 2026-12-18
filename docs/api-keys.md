@@ -64,6 +64,44 @@ On **Access**, the **Service accounts** tab lists them. :ui{anchor="access.new-s
 
 Its key button opens its keys, made the same way as your own. Anyone who can manage people can see, make and revoke them, but only if they could change what the service account can do.
 
+## AI assistants (MCP)
+
+Flytower is also an [MCP](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can check on your servers, read the log, run commands and take backups for you. It uses an API key like any script, so it can only do what the key can.
+
+The address is your panel's address followed by `/mcp`, with the key in an `Authorization` header. In Claude Code:
+
+```sh
+claude mcp add --transport http flytower https://panel.example.com/mcp \
+  --header "Authorization: Bearer fty_…"
+```
+
+Other clients that take a JSON file (VS Code, Cursor and others) look like this:
+
+```json
+{
+  "mcpServers": {
+    "flytower": {
+      "type": "http",
+      "url": "https://panel.example.com/mcp",
+      "headers": { "Authorization": "Bearer fty_…" }
+    }
+  }
+}
+```
+
+The assistant only sees the tools its key can use:
+
+| Tool                                                                     | Needs                     |
+| ------------------------------------------------------------------------ | ------------------------- |
+| List servers, server details, players, metrics, backups, recent activity | See the server            |
+| Start, stop and restart                                                  | Start and stop            |
+| Read the console log                                                     | Read the console and logs |
+| Run a console command                                                    | Send console commands     |
+| Whitelist, operators, bans and kicks                                     | Manage players            |
+| Take a backup, and follow its progress                                   | Take backups              |
+
+**Restore a backup**, **delete a backup**, **reset the world** and **delete a server** only appear for a key made with **Allow destructive actions**, and each needs the server's name typed back, as the panel asks you to. Assistants are told these tools are destructive, so most ask you before using one. A service account with its own key is a good fit for an assistant: Activity then shows exactly what it did.
+
 ## Revoking a key
 
 **Revoke** beside a key stops it straight away; there's no passkey check, so it's quick in an emergency. People who can manage people can also revoke a service account's keys.

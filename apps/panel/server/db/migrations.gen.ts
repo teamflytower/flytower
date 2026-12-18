@@ -113,7 +113,11 @@ export const migrations: { tag: string; sql: string }[] = [
     "sql": "CREATE TABLE `api_keys` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`public_id` text NOT NULL,\n\t`secret_hash` text NOT NULL,\n\t`user_id` integer NOT NULL,\n\t`name` text NOT NULL,\n\t`permissions` text,\n\t`servers` text,\n\t`destructive` integer DEFAULT false NOT NULL,\n\t`created_by` integer,\n\t`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\t`expires_at` integer,\n\t`last_used_at` integer,\n\t`last_used_ip` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `api_keys_public_id_unique` ON `api_keys` (`public_id`);--> statement-breakpoint\nALTER TABLE `audit` ADD `api_key` text;--> statement-breakpoint\nALTER TABLE `users` ADD `kind` text DEFAULT 'person' NOT NULL;"
   },
   {
-    "tag": "0028_backup_encryption",
+    "tag": "0028_backup_target_kind",
+    "sql": "ALTER TABLE `backup_targets` ADD `kind` text DEFAULT 's3' NOT NULL;"
+  },
+  {
+    "tag": "0029_backup_encryption",
     "sql": "ALTER TABLE `backup_targets` ADD `encrypt` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `backups` ADD `offsite_encrypted` integer DEFAULT false NOT NULL;"
   }
 ]

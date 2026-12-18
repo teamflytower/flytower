@@ -293,3 +293,20 @@ describe('spec', () => {
     expect(Object.keys(schema.properties)).toContain('content')
   })
 })
+
+describe('game', () => {
+  const minimal = { name: 'survival', loader: { type: 'fabric', minecraft: '26.3' } }
+
+  test('defaults to minecraft and stays out of the YAML', () => {
+    const spec = ServerSpec.parse(minimal)
+    expect(spec.game).toBe('minecraft')
+    expect(toYaml(spec)).not.toContain('game')
+    expect(ServerSpec.parse({ ...minimal, game: 'minecraft' }).game).toBe('minecraft')
+  })
+
+  test('refuses any other game, saying why', () => {
+    const r = ServerSpec.safeParse({ ...minimal, game: 'something-else' })
+    expect(r.success).toBe(false)
+    expect(r.error?.issues[0]?.message).toContain('game can only be minecraft')
+  })
+})

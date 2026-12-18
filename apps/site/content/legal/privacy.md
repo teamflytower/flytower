@@ -5,14 +5,16 @@ lastUpdated: '2026-12-18'
 ---
 
 This policy explains what personal data is collected when you use the Flytower website at
-`https://flytower.dev`, join the mailing list, sponsor the project, or get in touch, and what happens
-to that data.
+`https://flytower.dev`, join the mailing list, join the waitlist at `https://account.flytower.dev`,
+sponsor the project, or get in touch, and what happens to that data.
 
 The short version:
 
 - The website sets **no cookies** and has **no accounts and no advertising trackers**.
 - The mailing list is opt-in. We keep your email address and a record of your consent, and you can
   leave at any time.
+- The waitlist for our optional connected services is opt-in too. We keep your email address, the
+  services you said you were interested in and a record of your consent, and you can leave at any time.
 - It uses cookieless, aggregate analytics so we can see which pages are useful. You can opt out.
 - The Flytower software you install on your own server has **no telemetry**. Your server's data stays
   on your server.
@@ -33,7 +35,7 @@ Flytower is not a company and has no Data Protection Officer. Matt answers priva
 
 ## What this policy covers, and what it does not
 
-It covers this website, the mailing list, emails you send us, sponsorship and donations, advertising enquiries, and the
+It covers this website, the mailing list, the waitlist, emails you send us, sponsorship and donations, advertising enquiries, and the
 project's community spaces as far as we control them.
 
 It does **not** cover a Flytower panel that somebody else runs. Flytower is self-hosted software. The
@@ -82,8 +84,9 @@ It stores two small preferences in your browser's local storage, and only if you
 Neither is sent to us, and neither is used to identify or track you. You can remove them by clearing
 site data in your browser. If you clear the analytics opt-out, you will need to set it again.
 
-The mailing list form has a bot check, described below. It loads only when you start to sign up, and
-while it runs it may store data in your browser that it needs to do that security job. It is not used
+The mailing list form and the waitlist form each have a bot check, described below. On the mailing
+list form it loads only when you start to sign up. On the waitlist page it loads when the page opens.
+While it runs it may store data in your browser that it needs to do that security job. It is not used
 for advertising or to follow you around the web.
 
 If you follow a link to another service, such as GitHub, Ko-fi, Discord or a hosting provider, that
@@ -112,6 +115,55 @@ browser to tell people from automated traffic, and we limit how many sign-up att
 can make in a minute. Turnstile does not see the email address you type. We rely on our legitimate
 interest in protecting the form. The list is stored in our own database on Cloudflare, and the emails
 are sent through Cloudflare.
+
+### When you join the waitlist
+
+We are building optional connected services: services we run that a Flytower panel can connect to.
+They are extras. The panel stays free and works without them, and your Minecraft servers keep running
+on your own machine, not on ours. The waitlist is how you ask to hear when these services open and to
+be invited to try them. You join it at `https://account.flytower.dev/waitlist`. Joining is optional,
+it costs nothing, and it does not commit you or us to anything.
+
+- **What we collect.** Your email address, which of the planned services you ticked as interesting (you
+  can tick none), the date you signed up and confirmed, the wording you agreed to, and how many emails
+  we have sent you. We do not ask for your name.
+- **Confirming.** After you sign up we send one email asking you to confirm. You are only added to the
+  waitlist once you follow the link in it. If you do not confirm within a week, your address is
+  deleted.
+- **What we use it for.** To email you about the waitlist and these services, to send you an invite
+  when there is a place for you, and to count how much interest there is in each service so we know
+  what to build first. Those counts do not identify anyone.
+- **Lawful basis.** Your consent, for being on the waitlist and for the emails. You can withdraw it at
+  any time by leaving. For the record of an invite we have already sent, our legitimate interest in
+  honouring that invite. You can object to that, and we will then delete the record.
+- **Invites.** When we invite you, we keep a record of the address we invited, the date, which of us
+  sent the invite, and later the date you used it. The invite lets that address create an account. It
+  does not expire.
+- **Leaving.** Every waitlist email has a link to leave, and you can also email
+  [privacy@flytower.dev](mailto:privacy@flytower.dev). When you leave, your address and the services
+  you ticked are deleted. An invite we have already sent is kept separately so that it still works, on
+  the legitimate interest basis above. If you want that removed as well, email us and we will delete
+  it.
+- **Separate from the mailing list.** Joining the waitlist does not add you to the mailing list, and
+  joining the mailing list does not add you to the waitlist.
+- **No tracking.** As with the mailing list, our emails contain no tracking pixels and no tracked
+  links.
+- **Nothing else.** We do not use your address for anything other than the waitlist, and we do not
+  share or sell it.
+
+The waitlist form is protected by Cloudflare Turnstile in the same way as the mailing list form, and
+on the same legitimate interest basis. The waitlist is stored in our own database on Cloudflare, in
+the European Union, and the emails are sent through Cloudflare.
+
+The waitlist page is on `account.flytower.dev`, which is separate from the main website. Visiting that
+page and joining the waitlist sets no cookies of ours and runs no analytics. As on the main website,
+the request passes through Cloudflare, which processes your IP address and request details to serve
+the page and keep it secure, and the bot check may store what it needs in your browser. The same
+address is where accounts will live. Signing in to an account uses cookies, and this policy will
+describe them when accounts are covered.
+
+Using an invite means creating an account, which involves more personal data than the waitlist does.
+We will add a section about accounts to this policy before the first invite is sent.
 
 ### When you contact us
 
@@ -195,14 +247,14 @@ it earned. They do not normally tell us who you are. See the
 We share personal data only with the service providers needed to run the project, and only as far as
 they need it.
 
-| Recipient                                   | What for                                                                                                                                          | Role                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list, and hosting, sending and receiving our email | Processor              |
-| Anthropic                                   | AI-assisted drafting of email replies                                                                                                             | Processor              |
-| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                              | Independent controller |
-| Ko-fi and its payment partners              | One-off donations                                                                                                                                 | Independent controller |
-| Discord                                     | Community chat                                                                                                                                    | Independent controller |
-| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                            | Independent controller |
+| Recipient                                   | What for                                                                                                                                                           | Role                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
+| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list and the waitlist, and hosting, sending and receiving our email | Processor              |
+| Anthropic                                   | AI-assisted drafting of email replies                                                                                                                              | Processor              |
+| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                                               | Independent controller |
+| Ko-fi and its payment partners              | One-off donations                                                                                                                                                  | Independent controller |
+| Discord                                     | Community chat                                                                                                                                                     | Independent controller |
+| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                                             | Independent controller |
 
 We may also disclose data if the law requires it, for example in response to a valid court order, or
 where it is needed to establish or defend a legal claim.
@@ -218,14 +270,16 @@ that applies to a particular provider.
 
 ## How long we keep data
 
-| Data                                          | How long                                                                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days. |
-| Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                               |
-| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
-| Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
-| Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
-| Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
+| Data                                          | How long                                                                                                                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days.            |
+| Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                                          |
+| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                                        |
+| Waitlist                                      | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                                          |
+| Waitlist invites                              | Until you object and ask us to delete the invite, or we close the waitlist. Once you have used an invite, the record is kept with your account. |
+| Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                                |
+| Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                                      |
+| Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                                  |
 
 When data is no longer needed, we delete it or make it anonymous.
 
@@ -241,7 +295,7 @@ rights at risk, we would tell you and the Information Commissioner's Office as t
 The website is written for people who run Minecraft servers. It is not aimed at children, and we do not
 knowingly collect personal data from children under 13. Because younger people are interested in
 Minecraft, the site is designed to be safe for everyone by default: no accounts, no profiling, no
-behavioural advertising and no chat on the site itself. The mailing list is for adults who run servers. If you believe a child has sent us personal
+behavioural advertising and no chat on the site itself. The mailing list and the waitlist are for adults who run servers. If you believe a child has sent us personal
 data, email us and we will delete it.
 
 ## Your rights
@@ -306,8 +360,11 @@ designed, so that you can make your own privacy decisions when you run it.
 
 ## Things we might add later
 
-Neither of these exists today, and we will update this policy **before** either is switched on.
+None of these exists today, and we will update this policy **before** any of them is switched on.
 
+- **Accounts and paid connected services.** The optional connected services described under the waitlist
+  will need an account, and some will be paid for. This policy will cover accounts and payments before
+  anyone is invited to create one.
 - **Opt-in telemetry in the software.** It would be off by default, switched on only by the server
   owner, limited to anonymous technical information such as version numbers, and documented field by
   field. It would never include player data.

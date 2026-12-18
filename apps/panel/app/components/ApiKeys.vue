@@ -25,6 +25,8 @@ const { data, refresh } = await useFetch<KeysView>('/api/keys', {
   key: `api-keys-${props.owner ?? 'me'}`,
 })
 
+// Only shown once a key is made, in the browser, so this is the address people use.
+const mcpUrl = computed(() => `${import.meta.client ? location.origin : ''}/mcp`)
 const serverName = (name: string) =>
   data.value?.choices.servers.find((s) => s.name === name)?.displayName ?? name
 
@@ -208,7 +210,9 @@ async function revoke() {
           </div>
           <p class="text-xs text-muted">
             Send it as <code>Authorization: Bearer …</code>. See
-            <HelpLink to="api-keys">API keys</HelpLink> for examples.
+            <HelpLink to="api-keys">API keys</HelpLink> for examples. For an AI assistant, the MCP
+            address is <code>{{ mcpUrl }}</code
+            >.
           </p>
           <div class="flex justify-end">
             <UButton label="Done" @click="making = false" />
