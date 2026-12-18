@@ -98,6 +98,13 @@ export const routerVerbs = {
       /** Connections turned away by a limit, a ban or a bad handshake. */
       refused: Count,
       active: Count,
+      /** The address players connect to, such as `:25565`. Missing from routers before 1.6.0. */
+      listen: z.string().optional(),
+      /**
+       * False while something else (usually a server not yet restarted since it moved off) holds
+       * the port, so the router waits and players can't join. Missing counts as true.
+       */
+      listening: z.boolean().optional(),
     }),
   },
 } as const

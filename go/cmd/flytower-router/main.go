@@ -190,7 +190,9 @@ func serve(args []string, stderr io.Writer) int {
 			stop()
 		}
 	}()
-	// The control socket is up first, so the panel can send routes while we wait for the port.
+	// The control socket is up first, so the panel can send routes (and see that we're waiting)
+	// while we wait for the port.
+	r.SetListen(*listen, false)
 	ln, err := listenWhenFree(ctx, *listen, 2*time.Second, log)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -203,9 +205,11 @@ func serve(args []string, stderr io.Writer) int {
 		log.Error("can't listen", "address", *listen, "err", err)
 		return 1
 	}
+	r.SetListen(*listen, true)
 	log.Info("routing players", "version", version, "listen", ln.Addr().String(),
 		"routes", len(r.Table().Routes), "control", *controlPath)
 	if err := r.Serve(ctx, ln); err != nil {
+		r.SetListen(*listen, false)
 		log.Error("listener failed", "err", err)
 		return 1
 	}

@@ -17,4 +17,5 @@
 {"verb":"routes.set","kind":"result","valid":true,"value":{"routes":2}}
 {"verb":"routes.status","kind":"params","valid":true,"value":{}}
 {"verb":"routes.status","kind":"result","valid":true,"value":{"since":"2026-11-14T01:00:00Z","routes":[{"name":"survival","active":3,"total":120}],"unknown":4,"refused":1,"active":3}}
+{"verb":"routes.status","kind":"result","valid":true,"note":"waiting for its port","value":{"since":"2026-11-14T01:00:00Z","routes":[],"unknown":0,"refused":0,"active":0,"listen":":25565","listening":false}}
 {"verb":"routes.status","kind":"result","valid":false,"note":"counts are whole numbers","value":{"since":"2026-11-14T01:00:00Z","routes":[],"unknown":0.5,"refused":0,"active":0}}
