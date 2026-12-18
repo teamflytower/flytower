@@ -51,9 +51,8 @@ export default defineNuxtConfig({
       /** Cloudflare Web Analytics token; empty means no beacon is added. */
       cfAnalyticsToken: '',
       /**
-       * Whether the footer's mailing list sign-up takes addresses. Set at build time; the Website
-       * workflow turns it on for pull request previews. Production stays closed until the privacy
-       * policy covers the mailing list.
+       * Whether the footer's mailing list sign-up takes addresses. Set at build time by the Website
+       * workflow (NEWSLETTER_OPEN), which is how the form is opened or closed on flytower.dev.
        */
       newsletterOpen: process.env.NEWSLETTER_OPEN === 'true',
       /** Cloudflare Turnstile site key (public; covers flytower.dev and *.flytower.workers.dev). */
