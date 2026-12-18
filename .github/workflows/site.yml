@@ -35,7 +35,7 @@ jobs:
       # The changelog page reads releases from the GitHub API at build time.
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # The mailing list takes sign-ups: the privacy policy (/legal/privacy) covers it. Set this to
-      # 'false' to close the form again. Pull request previews sign up to the staging list.
+      # 'false' to close the form again. Pull request previews accept the form and store nothing.
       NEWSLETTER_OPEN: 'true'
     steps:
       # A new release only needs the changelog rebuilt, so build the site from main.
@@ -66,16 +66,17 @@ jobs:
         if: github.event_name == 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: apps/site
         run: |
-          # The build wrote the Worker's config to .output/server/wrangler.json. Previews hand
-          # mailing list sign-ups to the staging service, never the live list, and keep their page
-          # index in the flytower-site-preview database.
+          # The build wrote the Worker's config to .output/server/wrangler.json. Previews never reach
+          # the live mailing list: a service binding always calls the deployed API, so the preview
+          # gets no LISTS binding at all and stores nothing. Previews keep their page index in the
+          # flytower-site-preview database.
           config=.output/server/wrangler.json
-          sed -i 's/"service": "platform-api"/"service": "platform-api-staging"/' $config
+          bun -e 'const f=process.argv[1]; const c=JSON.parse(await Bun.file(f).text()); c.services=(c.services??[]).filter((s)=>s.binding!=="LISTS"); await Bun.write(f, JSON.stringify(c, null, 2))' $config
+          if grep -q '"LISTS"' $config; then exit 1; fi
           sed -i 's/"database_name": "flytower-site"/"database_name": "flytower-site-preview"/' $config
           sed -i 's/067cae1a-8d54-4960-9bcf-0e3993256342/ab5d420b-5292-4cb1-984d-fc0d3e645283/' $config
-          grep -q '"service": "platform-api-staging"' $config
           grep -q 'ab5d420b-5292-4cb1-984d-fc0d3e645283' $config
-          out=$(bunx wrangler versions upload --preview-alias "pr-${{ github.event.number }}" --message "PR #${{ github.event.number }} @ ${GITHUB_SHA::7}" 2>&1)
+          out=$(bunx wrangler versions upload --preview-alias "pr-${{ github.event.number }}" --var PREVIEW:true --message "PR #${{ github.event.number }} @ ${GITHUB_SHA::7}" 2>&1)
           echo "$out"
           url=$(echo "$out" | grep -oE 'https://pr-[^ ]+\.workers\.dev' | head -1)
           echo "url=$url" >> "$GITHUB_OUTPUT"

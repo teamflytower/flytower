@@ -34,7 +34,7 @@
     }
   ],
   // The mailing list service. The site checks each sign-up, then hands the address over this
-  // binding. Pull request previews bind the staging service instead (see site.yml).
+  // binding. Pull request previews have none, so they store nothing (see site.yml).
   "services": [{ "binding": "LISTS", "service": "platform-api", "entrypoint": "Lists" }],
   // At most 5 sign-up attempts per IP address a minute. The address is a counter key only.
   "ratelimits": [
