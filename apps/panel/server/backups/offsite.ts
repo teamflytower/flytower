@@ -8,15 +8,16 @@ import { stat } from 'node:fs/promises'
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
 import { schema, type Db } from '../db'
 import type { Notifier } from '../notify/types'
+import { decryptStream, encryptStream, type BackupKeys } from './encryption'
 
 export type Target = typeof schema.backupTargets.$inferSelect
 type Backup = typeof schema.backups.$inferSelect
 
 /** What Flytower needs from a bucket. */
 export interface ObjectStore {
-  put(key: string, path: string): Promise<void>
-  /** Writes the object to `path`; returns its size. */
-  get(key: string, path: string): Promise<number>
+  put(key: string, body: ReadableStream<Uint8Array>): Promise<void>
+  /** The object's bytes. */
+  get(key: string): Promise<ReadableStream<Uint8Array>>
   delete(key: string): Promise<void>
   /** The object's size, or null if there is none. */
   size(key: string): Promise<number | null>
@@ -30,12 +31,14 @@ export interface TargetInput {
   prefix: string
   accessKeyId: string
   secretAccessKey: string
+  /** Encrypt copies before they leave the machine (#279). */
+  encrypt?: boolean
 }
 
 export interface OffsiteDeps {
   db: Db
-  /** Builds a store for a target, given its decrypted secret. */
-  store: (target: Omit<TargetInput, 'name' | 'prefix'>) => ObjectStore
+  /** Builds a store for a target of the given kind (`s3` if left out), given its decrypted secret. */
+  store: (target: Omit<TargetInput, 'name' | 'prefix'>, kind?: string) => ObjectStore
   /** Encrypts and decrypts target secrets. */
   seal: (plain: string) => Promise<string>
   unseal: (sealed: string) => Promise<string>
@@ -46,6 +49,8 @@ export interface OffsiteDeps {
   backoffMs?: number[]
   /** Tells people when copies keep failing, and when they work again. */
   notifier?: Notifier
+  /** The panel's backup key pair; needed for encrypted targets. */
+  keys?: BackupKeys
 }
 
 export class OffsiteError extends Error {}
@@ -91,6 +96,7 @@ export class OffsiteService {
         bucket: schema.backupTargets.bucket,
         prefix: schema.backupTargets.prefix,
         accessKeyId: schema.backupTargets.accessKeyId,
+        encrypt: schema.backupTargets.encrypt,
         createdAt: schema.backupTargets.createdAt,
       })
       .from(schema.backupTargets)
@@ -116,22 +122,22 @@ export class OffsiteService {
   }
 
   private async storeFor(t: Target): Promise<ObjectStore> {
-    return this.deps.store({
-      endpoint: t.endpoint,
-      region: t.region,
-      bucket: t.bucket,
-      accessKeyId: t.accessKeyId,
-      secretAccessKey: await this.deps.unseal(t.secretSealed),
-    })
+    return this.deps.store(
+      {
+        endpoint: t.endpoint,
+        region: t.region,
+        bucket: t.bucket,
+        accessKeyId: t.accessKeyId,
+        secretAccessKey: await this.deps.unseal(t.secretSealed),
+      },
+      t.kind,
+    )
   }
 
   /** Writes, reads back and deletes a small object; throws naming the step that failed. */
   async test(input: TargetInput): Promise<void> {
     const store = this.deps.store(input)
     const key = `${input.prefix ? `${input.prefix}/` : ''}.flytower-test-${Date.now()}`
-    const dir = await import('node:os').then((os) => os.tmpdir())
-    const local = `${dir}/flytower-offsite-test-${process.pid}-${Date.now()}`
-    await Bun.write(local, 'flytower')
     const step = async (what: string, fn: () => Promise<unknown>) => {
       try {
         await fn()
@@ -139,17 +145,21 @@ export class OffsiteService {
         throw new OffsiteError(`${what} failed: ${explain(err)}`)
       }
     }
-    try {
-      await step('Writing a test file', () => store.put(key, local))
-      await step('Reading it back', async () => {
-        if ((await store.size(key)) !== 8) throw new Error('the test file came back wrong')
-      })
-      await step('Deleting it', () => store.delete(key))
-    } finally {
-      await Bun.file(local)
-        .delete()
-        .catch(() => {})
-    }
+    await step('Writing a test file', () => store.put(key, new Blob(['flytower']).stream()))
+    await step('Reading it back', async () => {
+      if ((await store.size(key)) !== 8) throw new Error('the test file came back wrong')
+    })
+    await step('Deleting it', () => store.delete(key))
+  }
+
+  private keys(): BackupKeys {
+    if (!this.deps.keys) throw new OffsiteError('Encryption is not available here.')
+    return this.deps.keys
+  }
+
+  /** Makes the backup key if there isn't one yet; says whether it was made. */
+  private async ensureKey(): Promise<boolean> {
+    return (await this.keys().ensure()).made
   }
 
   async addTarget(input: TargetInput) {
@@ -157,12 +167,29 @@ export class OffsiteService {
       throw new OffsiteError(`There's already a target called ${input.name}.`)
     }
     await this.test(input)
-    const { secretAccessKey, ...rest } = input
-    return this.deps.db
+    const { secretAccessKey, encrypt = false, ...rest } = input
+    const keyMade = encrypt ? await this.ensureKey() : false
+    const added = this.deps.db
       .insert(schema.backupTargets)
-      .values({ ...rest, secretSealed: await this.deps.seal(secretAccessKey) })
+      .values({ ...rest, encrypt, secretSealed: await this.deps.seal(secretAccessKey) })
       .returning({ id: schema.backupTargets.id, name: schema.backupTargets.name })
       .get()
+    return { ...added, keyMade }
+  }
+
+  /**
+   * Switches encryption on or off for a target. Only new copies change: copies already made
+   * stay as they are, and both kinds restore.
+   */
+  async setEncrypt(id: number, encrypt: boolean) {
+    const t = this.target(id)
+    const keyMade = encrypt ? await this.ensureKey() : false
+    this.deps.db
+      .update(schema.backupTargets)
+      .set({ encrypt })
+      .where(eq(schema.backupTargets.id, id))
+      .run()
+    return { name: t.name, keyMade }
   }
 
   /**
@@ -196,18 +223,20 @@ export class OffsiteService {
       .get()
     if (!server?.target) return
     const t = this.deps.db
-      .select({ prefix: schema.backupTargets.prefix })
+      .select({ prefix: schema.backupTargets.prefix, encrypt: schema.backupTargets.encrypt })
       .from(schema.backupTargets)
       .where(eq(schema.backupTargets.id, server.target))
       .get()
     if (!t) return
-    const key = [t.prefix, row.server, row.file].filter(Boolean).join('/')
+    const key =
+      [t.prefix, row.server, row.file].filter(Boolean).join('/') + (t.encrypt ? '.age' : '')
     this.deps.db
       .update(schema.backups)
       .set({
         offsiteState: 'pending',
         offsiteTarget: server.target,
         offsiteKey: key,
+        offsiteEncrypted: t.encrypt,
         offsiteError: null,
         offsiteAttempts: 0,
       })
@@ -273,10 +302,25 @@ export class OffsiteService {
       const path = this.deps.localPath(row)
       await stat(path)
       const store = await this.storeFor(t)
-      await store.put(row.offsiteKey, path)
+      let body: ReadableStream<Uint8Array> = Bun.file(path).stream()
+      let expected = row.bytes
+      if (row.offsiteEncrypted) {
+        // Streamed straight through: the plain archive is never written anywhere else.
+        const { publicKey } = await this.keys().ensure()
+        const sealed = await encryptStream(body, publicKey)
+        expected = sealed.size(row.bytes)
+        body = sealed
+      }
+      try {
+        await store.put(row.offsiteKey, body)
+      } catch (err) {
+        // Close the archive (and the encryptor) rather than leave them half read.
+        await body.cancel().catch(() => {})
+        throw err
+      }
       const size = await store.size(row.offsiteKey)
-      if (size !== row.bytes) {
-        throw new Error(`the copy is ${size ?? 'missing'} bytes, not ${row.bytes}`)
+      if (size !== expected) {
+        throw new Error(`the copy is ${size ?? 'missing'} bytes, not ${expected}`)
       }
       // Deleted or pruned while it was uploading: that delete saw no copy to remove, so the
       // copy just made would be left in the bucket with nothing pointing at it.
@@ -367,7 +411,7 @@ export class OffsiteService {
     }
   }
 
-  /** Downloads a backup's copy to its local path, checking the size. */
+  /** Downloads a backup's copy to its local path, decrypting it if needed and checking the size. */
   async fetch(row: Backup): Promise<void> {
     if (row.offsiteState !== 'done' || !row.offsiteTarget || !row.offsiteKey) {
       throw new OffsiteError('This backup has no off-site copy.')
@@ -378,14 +422,35 @@ export class OffsiteService {
     const { dirname } = await import('node:path')
     await mkdir(dirname(path), { recursive: true, mode: 0o750 })
     const partial = `${path}.download`
+    let identity: string | null = null
+    if (row.offsiteEncrypted) {
+      identity = (await this.deps.keys?.identity()) ?? null
+      if (!identity) {
+        throw new OffsiteError(
+          "This copy is encrypted and this panel doesn't have its key. Add the key from your recovery kit in System › Storage, then try again.",
+        )
+      }
+    }
     let bytes: number
     try {
-      bytes = await store.get(row.offsiteKey, partial)
+      bytes = await download(store, row.offsiteKey, identity, partial)
     } catch (err) {
       await Bun.file(partial)
         .delete()
         .catch(() => {})
-      throw new OffsiteError(`Downloading the off-site copy failed: ${explain(err)}`)
+      if (err instanceof DecryptError) {
+        throw new OffsiteError(
+          "The off-site copy couldn't be decrypted. It may have been changed or cut short in storage, or made with a different key.",
+        )
+      }
+      if (err instanceof LocalError) {
+        throw new OffsiteError(
+          `Saving the downloaded copy on this machine failed: ${explain(err.cause)}`,
+        )
+      }
+      throw new OffsiteError(
+        `Downloading the off-site copy failed: ${explain(err instanceof SourceError ? err.cause : err)}`,
+      )
     }
     if (bytes !== row.bytes) {
       await Bun.file(partial)
@@ -395,6 +460,106 @@ export class OffsiteService {
     }
     await rename(partial, path)
   }
+}
+
+/** Errors from the bucket, the decryptor and this machine's disk, told apart by where they came from. */
+class SourceError extends Error {
+  constructor(cause: unknown) {
+    super('reading the copy failed', { cause })
+  }
+}
+class DecryptError extends Error {
+  constructor(cause: unknown) {
+    super('decryption failed', { cause })
+  }
+}
+class LocalError extends Error {
+  constructor(cause: unknown) {
+    super('writing the copy failed', { cause })
+  }
+}
+
+/** The bucket's stream, with any error it raises tagged as the bucket's. */
+function tagSource(s: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = s.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) c.close()
+        else c.enqueue(value)
+      } catch (err) {
+        c.error(new SourceError(err))
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+}
+
+/**
+ * Streams an object to `path` (through the decryptor when there's an identity) and returns
+ * the bytes written. Throws a SourceError, DecryptError or LocalError.
+ */
+async function download(
+  store: ObjectStore,
+  key: string,
+  identity: string | null,
+  path: string,
+): Promise<number> {
+  let body: ReadableStream<Uint8Array>
+  try {
+    body = tagSource(await store.get(key))
+  } catch (err) {
+    throw new SourceError(err)
+  }
+  // Anything that isn't the bucket's own error, from here on, is the decryptor's.
+  const fromStream = (err: unknown) =>
+    err instanceof SourceError ? err : identity ? new DecryptError(err) : new SourceError(err)
+  if (identity) {
+    try {
+      body = await decryptStream(body, identity)
+    } catch (err) {
+      throw fromStream(err)
+    }
+  }
+  const reader = body.getReader()
+  let sink: Bun.FileSink
+  try {
+    sink = Bun.file(path).writer()
+  } catch (err) {
+    await reader.cancel().catch(() => {})
+    throw new LocalError(err)
+  }
+  let bytes = 0
+  try {
+    for (;;) {
+      let chunk: Awaited<ReturnType<typeof reader.read>>
+      try {
+        chunk = await reader.read()
+      } catch (err) {
+        throw fromStream(err)
+      }
+      if (chunk.done) break
+      try {
+        await sink.write(chunk.value)
+      } catch (err) {
+        throw new LocalError(err)
+      }
+      bytes += chunk.value.byteLength
+    }
+    try {
+      await sink.end()
+    } catch (err) {
+      throw new LocalError(err)
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => {})
+    await Promise.resolve(sink.end()).catch(() => {})
+    throw err
+  }
+  return bytes
 }
 
 /** A store backed by Bun's S3 client. */
@@ -407,15 +572,15 @@ export function s3Store(t: Omit<TargetInput, 'name' | 'prefix'>): ObjectStore {
     secretAccessKey: t.secretAccessKey,
   })
   return {
-    async put(key, path) {
+    async put(key, body) {
       const writer = client.file(key).writer({ partSize: 16 * 1024 * 1024, retry: 3 })
-      for await (const chunk of Bun.file(path).stream()) {
+      for await (const chunk of body) {
         await writer.write(chunk)
       }
       await writer.end()
     },
-    async get(key, path) {
-      return Bun.write(path, client.file(key))
+    async get(key) {
+      return client.file(key).stream()
     },
     async delete(key) {
       await client.delete(key)

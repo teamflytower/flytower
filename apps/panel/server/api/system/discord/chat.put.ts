@@ -10,7 +10,7 @@ const Body = z.object({ enabled: z.boolean() }).strict()
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.integrations')
   const { enabled } = await readValidatedBody(event, Body.parse)
-  const { user } = enabled ? await requireElevated(event) : await requireUserSession(event)
+  const { user } = enabled ? await requireElevated(event) : await requireUser(event)
   const discord = useDiscord()
   if (enabled && !discord.app()) {
     throw createError({ statusCode: 400, statusMessage: 'Connect a Discord app first.' })

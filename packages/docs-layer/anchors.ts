@@ -146,6 +146,13 @@ export const docAnchors = {
     icon: 'i-lucide-plus',
     need: 'roles.manage',
   },
+  'access.new-service-account': {
+    label: 'New service account',
+    route: '/access/service-accounts',
+    kind: 'button',
+    icon: 'i-lucide-bot',
+    need: 'people.manage',
+  },
 
   // A server's header, on every tab
   'server.start': {

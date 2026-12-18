@@ -9,5 +9,5 @@ export default defineEventHandler(async (event) => {
   await requireSignedIn(event)
   const { id } = await getValidatedRouterParams(event, Params.parse)
   const { mc } = await getValidatedQuery(event, Query.parse)
-  return providerCall(() => useLoaders()[id].loaderVersions(mc))
+  return providerCall(() => useLoaderSources().get(id).loaderVersions(mc))
 })

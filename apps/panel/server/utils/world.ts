@@ -57,7 +57,7 @@ const Params = z.object({ name: z.string().max(40) })
 
 /** Signed in and a real server. */
 export async function worldContext(event: H3Event) {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { name } = await getValidatedRouterParams(event, Params.parse)
   findServer(name)
   return { user, name, world: useWorld() }

@@ -1,5 +1,5 @@
 /** A plain JSON webhook, signed with HMAC-SHA256 so the receiver can check it came from us. */
-import type { Message, Sender } from './types'
+import type { Message, NotifySender, Sender } from './types'
 import { postJson } from './types'
 
 export function webhookPayload(msg: Message) {
@@ -30,4 +30,14 @@ export const sendWebhook: Sender = async (msg, to, fetchImpl) => {
   }
   if (to.secret) headers['x-flytower-signature'] = sign(body, to.secret)
   await postJson(fetchImpl, to.url, body, headers, 'The webhook')
+}
+
+export const webhookSender: NotifySender = {
+  id: 'webhook',
+  send: sendWebhook,
+  maskUrl(url) {
+    const u = new URL(url)
+    const first = u.pathname.split('/').filter(Boolean)[0]
+    return `${u.protocol}//${u.host}/${first ? `${first.slice(0, 12)}…` : ''}`
+  },
 }

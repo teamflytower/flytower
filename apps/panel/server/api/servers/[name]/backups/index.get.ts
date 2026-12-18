@@ -24,7 +24,12 @@ export default defineEventHandler(async (event) => {
         createdAt: b.createdAt,
         local: await Bun.file(service.path(b)).exists(),
         offsite: b.offsiteState
-          ? { state: b.offsiteState, error: b.offsiteError, at: b.offsiteAt }
+          ? {
+              state: b.offsiteState,
+              error: b.offsiteError,
+              at: b.offsiteAt,
+              encrypted: b.offsiteEncrypted,
+            }
           : null,
       })),
     ),

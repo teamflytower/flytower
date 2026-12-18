@@ -1,4 +1,12 @@
+import type { H3Event } from 'h3'
 import { loadAccess } from '../auth/access'
+import {
+  authenticateKey,
+  bearerChallenge,
+  bearerToken,
+  INTERNAL_HEADER,
+  isInternalCall,
+} from '../auth/api-keys'
 import { needsSetup } from '../auth/setup-token'
 
 const ALWAYS_OPEN = new Set([
@@ -39,7 +47,8 @@ const ENROL_ROUTES = new Set(['/api/passkeys/register-options', '/api/passkeys/r
  */
 export default defineEventHandler(async (event) => {
   const path = getRequestURL(event).pathname
-  if (!path.startsWith('/api/')) return
+  // The MCP server sits at /mcp, where clients expect it, but is checked like the API.
+  if (!path.startsWith('/api/') && path !== '/mcp') return
   // Changes only come from the panel's own pages. Session cookies are SameSite=Strict, but
   // that still lets in pages on sibling hostnames, such as a server's own address. Discord
   // calls the interactions route from its servers, with no Origin.
@@ -60,6 +69,12 @@ export default defineEventHandler(async (event) => {
     if (SETUP_ROUTES.has(path)) return
     throw createError({ statusCode: 403, statusMessage: 'Finish setup first.' })
   }
+  const token = bearerToken(getRequestHeader(event, 'authorization'))
+  // MCP clients need to be told a key is what's missing (RFC 6750), however the 401 comes.
+  if (bearerChallenge(path, token !== null)) {
+    setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="flytower"')
+  }
+  if (token) return useApiKey(event, path, token)
   if (SIGN_IN_ROUTES.has(path)) return
 
   const session = await getUserSession(event)
@@ -77,3 +92,29 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Add a new passkey first.' })
   }
 })
+
+/** A request with an API key: no cookie session, the key's own access and rate limit. */
+function useApiKey(event: H3Event, path: string, token: string) {
+  const check = authenticateKey(useDb(), path, token, clientIp(event))
+  if (!check.ok) {
+    // Bad tokens count per address, so guessing (hopeless anyway) is slowed down as well.
+    if (check.status === 401) withRetryAfter(event, () => limit(event, 'api-key-auth', 20))
+    throw createError({ statusCode: check.status, statusMessage: check.reason })
+  }
+  // An MCP tool's own call to the API was counted when the MCP request came in.
+  if (!isInternalCall(getRequestHeader(event, INTERNAL_HEADER))) {
+    withRetryAfter(event, () => limitKey(check.actor.keyId))
+  }
+  event.context.apiKey = check.actor
+  event.context.access = check.actor.access
+}
+
+function withRetryAfter(event: H3Event, fn: () => void) {
+  try {
+    fn()
+  } catch (err) {
+    const retry = (err as { data?: { retryAfter?: number } }).data?.retryAfter
+    if (retry) setResponseHeader(event, 'Retry-After', retry)
+    throw err
+  }
+}
