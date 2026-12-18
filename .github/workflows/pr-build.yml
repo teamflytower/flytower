@@ -1,14 +1,15 @@
 name: PR build
 
 # Builds each pull request as a signed test build, published under the tag pr-<number> so it
-# can be installed on a test VPS with `install.sh --pr <number>`. The panel's updater only
-# offers v-tagged releases, so these never reach anyone by accident. Closing the pull request
-# deletes its build.
+# can be installed on a test VPS with `install.sh --pr <number>`. The panel's updates only
+# offer v-tagged releases, so these never reach anyone by accident; a panel with Experiments
+# switched on offers the builds of pull requests labelled `experiment` (#116). Closing the pull
+# request deletes its build.
 #
 # Test builds are signed with their own key (secret FLYTOWER_PR_SIGNING_KEY, public half in
-# installer/pr-key.pem), never the release key. Only `install.sh --pr` trusts it; the
-# updaters don't. The release key lives in the `release` environment, which branches can't
-# reach.
+# installer/pr-key.pem), never the release key. Only `install.sh --pr` and the agent's
+# `update.try` trust it; updates and rollbacks don't. The release key lives in the `release`
+# environment, which branches can't reach.
 # Pull requests that only change docs, release notes, issue templates or the code reviewer get
 # no test build.
 on:
@@ -115,6 +116,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="pr-$PR"
+          # How far behind main it is, for the panel's Experiments list.
+          git fetch --no-tags origin main
+          BEHIND="$(git rev-list --count HEAD..FETCH_HEAD)"
           gh release delete "$tag" --cleanup-tag --yes 2>/dev/null || true
           # The tag points at the first commit, on purpose: GitHub lists releases newest commit
           # first, and older installers take the first one listed as "latest".
@@ -130,6 +134,8 @@ jobs:
           \`\`\`
 
           It's deleted when the pull request closes.
+
+          <!-- flytower-build {"pr":$PR,"head":"$HEAD_SHA","behind":$BEHIND} -->
           EOF
           gh release create "$tag" --prerelease --target "$root" \
             --title "Test build: pull request #$PR" \
