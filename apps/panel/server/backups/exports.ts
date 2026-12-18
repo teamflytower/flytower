@@ -211,7 +211,7 @@ export class ExportService {
       .set({ name: cleanName(name) })
       .where(eq(schema.exports.id, id))
       .returning()
-      .get()
+      .get()! // the row was read just above
   }
 
   private async run(server: string, displayName: string, job: JobTracker) {

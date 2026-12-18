@@ -1,11 +1,11 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { drizzle, type BunSQLiteDatabase } from 'drizzle-orm/bun-sqlite'
+import { drizzle, type SQLiteBunDatabase } from 'drizzle-orm/bun-sqlite'
 import { migrations as bundled } from './migrations.gen'
 import * as schema from './schema'
 
-export type Db = BunSQLiteDatabase<typeof schema> & { $client: Database }
+export type Db = SQLiteBunDatabase & { $client: Database }
 
 /** The database or a transaction on it; helpers that may run inside a transaction take this. */
 export type DbOrTx = Db | Parameters<Parameters<Db['transaction']>[0]>[0]
@@ -75,7 +75,7 @@ export function openDb(path: string, migrations?: Migration[]): Db {
   sqlite.run('PRAGMA foreign_keys = ON')
   sqlite.run('PRAGMA busy_timeout = 5000')
   migrate(sqlite, migrations)
-  return drizzle(sqlite, { schema }) as Db
+  return drizzle({ client: sqlite })
 }
 
 export { schema }
