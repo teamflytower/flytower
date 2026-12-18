@@ -52,16 +52,14 @@ function startMaking() {
 async function make() {
   busy.value = true
   const name = newAccount.name.trim()
-  const ok = await act(async () => {
-    const { id } = await $fetch<{ id: number }>('/api/people/service-accounts', {
-      method: 'POST',
-      body: { name },
-    })
-    await $fetch<unknown>(`/api/people/${id}/grants` as string, {
-      method: 'PUT',
-      body: { grants: [{ roleId: newAccount.roleId, server: fromScope(newAccount.scope) }] },
-    })
-  }, `Made ${name}`)
+  const ok = await act(
+    () =>
+      $fetch<{ id: number }>('/api/people/service-accounts', {
+        method: 'POST',
+        body: { name, roleId: newAccount.roleId, server: fromScope(newAccount.scope) },
+      }),
+    `Made ${name}`,
+  )
   busy.value = false
   if (ok) making.value = false
 }

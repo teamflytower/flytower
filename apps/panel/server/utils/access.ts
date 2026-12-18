@@ -73,6 +73,18 @@ export function requireSpecChange(event: H3Event, server: string, needs: ServerP
   }
 }
 
+/**
+ * Requires a person signed in with their own session, never an API key: for their account,
+ * passkeys, recovery codes and keys. The auth middleware keeps keys off these paths too; this
+ * holds even if a path slips past it.
+ */
+export async function requirePerson(event: H3Event) {
+  if (apiKeyOf(event)) {
+    throw createError({ statusCode: 403, statusMessage: "API keys can't be used for this." })
+  }
+  return requireSignedIn(event)
+}
+
 /** The signed-in person, or the owner of the API key the request came in with. */
 export async function requireUser(event: H3Event) {
   return (await requireSignedIn(event)).session

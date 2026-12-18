@@ -3,10 +3,13 @@ import { eq } from 'drizzle-orm'
 import { openDb, schema } from '../server/db'
 import { grantRole, loadAccess } from '../server/auth/access'
 import {
+  authenticateKey,
   bearerToken,
+  checkKeyOwner,
   createKey,
   createServiceAccount,
   KEYABLE,
+  keyElevation,
   listKeys,
   notForKeys,
   revokeKey,
@@ -214,10 +217,14 @@ describe('never more than the owner', () => {
 describe('service accounts', () => {
   test('have roles like a person, show separately and never as Owner', () => {
     const { db, owner, access } = setup()
-    const bot = createServiceAccount(db, 'CI bot')
+    const op = { roleId: 'operator', server: 'survival' }
+    fails(
+      () => createServiceAccount(db, access(owner), 'CI bot', { roleId: 'owner', server: null }),
+      /Owner/,
+    )
+    const bot = createServiceAccount(db, access(owner), 'CI bot', op)
     expect(bot.kind).toBe('service')
     fails(() => setGrants(db, access(owner), bot.id, [{ roleId: 'owner', server: null }]), /Owner/)
-    setGrants(db, access(owner), bot.id, [{ roleId: 'operator', server: 'survival' }])
     const { token } = createKey(db, bot.id, everything, owner)
     const actor = actorOf(db, token)
     expect(actor.user).toEqual({ id: bot.id, name: 'CI bot' })
@@ -226,13 +233,109 @@ describe('service accounts', () => {
     const listed = listPeople(db).people.find((p) => p.id === bot.id)!
     expect(listed.kind).toBe('service')
     expect(listed.apiKeys).toBe(1)
-    fails(() => createServiceAccount(db, 'CI bot'), /already/)
+    fails(() => createServiceAccount(db, access(owner), 'CI bot', op), /already/)
+  })
+
+  test('a refused first role leaves no half-made account', () => {
+    const { db, person, access } = setup()
+    const sam = person('Sam', 'admin', 'survival')
+    fails(
+      () => createServiceAccount(db, access(sam), 'Bot', { roleId: 'admin', server: null }),
+      /more access/,
+    )
+    expect(listPeople(db).people.some((p) => p.kind === 'service')).toBe(false)
+    expect(
+      createServiceAccount(db, access(sam), 'Bot', { roleId: 'admin', server: 'survival' }).name,
+    ).toBe('Bot')
   })
 
   test('names must be unique among keys of one owner', () => {
     const { db, owner } = setup()
     createKey(db, owner, everything, owner)
     fails(() => createKey(db, owner, { ...everything, name: 'CI' }, owner), /already/)
+  })
+})
+
+describe('whose keys', () => {
+  test('your own always; anyone else only with Manage people', () => {
+    const { db, owner, person, access } = setup()
+    const sam = person('Sam', 'operator')
+    expect(checkKeyOwner(db, sam, access(sam), undefined, true)).toBe(sam)
+    expect(checkKeyOwner(db, sam, access(sam), sam, true)).toBe(sam)
+    fails(() => checkKeyOwner(db, sam, access(sam), owner, false), /other people's keys/)
+    // An Owner may see and revoke a person's keys, but not make keys for them.
+    expect(checkKeyOwner(db, owner, access(owner), sam, false)).toBe(sam)
+    fails(() => checkKeyOwner(db, owner, access(owner), sam, true), /their own keys/)
+    fails(() => checkKeyOwner(db, owner, access(owner), 999, false), /No such person/)
+  })
+
+  test('no keys for a service account with more access than you', () => {
+    const { db, owner, person, access } = setup()
+    const manager = person('Pat')
+    // Manage people, but only Operator on one server.
+    db.insert(schema.roles)
+      .values({ id: 'custom-hr', name: 'HR', permissions: ['people.invite', 'people.manage'] })
+      .run()
+    grantRole(db, manager, 'custom-hr')
+    grantRole(db, manager, 'operator', 'survival')
+    const strong = createServiceAccount(db, access(owner), 'Strong', {
+      roleId: 'admin',
+      server: null,
+    })
+    const weak = createServiceAccount(db, access(owner), 'Weak', {
+      roleId: 'operator',
+      server: 'survival',
+    })
+    fails(
+      () => checkKeyOwner(db, manager, access(manager), strong.id, true),
+      /more access than you/,
+    )
+    expect(checkKeyOwner(db, manager, access(manager), strong.id, false)).toBe(strong.id)
+    expect(checkKeyOwner(db, manager, access(manager), weak.id, true)).toBe(weak.id)
+  })
+})
+
+describe('the gates a request goes through', () => {
+  test('passkey-level actions need a key made with destructive actions', () => {
+    expect(keyElevation({ destructive: true }).ok).toBe(true)
+    const no = keyElevation({ destructive: false })
+    expect(no.ok).toBe(false)
+    expect(!no.ok && no.reason).toMatch(/destructive actions allowed/)
+  })
+
+  test('a denied path is 403 before the key is even looked at; a bad key is 401', () => {
+    const { db, owner } = setup()
+    const { token } = createKey(db, owner, everything, owner)
+    expect(authenticateKey(db, '/api/account/recovery-codes', token, 'x')).toMatchObject({
+      ok: false,
+      status: 403,
+    })
+    expect(authenticateKey(db, '/api/servers', token.replace(/.$/, '_'), 'x')).toMatchObject({
+      ok: false,
+      status: 401,
+    })
+    expect(authenticateKey(db, '/api/servers', token, 'x').ok).toBe(true)
+    expect(listKeys(db, owner)[0]!.lastUsedIp).toBe('x')
+  })
+
+  test('the per-key limit answers 429 with how long to wait', async () => {
+    const h3 = await import('h3')
+    Object.assign(globalThis, { createError: h3.createError })
+    const { limitKey, resetLimits } = await import('../server/utils/limiter')
+    resetLimits()
+    for (let i = 0; i < 120; i++) limitKey(42)
+    try {
+      limitKey(42)
+      throw new Error('expected a 429')
+    } catch (e) {
+      const err = e as { statusCode: number; data: { retryAfter: number } }
+      expect(err.statusCode).toBe(429)
+      expect(err.data.retryAfter).toBeGreaterThan(0)
+      expect(err.data.retryAfter).toBeLessThanOrEqual(60)
+    }
+    // Another key has its own allowance.
+    expect(() => limitKey(43)).not.toThrow()
+    resetLimits()
   })
 })
 
@@ -302,8 +405,12 @@ describe('audit', () => {
       'Made the API key ci, with destructive actions allowed',
     )
     expect(describeAudit('keys.revoked', null, { name: 'ci' })).toBe('Revoked the API key ci')
-    expect(describeAudit('people.service_created', null, { person: 'CI bot' })).toBe(
-      'Made the service account CI bot',
-    )
+    expect(
+      describeAudit('people.service_created', null, {
+        person: 'CI bot',
+        role: 'operator',
+        server: 'survival',
+      }),
+    ).toBe('Made the service account CI bot (Operator on survival)')
   })
 })

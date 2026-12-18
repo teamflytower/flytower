@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { loadAccess } from '../auth/access'
-import { bearerToken, notForKeys, verifyKey } from '../auth/api-keys'
+import { authenticateKey, bearerToken } from '../auth/api-keys'
 import { needsSetup } from '../auth/setup-token'
 
 const ALWAYS_OPEN = new Set([
@@ -84,15 +84,11 @@ export default defineEventHandler(async (event) => {
 
 /** A request with an API key: no cookie session, the key's own access and rate limit. */
 function useApiKey(event: H3Event, path: string, token: string) {
-  if (notForKeys(path)) {
-    throw createError({ statusCode: 403, statusMessage: "API keys can't be used for this." })
-  }
-  const ip = clientIp(event)
-  const check = verifyKey(useDb(), token, ip)
+  const check = authenticateKey(useDb(), path, token, clientIp(event))
   if (!check.ok) {
-    // Counted per address, so guessing (hopeless anyway) is slowed down as well.
-    withRetryAfter(event, () => limit(event, 'api-key-auth', 20))
-    throw createError({ statusCode: 401, statusMessage: check.reason })
+    // Bad tokens count per address, so guessing (hopeless anyway) is slowed down as well.
+    if (check.status === 401) withRetryAfter(event, () => limit(event, 'api-key-auth', 20))
+    throw createError({ statusCode: check.status, statusMessage: check.reason })
   }
   withRetryAfter(event, () => limitKey(check.actor.keyId))
   event.context.apiKey = check.actor
