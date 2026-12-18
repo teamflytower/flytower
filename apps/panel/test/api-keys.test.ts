@@ -345,6 +345,7 @@ describe('routes', () => {
       '/api/auth/state',
       '/api/account',
       '/api/account/recovery-codes',
+      '/api/account/notify/3',
       '/api/passkeys/register',
       '/api/people',
       '/api/people/3/grants',
@@ -371,6 +372,15 @@ describe('routes', () => {
       '/api/servers/accessible/players',
     ]) {
       expect(notForKeys(path)).toBe(false)
+    }
+  })
+
+  test('every account and passkey route refuses keys itself, not only through the path list', async () => {
+    const glob = new Bun.Glob('server/api/{account,passkeys}/**/*.ts')
+    for await (const file of glob.scan(import.meta.dir + '/..')) {
+      const body = await Bun.file(`${import.meta.dir}/../${file}`).text()
+      if (!/require(SignedIn|Person|User)\(/.test(body)) continue
+      expect(`${file}: ${/requirePerson\(/.test(body)}`).toBe(`${file}: true`)
     }
   })
 })
