@@ -52,8 +52,8 @@ While a restart counts down, its **Run now** button becomes **Call off**. Callin
 
 A **Trim unused chunks** task does what the **Trim** button on the [World tab](trim.md) does, by itself, with the rules saved there. Preview by hand first, so you know what it will remove.
 
-1. If the server is running, players are warned like a restart, with "Server restarting in 15 minutes for world maintenance", and you can **Call off** the countdown. **Trim straight away when nobody is online** skips the countdown as it does for a restart. If the server is stopped, there's no countdown, and it's trimmed at the time set.
-2. It waits for any backup, restore or change on the server, as other tasks do.
+1. If the server is running, players are warned like a restart, with "Server restarting in 15 minutes for world maintenance", and you can **Call off** the countdown. **Trim straight away when nobody is online** skips the countdown as it does for a restart. If the server is stopped, there's no countdown, and it's trimmed at the time set (or straight away with **Run now**). If someone starts it while the trim is waiting, players are warned after all.
+2. It waits for any backup, restore or change on the server, as other tasks do, and for a trim preview someone is running.
 3. Flytower checks there's room on the disk, takes a backup of the whole server, stops it, trims, and starts it again (if it was running). It shows under **Jobs** like a trim started by hand.
 4. The task's result says how many chunks went and how much space came back. If the disk is too full for the backup, or anything else goes wrong, the result says why and a notification is sent.
 

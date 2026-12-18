@@ -47,6 +47,7 @@ export function useSchedules(): ScheduleService {
     },
     restart: restartLikeTheButton,
     trim: trimLikeTheButton,
+    trimPreview: (name) => useWorld().previewUnderWay(name),
     notify: useNotify(),
     bus: useJobs().bus,
     colour: () => gameColour(useBranding().settings()),

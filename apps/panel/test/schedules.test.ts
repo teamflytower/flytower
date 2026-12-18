@@ -260,6 +260,7 @@ describe('ScheduleService', () => {
   let failRestart: boolean
   let trims: { server: string; lockedBefore: boolean }[]
   let trimResult: string | Error
+  let previewing: Promise<void> | null
   /** Sleeps that never end on their own, to see a wait end by its event. */
   let hold: boolean
   let sent: { how: string; e: NotifyEvent }[]
@@ -292,6 +293,7 @@ describe('ScheduleService', () => {
     failRestart = false
     trims = []
     trimResult = 'Removed 12 chunks and freed 3 MB.'
+    previewing = null
     hold = false
     sent = []
     const timers = new CronTimers({
@@ -330,6 +332,7 @@ describe('ScheduleService', () => {
         if (trimResult instanceof Error) throw trimResult
         return trimResult
       },
+      trimPreview: () => previewing,
       notify: {
         notify: (e) => sent.push({ how: 'notify', e }),
         resolve: (e) => sent.push({ how: 'resolve', e }),
@@ -373,12 +376,55 @@ describe('ScheduleService', () => {
     expect(now).toBe(at)
   })
 
+  it('trims a stopped server straight away on Run now', async () => {
+    running = false
+    service.replace('survival', [trimTask({ warn: [900] })])
+    const start = now
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
+    expect(trims).toHaveLength(1)
+    expect(now).toBe(start)
+  })
+
+  it('counts down after all if the server is started while a trim waits', async () => {
+    running = false
+    const sleep = service['sleep']
+    service['sleep'] = async (ms) => {
+      // Someone starts the server during the wait for the trim's time.
+      running = true
+      return sleep(ms)
+    }
+    service.replace('survival', [trimTask({ warn: [60] })])
+    const at = now + 60_000
+    await service.run(service.view('survival').tasks[0]!.id, at, null)
+    expect(trims).toHaveLength(1)
+    expect(commands.some((c) => c.includes('Server restarting in 1 minute'))).toBe(true)
+    // The countdown starts when the server was seen running, so the full warning still fits.
+    expect(now).toBeGreaterThanOrEqual(at + 60_000)
+  })
+
+  it('waits for a trim preview to finish before trimming', async () => {
+    let finish!: () => void
+    previewing = new Promise<void>((r) => (finish = r))
+    running = false
+    service.replace('survival', [trimTask({ warn: [] })])
+    hold = true
+    const run = service.runNow('survival', service.view('survival').tasks[0]!.id, 1)
+    await Bun.sleep(0)
+    expect(trims).toEqual([])
+    previewing = null
+    finish()
+    await run.done
+    expect(trims).toHaveLength(1)
+  })
+
   it('waits for a backup before trimming, and skips after ten minutes', async () => {
     service.replace('survival', [trimTask({ warn: [] })])
     busy.add('survival')
     await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
     expect(trims).toEqual([])
-    expect(service.view('survival').tasks[0]!.lastResult).toContain('still running after 10')
+    expect(service.view('survival').tasks[0]!.lastResult).toBe(
+      'Skipped: a backup, change or trim preview was still running after 10 minutes',
+    )
     expect(sent.map((s) => s.e.title)).toEqual(['Scheduled trim failed'])
   })
 
