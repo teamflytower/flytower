@@ -31,13 +31,8 @@ export async function checkFlytower(force = true): Promise<FlytowerUpdate> {
 
 /** Newer compatible versions of a server's installed content. */
 export async function checkContent(name: string): Promise<ContentUpdates> {
-  const specs = useSpecs()
-  const plan = await specs.plan(name, await specs.currentSpec(name), true)
-  return {
-    updates: plan.changes
-      .filter((c) => c.action === 'update')
-      .map((c) => ({ label: c.label, from: c.from, to: c.to })),
-  }
+  const updates = await useSpecs().contentUpdates(name)
+  return { updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })) }
 }
 
 /** A newer Minecraft, and the newest one everything installed is ready for. */
@@ -51,14 +46,12 @@ async function checkMinecraft(name: string) {
   const loader = useLoaders()[row.loader as keyof ReturnType<typeof useLoaders>]
   const versions = (await loader.minecraftVersions({ includeSnapshots: false })).map((v) => v.id)
   const specs = useSpecs()
-  const spec = await specs.currentSpec(name)
-  return findMinecraftUpdate(row.mcVersion, versions, async (minecraft) => {
-    const plan = await specs.plan(name, { ...spec, loader: { type: spec.loader.type, minecraft } })
-    return plan.problems
-  })
+  return findMinecraftUpdate(row.mcVersion, versions, (minecraft) =>
+    specs.problemsAt(name, minecraft),
+  )
 }
 
-/** Tells notification channels about new versions, once per new set of versions. */
+/** Tells notification channels about new versions, each one once. */
 function notifyFound<S extends keyof Summaries>(scope: S, subject: string, summary: Summaries[S]) {
   const notify = useNotify()
   if (scope === 'flytower' && notify.wants('update.flytower')) {
@@ -80,24 +73,32 @@ function notifyFound<S extends keyof Summaries>(scope: S, subject: string, summa
   }
   if (scope === 'content' && notify.wants('update.content')) {
     const { updates } = summary as ContentUpdates
-    const lines = updates.map((u) => `${u.label}: ${u.from ?? '?'} → ${u.to ?? '?'}`)
-    notify.offer(
-      {
+    // Keyed by what's on offer, not what's installed, so a pending update isn't sent again
+    // when another one turns up or something else is applied.
+    const keyOf = (u: (typeof updates)[number]) => `${u.label} → ${u.to ?? '?'}`
+    notify.offerEach('update.content', subject, updates.map(keyOf), (fresh) => {
+      const lines = updates
+        .filter((u) => fresh.includes(keyOf(u)))
+        .map((u) => `${u.label}: ${u.from ?? '?'} → ${u.to ?? '?'}`)
+      const waiting = updates.length - lines.length
+      return {
         kind: 'update.content',
         server: subject,
         title:
-          updates.length === 1
+          lines.length === 1
             ? 'An update for installed content'
-            : `${updates.length} updates for installed content`,
+            : `${lines.length} updates for installed content`,
         detail:
           lines.slice(0, 10).join('\n') +
           (lines.length > 10 ? `\n…and ${lines.length - 10} more` : '') +
+          (waiting
+            ? `\n\n${waiting === 1 ? 'One more update is' : `${waiting} more updates are`} still waiting from before.`
+            : '') +
           '\n\nReview and apply them on the Content tab.',
         severity: 'info',
         link: `/servers/${subject}/content`,
-      },
-      [...lines].sort().join('\n'),
-    )
+      }
+    })
   }
 }
 

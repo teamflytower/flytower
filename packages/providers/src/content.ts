@@ -102,4 +102,33 @@ export interface ContentProvider {
     opts: { kind: ContentKind; target: ContentTarget },
   ): Promise<ContentVersion[]>
   resolve(ref: ContentRef, target: ContentTarget): Promise<ResolvedContent>
+  /**
+   * The newest version for each of a set of installed files, by their SHA-512, in as few
+   * requests as the source allows. Files the source doesn't know, or that have no matching
+   * version, are left out. Only sources with a bulk endpoint (Modrinth) have this.
+   */
+  latestByHashes?(
+    hashes: string[],
+    opts: LatestByHashesOptions,
+  ): Promise<Map<string, LatestVersion>>
+  /**
+   * Fetches projects and versions in bulk so that resolving them next costs no requests.
+   * Best effort: a failure here only means the later calls fetch one by one.
+   */
+  prime?(ids: { projects: string[]; versions: string[] }): Promise<void>
+}
+
+export interface LatestByHashesOptions {
+  /** Loader names as the source knows them, like ["fabric"] or ["datapack"]. */
+  loaders: string[]
+  minecraft: string
+  /** Only these channels. All of them when left out. */
+  channels?: ContentVersion['channel'][]
+}
+
+export interface LatestVersion {
+  projectId: string
+  versionId: string
+  versionNumber: string
+  channel: ContentVersion['channel']
 }

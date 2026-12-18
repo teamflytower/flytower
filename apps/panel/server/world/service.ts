@@ -121,7 +121,11 @@ export class WorldService {
     const row = this.row(name)
     if (row.loader === 'vanilla') return { blocked: 'loader', tasks: [] }
     const lock = await readLock(this.deps.serverDir(name))
-    if (!lock.content.some((l) => l.source === 'modrinth' && l.slug === 'chunky')) {
+    if (
+      !lock.content.some(
+        (l) => l.source === 'modrinth' && l.slug === 'chunky' && l.enabled !== false,
+      )
+    ) {
       return { blocked: 'no-chunky', tasks: [] }
     }
     if (!(await this.isRunning(name))) return { blocked: 'stopped', tasks: [] }
@@ -451,6 +455,11 @@ export class WorldService {
     work.catch(() => {})
     this.previewRuns.set(name, work)
     return this.previews.get(name)!
+  }
+
+  /** The trim preview under way on this server, if any, so a scheduled trim can wait for it. */
+  previewUnderWay(name: string): Promise<TrimPreview> | null {
+    return this.previewRuns.get(name) ?? null
   }
 
   /** A trim preview, waited for: starts one, or joins the one under way. */
