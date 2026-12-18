@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { formatAt, isTimeZone, type DateTimePrefs } from '../shared/date-time'
+import { browserClock, formatAt, isTimeZone, type DateTimePrefs } from '../shared/date-time'
 
 const at = '2026-12-09T23:48:05Z'
 const prefs = (p: Partial<DateTimePrefs>): DateTimePrefs => ({
@@ -45,6 +45,24 @@ describe('formatAt', () => {
       '2026-12-10',
     )
     expect(formatAt(at, 'time', prefs({ timeZone: 'America/New_York' }))).toBe('18:48')
+  })
+
+  test("a forced date order keeps the browser's clock when the clock follows the browser", () => {
+    const styles = ['dateTime', 'dateTimeSeconds', 'time', 'dayTime', 'weekdayTime'] as const
+    for (const dateOrder of ['dmy', 'mdy', 'ymd'] as const)
+      for (const style of styles)
+        expect(formatAt(at, style, prefs({ dateOrder, clock: 'auto' }))).toBe(
+          formatAt(at, style, prefs({ dateOrder, clock: browserClock() })),
+        )
+  })
+
+  test("a zone this runtime doesn't know falls back instead of throwing", () => {
+    const unknown = prefs({ timeZone: 'Mars/Olympus' })
+    const browser = prefs({ timeZone: null })
+    expect(formatAt(at, 'dateTime', unknown)).toBe(formatAt(at, 'dateTime', browser))
+    expect(formatAt(at, 'date', { ...unknown, dateOrder: 'ymd' })).toBe(
+      formatAt(at, 'date', { ...browser, dateOrder: 'ymd' }),
+    )
   })
 
   test('takes numbers and dates, and gives nothing for a bad date', () => {

@@ -41,6 +41,21 @@ export function isTimeZone(zone: string) {
   }
 }
 
+// A saved zone is checked by the server, but each browser checks it again with its own data.
+const knownZones = new Map<string, boolean>()
+function usableZone(zone: string | null) {
+  if (!zone) return undefined
+  let ok = knownZones.get(zone)
+  if (ok === undefined) knownZones.set(zone, (ok = isTimeZone(zone)))
+  return ok ? zone : undefined
+}
+
+/** The clock the browser's own language uses. */
+export function browserClock(): Exclude<Clock, 'auto'> {
+  const cycle = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle
+  return cycle === 'h11' || cycle === 'h12' ? '12h' : '24h'
+}
+
 const LOCALES: Record<DateOrder, string | undefined> = {
   auto: undefined,
   dmy: 'en-GB',
@@ -52,7 +67,9 @@ const LOCALES: Record<DateOrder, string | undefined> = {
 function base(prefs: DateTimePrefs): Intl.DateTimeFormatOptions {
   const o: Intl.DateTimeFormatOptions = {}
   if (prefs.clock !== 'auto') o.hourCycle = prefs.clock === '24h' ? 'h23' : 'h12'
-  if (prefs.timeZone) o.timeZone = prefs.timeZone
+  // A zone this browser doesn't know falls back to the browser's, rather than breaking every date.
+  const zone = usableZone(prefs.timeZone)
+  if (zone) o.timeZone = zone
   return o
 }
 
@@ -75,6 +92,10 @@ export function formatAt(
 ): string {
   const d = at instanceof Date ? at : new Date(at)
   if (Number.isNaN(d.getTime())) return ''
+  // A forced date order brings its locale's clock with it (en-GB 24-hour, en-US 12-hour), so
+  // "follow my browser" is pinned to the browser's own clock there.
+  if (prefs.clock === 'auto' && prefs.dateOrder !== 'auto')
+    prefs = { ...prefs, clock: browserClock() }
   const o = base(prefs)
   const locale = LOCALES[prefs.dateOrder]
   // Hours without a leading zero on a 12-hour clock ("6:48 pm", not "06:48 pm").
