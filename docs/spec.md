@@ -1,4 +1,5 @@
 ---
+description: 'Every Minecraft server in Flytower can be written as one YAML spec. This reference lists each field, with an example and schema for your editor.'
 section: Running servers
 order: 17
 panelRoute:

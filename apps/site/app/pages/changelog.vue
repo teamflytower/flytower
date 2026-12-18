@@ -1,6 +1,10 @@
 <script setup lang="ts">
 const site = useAppConfig().site
-useSeoMeta({ title: 'Changelog', description: 'Every Flytower release, newest first.' })
+usePageSeo({
+  title: 'Changelog',
+  description:
+    'Every Flytower release, newest first: what changed in the self-hosted Minecraft server panel, with notes and downloads.',
+})
 
 interface Release {
   tag_name: string

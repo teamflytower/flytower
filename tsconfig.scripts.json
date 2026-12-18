@@ -8,5 +8,5 @@
     "moduleDetection": "force",
     "lib": ["ESNext", "DOM"]
   },
-  "include": ["scripts/**/*.ts", "tests/**/*.ts"]
+  "include": ["scripts/**/*.ts", "tests/**/*.ts", "apps/site/scripts/**/*.ts"]
 }

@@ -1,4 +1,5 @@
 ---
+description: 'A live web map of your Minecraft world in the browser, drawn by Flytower from the world files, with no mod or plugin on the server.'
 section: Running servers
 order: 19
 since: '1.3.0'

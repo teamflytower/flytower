@@ -2,7 +2,7 @@
 import type { NuxtError } from '#app'
 
 defineProps<{ error: NuxtError }>()
-useSeoMeta({ title: 'Page not found' })
+usePageSeo({ title: 'Page not found', noindex: true })
 </script>
 
 <template>
