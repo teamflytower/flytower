@@ -11,6 +11,27 @@
     "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
+    // Pages run the Worker first so it can answer AI agents that ask for Markdown (see
+    // server/middleware/pages.ts). Scripts, styles, images and other files go straight to the
+    // static assets.
+    "run_worker_first": [
+      "/*",
+      "!/_nuxt/*",
+      "!/_fonts/*",
+      "!/screens/*",
+      "!/home/*",
+      "!/*.css",
+      "!/*.js",
+      "!/*.json",
+      "!/*.md",
+      "!/*.png",
+      "!/*.sql",
+      "!/*.svg",
+      "!/*.txt",
+      "!/*.webp",
+      "!/*.woff2",
+      "!/*.xml",
+    ],
   },
   // Deploying creates the DNS record and certificate for the domain on first run.
   "routes": [{ "pattern": "flytower.dev", "custom_domain": true }],
