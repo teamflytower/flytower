@@ -113,6 +113,7 @@ export function useUpdates(): UpdateChecker {
       runtimes: () => installedRuntimes(useRuntimeConfig().runtimesDir),
       latestJava: (major) => latestTemurin(major),
       servers,
+      waiting: (major) => useJavaSwitches().waiting(major),
     },
     found: notifyFound,
   })

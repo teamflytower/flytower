@@ -70,3 +70,7 @@ Everything here is recorded under **Activity**, in **Sign-ins and access**.
 A server's **Settings** has an **Access** section for people who manage people, or who have **Manage who has access** on that server. It lists everyone who can reach the server: roles they have on it, and roles they have on all servers (those are changed on **Access**). From there you can change someone's roles on this server, add someone who isn't on it yet, and make or cancel invite links for it.
 
 **Manage who has access** suits someone who runs one server, like an event server, and brings in their own helpers. They can only give roles they could have on that server themselves, and can't touch other servers or anyone's roles for all servers. Admin doesn't include it; give it with a custom role. Changes are in the server's **Activity**.
+
+## Scripts, bots and service accounts
+
+For tools that use Flytower without a person, such as a backup script or a Discord bot, make an API key on **Your account**, or a **service account** on the **Service accounts** tab. See [API keys and service accounts](api-keys.md).

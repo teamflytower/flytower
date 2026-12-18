@@ -9,7 +9,7 @@ const Body = z.object({ channel: z.enum(['stable', 'beta']) })
  */
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.updates')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { channel } = await readValidatedBody(event, Body.parse)
   setSetting(useDb(), 'update.channel', channel)
   audit(user.id, 'update.channel', null, { channel })

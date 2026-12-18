@@ -26,6 +26,7 @@ export default defineEventHandler(async (event) => {
         action: a.action,
         target: a.target,
         detail: a.detail,
+        apiKey: a.apiKey,
         user: schema.users.name,
       })
       .from(a)
@@ -54,7 +55,7 @@ export default defineEventHandler(async (event) => {
     items: page.map((r) => ({
       id: r.id,
       at: r.at,
-      user: auditActor(r.action, r.user, r.detail),
+      user: auditActor(r.action, r.user, r.detail, r.apiKey),
       action: r.action,
       kind: auditKind(r.action),
       target: r.target,

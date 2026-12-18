@@ -31,6 +31,8 @@ export interface CheckSources {
   runtimes(): Promise<InstalledRuntime[]>
   latestJava(major: number): Promise<string | null>
   servers(): { name: string; javaMajor: number }[]
+  /** Servers on a major waiting to switch to its newest build at their next start. */
+  waiting?(major: number): string[]
 }
 
 export interface CheckerOptions {
@@ -230,6 +232,11 @@ export class UpdateChecker {
     this.publish()
   }
 
+  /** Tells everyone watching that something the snapshot shows changed elsewhere. */
+  changed() {
+    this.publish()
+  }
+
   /** Forgets a deleted server. */
   forget(server: string) {
     this.delete('content', server)
@@ -251,7 +258,11 @@ export class UpdateChecker {
       java: rows
         .filter((r) => r.scope === 'java')
         .sort((a, b) => Number(a.subject) - Number(b.subject))
-        .map((r) => checked<JavaUpdate>(r)!),
+        .map((r) => {
+          const c = checked<JavaUpdate>(r)!
+          const waiting = c.summary && this.o.sources.waiting?.(c.summary.major)
+          return waiting?.length ? { ...c, summary: { ...c.summary!, waiting } } : c
+        }),
       servers,
     }
   }

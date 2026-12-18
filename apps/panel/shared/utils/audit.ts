@@ -22,8 +22,8 @@ export function auditKind(action: string): AuditKind {
   if (action === 'server.apply' || action === 'server.properties' || action === 'server.icon') {
     return 'content'
   }
-  if (/^(auth|passkey|recovery|setup|ssh|people|account)\./.test(action)) return 'access'
-  if (/^(update|notify|branding|discord|disk)\./.test(action)) return 'system'
+  if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
+  if (/^(update|runtime|notify|branding|discord|disk)\./.test(action)) return 'system'
   return 'servers'
 }
 
@@ -34,6 +34,7 @@ const BY_FLYTOWER = [
   'server.crash_loop',
   'server.unresponsive',
   'schedule.run',
+  'server.java_switched',
 ]
 
 /**
@@ -44,7 +45,9 @@ export function auditActor(
   action: string,
   user: string | null,
   detail: Record<string, unknown> | null = null,
+  apiKey: string | null = null,
 ): string | null {
+  if (user && apiKey) return `${user} (key ${apiKey})`
   if (user) return user
   if (detail?.via === 'discord') {
     const name = typeof detail.discordName === 'string' && detail.discordName
@@ -138,6 +141,12 @@ export function describeAudit(
     }
     case 'people.removed':
       return `Removed ${str(d.person)}`
+    case 'people.service_created':
+      return `Made the service account ${str(d.person)}${d.role ? ` (${roleText(d)})` : ''}`
+    case 'keys.created':
+      return `Made the API key ${str(d.name)}${d.owner ? ` for ${str(d.owner)}` : ''}${d.destructive ? ', with destructive actions allowed' : ''}`
+    case 'keys.revoked':
+      return `Revoked the API key ${str(d.name)}${d.owner ? ` of ${str(d.owner)}` : ''}`
     case 'people.role_saved': {
       const base = `${d.created ? 'Made' : 'Changed'} the ${str(d.name)} role`
       if (d.created) return base
@@ -175,6 +184,15 @@ export function describeAudit(
     }
     case 'update.install':
       return `Updated Flytower to ${str(d.version)}`
+    case 'runtime.update': {
+      const servers = Array.isArray(d.servers) ? d.servers.map(String) : []
+      const when = servers.length
+        ? `; ${listText(servers)} ${servers.length === 1 ? 'switches' : 'switch'} at the next start`
+        : ''
+      return `Updated Java ${str(d.major)} from ${str(d.from)} to ${str(d.to)}${when}`
+    }
+    case 'server.java_switched':
+      return `${t} started on Java ${str(d.to)} (was ${str(d.from)})`
     case 'update.rollback':
       return `Went back to Flytower ${str(d.version)}`
     case 'update.channel':

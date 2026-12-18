@@ -15,7 +15,10 @@ export function useStatus(): StatusWatcher {
         .all()
         .map((r) => r.name),
     3000,
-    (statuses) => useCrashes().observe(statuses),
+    (statuses) => {
+      useJavaSwitches().observe(statuses)
+      return useCrashes().observe(statuses)
+    },
   )
   return watcher
 }
