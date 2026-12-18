@@ -4,7 +4,7 @@ Experiments (#116) lets a panel try a pull request's test build, and Nightly (#1
 
 ## Setting up
 
-1. Install this pull request's build: `install.sh --pr <this PR>` (see its test build release).
+1. Install a release that includes this (the first beta after it merges). A build installed by hand with `install.sh --pr` can try other builds, but going back from them is refused, since the copy would come from a test build.
 2. Label one or two other open pull requests `experiment`, and make sure each has a test build (a `pr-<number>` release).
 
 ## Checks
@@ -19,9 +19,10 @@ Experiments (#116) lets a panel try a pull request's test build, and Nightly (#1
 - [ ] Make another change (add a person, say), then **Back to Beta** (or Stable) from the banner. The panel restarts on the newest release; the first change is there and the second isn't. The banner has gone, and `/var/lib/flytower-agent/experiment/` is removed shortly after.
 - [ ] Try one pull request, then **Try this** on another. The confirm says the database is put back first. The second starts from the release's data.
 - [ ] Choose **Nightly** (if a nightly exists: run the **Nightly** workflow from Actions after merging). The banner names the nightly and what it has. Going back works as above.
+- [ ] On Nightly, make a change, then take the next nightly. If it has every migration the last one had, the change is still there; if a pull request with a migration was left out, it starts from the release's data.
 - [ ] Merge or close a pull request you're trying. Within ten minutes the banner says so.
 - [ ] Switching Experiments off is refused while a test build runs, and works after going back.
-- [ ] **Activity** shows each try and each going back.
+- [ ] **Activity** shows each try. Going back puts the old database back, so it doesn't keep the entry for going back. **Try this** and **Back to** both show the restart and land on the new version, with no "Couldn't switch".
 
 ## Nightly workflow (after merging)
 

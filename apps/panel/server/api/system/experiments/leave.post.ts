@@ -14,11 +14,13 @@ export default defineEventHandler(async (event) => {
       statusMessage: `Couldn't find a release on the ${backTo.channel} channel to go back to.`,
     })
   }
+  // Before the agent answers, as the panel stops soon after. Going back puts the old database
+  // back, so this entry only lasts until then; the agent's update record keeps the rest.
+  audit(user.id, 'update.leave', running.build, { version: backTo.version })
   try {
     await agent('update.leave', { version: backTo.version }, { timeoutMs: 10 * 60_000 })
   } catch (err) {
     throw createError({ statusCode: 502, statusMessage: (err as Error).message })
   }
-  audit(user.id, 'update.leave', running.build, { version: backTo.version })
   return { started: true, version: backTo.version }
 })

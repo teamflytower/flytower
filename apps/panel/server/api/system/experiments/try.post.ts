@@ -26,12 +26,14 @@ export default defineEventHandler(async (event) => {
       statusMessage: `${build} isn't on offer: it may have been merged, closed or replaced.`,
     })
   }
+  const version = 'build' in offered ? offered.build.version : offered.version
+  // Before the agent answers: the panel stops soon after, and on a first try this entry is in
+  // the copy of the database, so it's still there after going back.
+  audit(user.id, 'update.try', build, { version })
   try {
     await agent('update.try', { build }, { timeoutMs: 10 * 60_000 })
   } catch (err) {
     throw createError({ statusCode: 502, statusMessage: (err as Error).message })
   }
-  const version = 'build' in offered ? offered.build.version : offered.version
-  audit(user.id, 'update.try', build, { version })
   return { started: true, version }
 })

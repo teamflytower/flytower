@@ -42,6 +42,7 @@ pub fn system_clock() -> Clock {
 }
 
 /// Everything a handler may touch, from environment variables. Tests swap `exec` for a fake.
+#[derive(Clone)]
 pub struct Context {
     pub version: String,
     pub exec: Arc<dyn Exec>,

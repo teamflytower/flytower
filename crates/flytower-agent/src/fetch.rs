@@ -126,12 +126,22 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
         }
         hasher.update(&buf[..n]);
     }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// The SHA-256 of `bytes`, in lowercase hex.
+#[must_use]
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
+
+fn hex(digest: &[u8]) -> String {
     let mut hex = String::with_capacity(64);
-    for b in hasher.finalize() {
+    for b in digest {
         use std::fmt::Write as _;
         let _ = write!(hex, "{b:02x}");
     }
-    Ok(hex)
+    hex
 }
 
 fn is_sha256(s: &str) -> bool {

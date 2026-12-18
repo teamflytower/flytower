@@ -44,15 +44,15 @@ Switched on, it lists the open pull requests labelled `experiment` that have a t
 
 - **Back to Beta** (or Stable, whichever channel you were on) installs the newest release on that channel and puts the copy back. **Anything changed while trying it is lost**, and the panel says so before you switch.
 - Trying a different pull request, or moving between a pull request and Nightly, puts the copy back first too, so each starts from the release's data.
-- A newer nightly while on Nightly keeps your data, like an ordinary update.
+- A newer nightly while on Nightly keeps your data, like an ordinary update, as long as every database change the last one made is still in it unchanged. When one was dropped (say a pull request was left out tonight), it starts from the copy instead.
 
 Worlds and server files aren't copied: take a backup of anything you care about first.
 
 While a test build runs, every page shows a banner naming it, with a link to the pull request. If it's been merged or closed, the banner says so. People who can update Flytower get **Back to …** in the banner. Updates, **Go back to** and changing the channel wait until you've gone back, and Experiments can't be switched off until then.
 
-Test builds are signed with Flytower's test-build key, not the release key. Only trying a test build trusts it; updates never do. A build installed by hand with `install.sh --pr` shows the banner too, but has no copy of the database to go back to: reinstall a release with the installer to leave it.
+Test builds are signed with Flytower's test-build key, not the release key. Only trying a test build trusts it; updates never do. A build installed by hand with `install.sh --pr` shows the banner too, but has no copy of a release's database to go back to, and neither does any build tried from it: reinstall a release with the installer to leave it.
 
-Trying a build, going back and switching Experiments on or off show up in **Activity**.
+Trying a build and switching Experiments on or off show up in **Activity**. Going back puts the old database back, Activity included, so the entry for it doesn't last.
 
 ## Native builds (ended)
 
@@ -125,4 +125,4 @@ For maintainers: run the **Release** workflow with a version like `1.1.0-beta.1`
 
 For maintainers: label a pull request `experiment` to offer its test build (from the **PR build** workflow, tagged `pr-<number>`, version `X.Y.0-pr.<number>.<run>`) to panels with Experiments on, and to put it in the nightly. Only pull requests from branches in the repository have builds.
 
-The **Nightly** workflow runs at 03:00 UTC, and on demand from Actions. It merges each `experiment` pull request into main in number order, leaving out any that add a migration with a number already taken (by main or an earlier pull request) or that don't merge cleanly, and comments on each one left out, once per head commit. It skips the night when nothing is labelled or nothing has changed since the last nightly. Nightlies are tagged `nightly-<YYYY-MM-DD>`, versioned `X.Y.0-nightly.<YYYYMMDD>.<run>`, and the newest three are kept.
+The **Nightly** workflow runs at 03:00 UTC, and on demand from Actions. It merges each `experiment` pull request into main in number order, leaving out any that add a migration with a number already taken (by main or an earlier pull request) or that don't merge cleanly, and comments on each one left out, once per head commit. It skips the night when nothing is labelled or nothing has changed since the last nightly. Nightlies are tagged `nightly-<YYYY-MM-DD>`, versioned `X.Y.0-nightly.<YYYYMMDD>.<run>`, and the newest three are kept. Each carries a signed `MIGRATIONS` list, which the agent compares to decide whether the next nightly can keep the data.
