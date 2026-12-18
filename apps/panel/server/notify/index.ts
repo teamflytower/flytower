@@ -8,6 +8,7 @@
 import { and, eq } from 'drizzle-orm'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { isLocalAddress } from '../local-address'
 import { z } from 'zod'
 import { schema, type Db } from '../db'
 import {
@@ -129,34 +130,6 @@ export function checkUrl(kind: ChannelKind, url: string) {
       throw new NotifyError((err as Error).message)
     }
   }
-}
-
-/**
- * Whether an address is on this machine or a private network: loopback, private, link-local,
- * shared (CGNAT), unique-local or unspecified, in IPv4 or IPv6 (including IPv4-mapped).
- */
-export function isPrivateAddress(ip: string): boolean {
-  const v = isIP(ip)
-  if (v === 4) {
-    const [a, b] = ip.split('.').map(Number) as [number, number]
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    )
-  }
-  if (v === 6) {
-    const x = ip.toLowerCase()
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x)
-    if (mapped) return isPrivateAddress(mapped[1]!)
-    return x === '::' || x === '::1' || /^f[cd]/.test(x) || /^fe[89ab]/.test(x) || /^ff/.test(x)
-  }
-  return true
 }
 
 /** The URL with anything secret hidden: Discord's token, most of an ntfy topic, a path. */
@@ -437,7 +410,7 @@ export class NotifyService {
         throw new NotifyError(`Couldn't find ${host}. Check the address.`)
       }
     }
-    if (!addresses.length || addresses.some(isPrivateAddress)) refuse()
+    if (!addresses.length || addresses.some(isLocalAddress)) refuse()
   }
 
   /** A person's own channels. */
@@ -552,7 +525,9 @@ export class NotifyService {
   /** Sends a test to one of this person's channels, or to an address they're adding. */
   async testPersonal(userId: number, input: PersonalPatch, id?: number): Promise<void> {
     const saved = id === undefined ? undefined : this.personalRow(userId, id)
-    if (input.url) await this.checkPersonalUrl(input.kind, input.url)
+    // Check the address that will really be used: a saved name can turn private later.
+    const url = input.url ?? (saved && (await this.destination(saved)).url)
+    if (url) await this.checkPersonalUrl(input.kind, url)
     await this.sendTest(input, saved, '/account#notifications')
     if (saved && !input.url) {
       this.deps.db

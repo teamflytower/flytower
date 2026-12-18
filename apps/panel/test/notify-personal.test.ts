@@ -2,7 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { eq } from 'drizzle-orm'
 import { openDb, schema } from '../server/db'
 import { sealer } from '../server/backups/offsite'
-import { NotifyError, NotifyService, PersonalInput, isPrivateAddress } from '../server/notify'
+import { NotifyError, NotifyService, PersonalInput } from '../server/notify'
+import { isLocalAddress } from '../server/local-address'
 import { canHear } from '../shared/notify'
 import type { Access } from '../shared/permissions'
 
@@ -98,6 +99,8 @@ describe('a person’s own channels', () => {
       'https://sneaky.example.com/topic',
       'https://127.0.0.1/topic',
       'https://[::1]/topic',
+      'https://[::ffff:127.0.0.1]/topic',
+      'https://[::ffff:a00:1]/topic',
       'https://localhost/topic',
       'http://ntfy.example.com/topic',
       'https://nowhere.example.com/topic',
@@ -188,15 +191,36 @@ describe('a person’s own channels', () => {
     expect(svc.personalChannels(alice)[0]!.lastError).toContain('private network')
   })
 
+  it('refuses a test to a saved name that now points somewhere private', async () => {
+    const { svc, calls, alice, hosts } = setup()
+    const c = await svc.addPersonal(alice, input({ kind: 'ntfy', url: NTFY }))
+    hosts['ntfy.example.com'] = ['10.0.0.9']
+    await expect(
+      svc.testPersonal(alice, { ...input({ kind: 'ntfy' }), url: undefined }, c.id),
+    ).rejects.toThrow('private network')
+    expect(calls).toHaveLength(0)
+  })
+
   it('tells private addresses apart', () => {
     for (const ip of ['10.1.2.3', '172.20.0.1', '192.168.0.1', '127.0.0.1', '169.254.1.1']) {
-      expect(isPrivateAddress(ip)).toBe(true)
+      expect(isLocalAddress(ip)).toBe(true)
     }
     for (const ip of ['100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1']) {
-      expect(isPrivateAddress(ip)).toBe(true)
+      expect(isLocalAddress(ip)).toBe(true)
     }
+    // IPv4 inside IPv6, in the hex form new URL() writes, and the old IPv4-compatible form.
+    for (const ip of [
+      '::ffff:7f00:1',
+      '::ffff:a00:1',
+      '::ffff:c0a8:101',
+      '::7f00:1',
+      '::10.0.0.1',
+    ]) {
+      expect(isLocalAddress(ip)).toBe(true)
+    }
+    expect(isLocalAddress('::ffff:101:101')).toBe(false)
     for (const ip of ['203.0.113.7', '1.1.1.1', '2606:4700::1111', '::ffff:1.1.1.1']) {
-      expect(isPrivateAddress(ip)).toBe(false)
+      expect(isLocalAddress(ip)).toBe(false)
     }
   })
 })

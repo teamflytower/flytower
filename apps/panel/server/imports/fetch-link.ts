@@ -5,6 +5,9 @@
  */
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
+import { isLocalAddress } from '../local-address'
+
+export { isLocalAddress }
 
 export const MAX_REDIRECTS = 5
 
@@ -16,37 +19,6 @@ export type Lookup = (host: string) => Promise<string[]>
 
 const defaultLookup: Lookup = async (host) =>
   (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)
-
-/** Loopback, private, link-local, carrier-grade NAT, unspecified and multicast addresses. */
-export function isLocalAddress(ip: string): boolean {
-  const v = isIP(ip)
-  if (v === 4) {
-    const [a, b] = ip.split('.').map(Number) as [number, number]
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      a >= 224
-    )
-  }
-  if (v === 6) {
-    const s = ip.toLowerCase()
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s)
-    if (mapped) return isLocalAddress(mapped[1]!)
-    return (
-      s === '::' ||
-      s === '::1' ||
-      /^f[cd]/.test(s) || // unique local
-      /^fe[89ab]/.test(s) || // link-local
-      s.startsWith('ff') // multicast
-    )
-  }
-  return true
-}
 
 async function check(url: URL, resolve: Lookup) {
   if (url.protocol !== 'https:') throw new LinkError('Only https links can be imported.')
