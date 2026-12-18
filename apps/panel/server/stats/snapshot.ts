@@ -242,7 +242,7 @@ export class StatsSnapshot {
   lastTaken(server: string): number | null {
     const p = schema.playerStats
     const row = this.deps.db
-      .select({ at: sql<number | null>`max(${p.takenAt})` })
+      .select({ at: sql<number | null>`max(${p.takenAt})`.mapWith(Number) })
       .from(p)
       .where(eq(p.server, server))
       .get()

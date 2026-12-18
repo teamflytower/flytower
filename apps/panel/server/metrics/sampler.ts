@@ -262,15 +262,15 @@ export function series(db: Db, server: string, range: Range, nowMs: number) {
   const end = Math.floor(nowMs / 1000 / step) * step
   const from = end - seconds + step
   const m = schema.metrics
-  const bucket = sql<number>`(${m.at} / ${step}) * ${step}`
+  const bucket = sql<number>`(${m.at} / ${step}) * ${step}`.mapWith(Number)
   const rows = db
     .select({
       at: bucket,
-      cpu: sql<number | null>`avg(${m.cpu})`,
-      memMb: sql<number | null>`avg(${m.memMb})`,
-      players: sql<number | null>`max(${m.players})`,
-      mspt: sql<number | null>`avg(${m.mspt})`,
-      diskMb: sql<number | null>`avg(${m.diskMb})`,
+      cpu: sql<number | null>`avg(${m.cpu})`.mapWith(Number),
+      memMb: sql<number | null>`avg(${m.memMb})`.mapWith(Number),
+      players: sql<number | null>`max(${m.players})`.mapWith(Number),
+      mspt: sql<number | null>`avg(${m.mspt})`.mapWith(Number),
+      diskMb: sql<number | null>`avg(${m.diskMb})`.mapWith(Number),
     })
     .from(m)
     .where(and(sql`${m.server} = ${server}`, gte(m.at, from)))
