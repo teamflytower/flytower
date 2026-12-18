@@ -1,8 +1,9 @@
 # Release summaries
 
-Write `<version>.md` here (for example `1.1.0.md`) before releasing that version. The
-release workflow puts it at the top of the release notes, above the list of changes
-generated from commits.
+Write `<version>.md` here (for example `1.1.0.md`) before releasing a stable version, and
+for a beta when it needs an introduction. The release workflow puts it at the top of the
+release notes, above the list of changes built from the changesets in `.changeset/` (see
+[its README](../../.changeset/README.md)).
 
 Keep every summary the same shape, so releases read alike:
 
@@ -15,9 +16,10 @@ Keep every summary the same shape, so releases read alike:
 The panel shows release notes with a small Markdown reader, so stick to paragraphs,
 **bold**, `code` and links.
 
-The generated list comes from Conventional Commit messages, so merge pull requests with a
-merge commit and give each commit a `feat:`, `fix:` (and so on) message. A squash merge that
-lists its commits as `* feat: …` lines is split back into them.
+The list comes from the changesets added since the previous release, grouped into
+**Breaking changes**, **Features**, **Fixes** and **Performance**. Work merged before the
+first changeset (December 2026) is still listed from its Conventional Commit messages, so
+keep merging pull requests with a merge commit and `feat:`, `fix:` (and so on) messages.
 
 To rewrite the notes of a release that's already out, run the **Release notes** workflow
 from the Actions tab with its tag.

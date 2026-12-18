@@ -9,6 +9,10 @@ use ed25519_dalek::{Signature, VerifyingKey};
 /// The release signing key, as a PEM `PUBLIC KEY`.
 pub const RELEASE_KEY: &str = include_str!("../../../installer/release-key.pem");
 
+/// The key pull request and nightly test builds are signed with (never releases). Only
+/// `update.try` trusts it, and only for builds under a `pr-` or `nightly-` tag.
+pub const TEST_KEY: &str = include_str!("../../../installer/pr-key.pem");
+
 /// The DER prefix of an Ed25519 `SubjectPublicKeyInfo`; the raw key's 32 bytes follow it.
 const SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,

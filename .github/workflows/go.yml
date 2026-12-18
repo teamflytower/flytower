@@ -59,3 +59,33 @@ jobs:
         run: |
           go build -trimpath -o "$RUNNER_TEMP/flytower-router" ./cmd/flytower-router
           "$RUNNER_TEMP/flytower-router" --version
+
+  # Caddy with DNS modules (go/caddy), shipped as its own download for installer --tls dns.
+  caddy:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: go/caddy
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Go toolchain (pinned in go/caddy/go.mod)
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go/caddy/go.mod
+          cache-dependency-path: go/caddy/go.sum
+      - name: Build as packaged
+        env:
+          CGO_ENABLED: '0'
+        run: go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$RUNNER_TEMP/caddy" .
+      - name: Has every DNS module the installer offers
+        run: |
+          modules="$("$RUNNER_TEMP/caddy" list-modules)"
+          for p in $(sed -n 's/^dns_providers="\(.*\)"$/\1/p' ../../installer/install.sh); do
+            grep -qx "dns.providers.$p" <<<"$modules" || { echo "::error::missing dns.providers.$p"; exit 1; }
+          done
+      # Caddy's own dependencies sometimes have findings with no fix yet, which we can't act on,
+      # so this reports rather than fails. Fixable ones are bumped in go/caddy/go.mod.
+      - name: govulncheck (report only)
+        continue-on-error: true
+        working-directory: go
+        run: go tool govulncheck -C caddy ./...

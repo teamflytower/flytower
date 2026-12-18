@@ -36,6 +36,7 @@ fn main() -> ExitCode {
         panel_group: "flytower".into(),
         releases_url: String::new(),
         release_key: String::new(),
+        test_key: String::new(),
         updating: Arc::default(),
     };
     let opts = ListenOptions {

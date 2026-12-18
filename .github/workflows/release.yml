@@ -49,7 +49,7 @@ jobs:
           # Release summaries and the notes script come from the branch this runs on, so an
           # older commit can be released with a summary written after it.
           cp -r .github/release-notes "$RUNNER_TEMP/release-notes"
-          cp scripts/release-notes.ts "$RUNNER_TEMP/release-notes.ts"
+          cp scripts/release-notes.ts scripts/changeset.ts "$RUNNER_TEMP/"
           # So is the E2E gate, which an older commit may not have.
           cp scripts/e2e-gate.ts "$RUNNER_TEMP/e2e-gate.ts"
           cp .github/workflows/e2e.yml "$RUNNER_TEMP/e2e.yml"
@@ -111,7 +111,9 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          cache-dependency-path: |
+            go/go.sum
+            go/caddy/go.sum
       - name: Java (for the flytower-proxy mod, mods/flytower-proxy)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -135,7 +137,7 @@ jobs:
           bun scripts/package.ts --version "$version" --arch amd64 --out dist
           bun scripts/package.ts --version "$version" --arch arm64 --out dist
           cp installer/install.sh dist/install.sh
-          cd dist && sha256sum flytower-*.tar.gz install.sh > SHA256SUMS && cat SHA256SUMS
+          cd dist && sha256sum flytower-*.tar.gz caddy-dns-*.tar.gz install.sh > SHA256SUMS && cat SHA256SUMS
 
       - name: Release notes
         run: |
@@ -243,4 +245,4 @@ jobs:
           gh release create "$TAG" "${flags[@]}" --target "$TARGET_SHA" \
             --title "Flytower $version" \
             --notes-file dist/NOTES.md \
-            dist/flytower-*.tar.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.sig
+            dist/flytower-*.tar.gz dist/caddy-dns-*.tar.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.sig

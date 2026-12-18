@@ -34,6 +34,26 @@ Choosing Stable again while you're running a beta doesn't take you backwards: yo
 
 If you install a beta with the installer and never choose a channel, Flytower assumes Beta.
 
+## Experiments and Nightly
+
+For people who want to help test: **System**, **Updates**, **Experiments** lets you try features that aren't in a release yet. It's off until you switch it on, which asks for your passkey.
+
+Switched on, it lists the open pull requests labelled `experiment` that have a test build, with what each does, who opened it, when it was built and how far behind main it was. **Try this** installs that pull request's build. One runs at a time. The update channel gains **Nightly**: a build made each night of main with every `experiment` pull request merged in, to try them together. On Nightly, each newer nightly is offered like an update.
+
+**Your data while you try one.** A test build can change the database in ways a release never will (its changes may ship differently, or not at all). So before the first one, Flytower copies the panel's database (people, roles, settings, schedules and the rest) into `/var/lib/flytower-agent/experiment`, which only root can read. Then:
+
+- **Back to Beta** (or Stable, whichever channel you were on) installs the newest release on that channel and puts the copy back. **Anything changed while trying it is lost**, and the panel says so before you switch.
+- Trying a different pull request, or moving between a pull request and Nightly, puts the copy back first too, so each starts from the release's data.
+- A newer nightly while on Nightly keeps your data, like an ordinary update, as long as every database change the last one made is still in it unchanged. When one was dropped (say a pull request was left out tonight), it starts from the copy instead.
+
+Worlds and server files aren't copied: take a backup of anything you care about first.
+
+While a test build runs, every page shows a banner naming it, with a link to the pull request. If it's been merged or closed, the banner says so. People who can update Flytower get **Back to …** in the banner. Updates, **Go back to** and changing the channel wait until you've gone back, and Experiments can't be switched off until then.
+
+Test builds are signed with Flytower's test-build key, not the release key. Only trying a test build trusts it; updates never do. A build installed by hand with `install.sh --pr` shows the banner too, but has no copy of a release's database to go back to, and neither does any build tried from it: reinstall a release with the installer to leave it.
+
+Trying a build and switching Experiments on or off show up in **Activity**. Going back puts the old database back, Activity included, so the entry for it doesn't last.
+
 ## Native builds (ended)
 
 From 1.2 to 1.4 there was a **Native** channel, with test builds of Flytower's Rust system helper numbered after the release they went with (`1.4.3-native.1` went with 1.4.3). Since 1.5.0 every release has the Rust helper, so there are no more native builds, and the channel and the installer's `--native` are gone.
@@ -100,3 +120,9 @@ Builds installed before 1.6 live in folders like `temurin-21` and are updated an
 ## Publishing a beta
 
 For maintainers: run the **Release** workflow with a version like `1.1.0-beta.1`. Any version with a `-suffix` is published as a GitHub pre-release, which only Beta installs are offered. Number betas `beta.1`, `beta.2` and so on; `beta.10` correctly comes after `beta.9`.
+
+## Offering an experiment
+
+For maintainers: label a pull request `experiment` to offer its test build (from the **PR build** workflow, tagged `pr-<number>`, version `X.Y.0-pr.<number>.<run>`) to panels with Experiments on, and to put it in the nightly. Only pull requests from branches in the repository have builds.
+
+The **Nightly** workflow runs at 03:00 UTC, and on demand from Actions. It merges each `experiment` pull request into main in number order, leaving out any that add a migration with a number already taken (by main or an earlier pull request) or that don't merge cleanly, and comments on each one left out, once per head commit. It skips the night when nothing is labelled or nothing has changed since the last nightly. Nightlies are tagged `nightly-<YYYY-MM-DD>`, versioned `X.Y.0-nightly.<YYYYMMDD>.<run>`, and the newest three are kept. Each carries a signed `MIGRATIONS` list, which the agent compares to decide whether the next nightly can keep the data.

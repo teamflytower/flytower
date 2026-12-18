@@ -165,6 +165,8 @@ export const backups = sqliteTable(
     offsiteError: text('offsite_error'),
     offsiteAttempts: integer('offsite_attempts').notNull().default(0),
     offsiteAt: integer('offsite_at', { mode: 'timestamp_ms' }),
+    /** The off-site copy is an age file (its key ends in .age). Plain and encrypted copies mix. */
+    offsiteEncrypted: integer('offsite_encrypted', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [uniqueIndex('backups_file').on(t.server, t.file)],
 )
@@ -260,6 +262,8 @@ export const backupTargets = sqliteTable(
     prefix: text('prefix').notNull().default('flytower'),
     accessKeyId: text('access_key_id').notNull(),
     secretSealed: text('secret_sealed').notNull(),
+    /** Encrypt copies on this machine before upload (#279). Applies to new copies only. */
+    encrypt: integer('encrypt', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('backup_targets_name').on(t.name)],
@@ -449,21 +453,27 @@ export const grants = sqliteTable(
  * One-time invite links. Only a SHA-256 of the token is kept (the token is 32 random bytes,
  * so a slow hash adds nothing). A link is gone once used, revoked or past `expiresAt`.
  */
-export const invites = sqliteTable('invites', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  tokenHash: text('token_hash').notNull().unique(),
-  roleId: text('role_id')
-    .notNull()
-    .references(() => roles.id, { onDelete: 'cascade' }),
-  server: text('server').references(() => servers.name, { onDelete: 'cascade' }),
-  /** Who it's for, as the inviter wrote it; the person picks their own name when joining. */
-  note: text('note'),
-  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
-  createdAt: createdAt(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-  usedAt: integer('used_at', { mode: 'timestamp_ms' }),
-  usedBy: integer('used_by').references(() => users.id, { onDelete: 'set null' }),
-})
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    tokenHash: text('token_hash').notNull(),
+    roleId: text('role_id')
+      .notNull()
+      .references(() => roles.id, { onDelete: 'cascade' }),
+    server: text('server').references(() => servers.name, { onDelete: 'cascade' }),
+    /** Who it's for, as the inviter wrote it; the person picks their own name when joining. */
+    note: text('note'),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+    usedBy: integer('used_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  // A named unique index, as 0.x's `.unique()` made it. Drizzle v1 turns `.unique()` into an
+  // inline constraint, which would rebuild the table on every install for no change.
+  (t) => [uniqueIndex('invites_token_hash_unique').on(t.tokenHash)],
+)
 
 /**
  * Time players spent on each server, one row per visit, from the "joined the game" and "left
@@ -525,22 +535,27 @@ export const playerStats = sqliteTable(
  * is 32 random bytes, so a slow hash adds nothing. A key can do what its owner can do right
  * now, narrowed by `permissions` and `servers` (null for no narrowing), and never more.
  */
-export const apiKeys = sqliteTable('api_keys', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  /** The public part of the token (`fty_<publicId>_<secret>`), to find the row. */
-  publicId: text('public_id').notNull().unique(),
-  secretHash: text('secret_hash').notNull(),
-  userId: integer('user_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  permissions: text('permissions', { mode: 'json' }).$type<Permission[]>(),
-  servers: text('servers', { mode: 'json' }).$type<string[]>(),
-  /** May do what a person would confirm with a passkey, and use destructive MCP tools. */
-  destructive: integer('destructive', { mode: 'boolean' }).notNull().default(false),
-  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
-  createdAt: createdAt(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
-  lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
-  lastUsedIp: text('last_used_ip'),
-})
+export const apiKeys = sqliteTable(
+  'api_keys',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** The public part of the token (`fty_<publicId>_<secret>`), to find the row. */
+    publicId: text('public_id').notNull(),
+    secretHash: text('secret_hash').notNull(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    permissions: text('permissions', { mode: 'json' }).$type<Permission[]>(),
+    servers: text('servers', { mode: 'json' }).$type<string[]>(),
+    /** May do what a person would confirm with a passkey, and use destructive MCP tools. */
+    destructive: integer('destructive', { mode: 'boolean' }).notNull().default(false),
+    createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+    lastUsedIp: text('last_used_ip'),
+  },
+  // Named unique index, as on invites: kept as 0.x made it.
+  (t) => [uniqueIndex('api_keys_public_id_unique').on(t.publicId)],
+)

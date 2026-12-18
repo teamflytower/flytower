@@ -14,6 +14,7 @@ interface BackupRow {
     state: 'pending' | 'uploading' | 'done' | 'failed'
     error: string | null
     at: string | null
+    encrypted: boolean
   } | null
 }
 
@@ -51,9 +52,11 @@ function offsiteBadge(b: BackupRow) {
   switch (b.offsite.state) {
     case 'done':
       return {
-        icon: 'i-lucide-cloud-check',
+        icon: b.offsite.encrypted ? 'i-lucide-file-lock' : 'i-lucide-cloud-check',
         class: 'text-success',
-        label: b.local ? 'Copied off-site' : 'Off-site only: restoring downloads it first',
+        label:
+          (b.local ? 'Copied off-site' : 'Off-site only: restoring downloads it first') +
+          (b.offsite.encrypted ? ' (encrypted)' : ''),
       }
     case 'failed':
       return {
@@ -65,7 +68,7 @@ function offsiteBadge(b: BackupRow) {
       return {
         icon: 'i-lucide-cloud-upload',
         class: 'text-muted animate-pulse',
-        label: 'Copying off-site',
+        label: b.offsite.encrypted ? 'Encrypting and copying off-site' : 'Copying off-site',
       }
   }
 }

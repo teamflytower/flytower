@@ -133,17 +133,13 @@ it costs nothing, and it does not commit you or us to anything.
 - **What we use it for.** To email you about the waitlist and these services, to send you an invite
   when there is a place for you, and to count how much interest there is in each service so we know
   what to build first. Those counts do not identify anyone.
-- **Lawful basis.** Your consent, for being on the waitlist and for the emails. You can withdraw it at
-  any time by leaving. For the record of an invite we have already sent, our legitimate interest in
-  honouring that invite. You can object to that, and we will then delete the record.
+- **Lawful basis.** Your consent. You can withdraw it at any time by leaving.
 - **Invites.** When we invite you, we keep a record of the address we invited, the date, which of us
   sent the invite, and later the date you used it. The invite lets that address create an account. It
-  does not expire.
+  does not expire while you stay on the waitlist.
 - **Leaving.** Every waitlist email has a link to leave, and you can also email
   [privacy@flytower.dev](mailto:privacy@flytower.dev). When you leave, your address and the services
-  you ticked are deleted. An invite we have already sent is kept separately so that it still works, on
-  the legitimate interest basis above. If you want that removed as well, email us and we will delete
-  it.
+  you ticked are deleted, along with any invite you have not used.
 - **Separate from the mailing list.** Joining the waitlist does not add you to the mailing list, and
   joining the mailing list does not add you to the waitlist.
 - **No tracking.** As with the mailing list, our emails contain no tracking pixels and no tracked
@@ -270,16 +266,16 @@ that applies to a particular provider.
 
 ## How long we keep data
 
-| Data                                          | How long                                                                                                                                        |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days.            |
-| Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                                          |
-| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                                        |
-| Waitlist                                      | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                                          |
-| Waitlist invites                              | Until you object and ask us to delete the invite, or we close the waitlist. Once you have used an invite, the record is kept with your account. |
-| Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                                |
-| Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                                      |
-| Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                                  |
+| Data                                          | How long                                                                                                                             |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days. |
+| Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                               |
+| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
+| Waitlist                                      | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                               |
+| Waitlist invites                              | Until you use the invite, leave the waitlist, or we close it. Once you have used an invite, the record is kept with your account.    |
+| Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
+| Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
+| Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
 
 When data is no longer needed, we delete it or make it anonymous.
 

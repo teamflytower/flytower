@@ -44,11 +44,11 @@ pub(crate) fn exclusively(ctx: &Context) -> Result<Exclusive, AgentError> {
     Ok(Exclusive(Arc::clone(&ctx.updating)))
 }
 
-fn failed(message: impl Into<String>) -> AgentError {
+pub(crate) fn failed(message: impl Into<String>) -> AgentError {
     AgentError::new(ErrorCode::Failed, message)
 }
 
-fn prefix(ctx: &Context) -> &Path {
+pub(crate) fn prefix(ctx: &Context) -> &Path {
     Path::new(&ctx.paths.prefix)
 }
 
@@ -58,7 +58,7 @@ fn release_arch(arch: &str) -> &'static str {
 }
 
 /// Installed releases: folders under `releases` with a `VERSION` file, sorted.
-fn installed(ctx: &Context) -> Vec<String> {
+pub(crate) fn installed(ctx: &Context) -> Vec<String> {
     let dir = prefix(ctx).join("releases");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .into_iter()
@@ -72,7 +72,7 @@ fn installed(ctx: &Context) -> Vec<String> {
 }
 
 /// The version `current` points at, or the agent's own if it can't be read.
-fn current_version(ctx: &Context) -> String {
+pub(crate) fn current_version(ctx: &Context) -> String {
     std::fs::read_link(prefix(ctx).join("current"))
         .ok()
         .and_then(|target| {
@@ -96,6 +96,7 @@ pub fn status(ctx: &Context) -> Value {
         "current": current_version(ctx),
         "releases": installed(ctx),
         "last": read_record(ctx),
+        "experiment": super::experiment::state(ctx),
     })
 }
 
@@ -117,7 +118,7 @@ pub(crate) fn busy(ctx: &Context) -> Result<(), AgentError> {
     Ok(())
 }
 
-fn not_running(ctx: &Context, version: &str) -> Result<(), AgentError> {
+pub(crate) fn not_running(ctx: &Context, version: &str) -> Result<(), AgentError> {
     if current_version(ctx) == version {
         return Err(AgentError::new(
             ErrorCode::Conflict,
@@ -131,7 +132,7 @@ fn not_running(ctx: &Context, version: &str) -> Result<(), AgentError> {
 /// The agent unit is pointed at that release's entry point first, because an updater from
 /// before the wrappers existed doesn't know to do it. The update is recorded as running
 /// before the updater starts, so nothing else can start in between.
-fn start_updater(ctx: &Context, version: &str, manual: bool) -> Result<(), AgentError> {
+pub(crate) fn start_updater(ctx: &Context, version: &str, manual: bool) -> Result<(), AgentError> {
     let release = prefix(ctx).join("releases").join(version);
     let state = Path::new(&ctx.paths.state);
     let record = UpdateRecord {
@@ -197,27 +198,66 @@ fn start_updater(ctx: &Context, version: &str, manual: bool) -> Result<(), Agent
     Ok(())
 }
 
-/// Downloads, checks and unpacks `version` into `work`, then moves it into `releases`.
-fn fetch_release(ctx: &Context, version: &str, work: &Path) -> Result<(), AgentError> {
-    // Every release is tagged v<version>. (The native- tags of 1.2 to 1.4 are retired.)
-    let base = format!("{}/v{version}", ctx.releases_url.trim_end_matches('/'));
-    let name = format!(
-        "flytower-{version}-linux-{}.tar.gz",
-        release_arch(&ctx.arch)
-    );
+/// The `SHA256SUMS` of the build under `tag`, once its signature checks out against `key`.
+/// `what` names the build in errors.
+pub(crate) fn signed_sums(
+    ctx: &Context,
+    tag: &str,
+    key: &str,
+    what: &str,
+) -> Result<String, AgentError> {
+    let base = format!("{}/{tag}", ctx.releases_url.trim_end_matches('/'));
     let get = |file: &str| {
         ctx.fetch
             .text(&format!("{base}/{file}"))
-            .map_err(|e| failed(format!("{file} wasn't found for {version} ({e})")))
+            .map_err(|e| failed(format!("{file} wasn't found for {what} ({e})")))
     };
     let sums = get("SHA256SUMS")?;
     let sig = get("SHA256SUMS.sig")?;
-    if !verify_sums(sums.as_bytes(), &sig, &ctx.release_key) {
+    if !verify_sums(sums.as_bytes(), &sig, key) {
         return Err(failed(format!(
-            "{version}'s signature doesn't match Flytower's key; not installing it"
+            "{what}'s signature doesn't match Flytower's key; not installing it"
         )));
     }
-    let sha = sum_for(&sums, &name)
+    Ok(sums)
+}
+
+/// The name of this machine's archive of `version`.
+pub(crate) fn archive_name(ctx: &Context, version: &str) -> String {
+    format!(
+        "flytower-{version}-linux-{}.tar.gz",
+        release_arch(&ctx.arch)
+    )
+}
+
+/// Downloads `version` from `tag` (its sums already checked), unpacks it in a work folder and
+/// moves it into `releases`.
+pub(crate) fn unpack_build(
+    ctx: &Context,
+    tag: &str,
+    version: &str,
+    sums: &str,
+) -> Result<(), AgentError> {
+    let work: PathBuf = prefix(ctx)
+        .join("releases")
+        .join(format!(".download-{version}"));
+    remove(&work)?;
+    mkdir(&work, 0o755)?;
+    let result = unpack_into(ctx, tag, version, sums, &work);
+    let _ = remove(&work);
+    result
+}
+
+fn unpack_into(
+    ctx: &Context,
+    tag: &str,
+    version: &str,
+    sums: &str,
+    work: &Path,
+) -> Result<(), AgentError> {
+    let base = format!("{}/{tag}", ctx.releases_url.trim_end_matches('/'));
+    let name = archive_name(ctx, version);
+    let sha = sum_for(sums, &name)
         .ok_or_else(|| failed(format!("{version} has no build for this machine ({name})")))?;
     let archive = work.join(&name);
     download_verified(ctx.fetch.as_ref(), &format!("{base}/{name}"), &archive, sha)?;
@@ -240,7 +280,24 @@ fn fetch_release(ctx: &Context, version: &str, work: &Path) -> Result<(), AgentE
     let dest = prefix(ctx).join("releases").join(version);
     remove(&dest)?;
     std::fs::rename(&root, &dest)
-        .map_err(|e| failed(format!("can't move {version} into place: {e}")))
+        .map_err(|e| failed(format!("can't move {version} into place: {e}")))?;
+    // Machines using --tls dns take the release's Caddy along. A problem there mustn't stop
+    // the update: the Caddy in place keeps working, and the journal says why.
+    match crate::caddy::refresh_caddy_binary(ctx, &base, sums, work) {
+        Ok(true) => println!("updated Caddy to {version}'s build"),
+        Ok(false) => {}
+        Err(e) => eprintln!("updating Caddy failed: {e}"),
+    }
+    Ok(())
+}
+
+/// Downloads and checks a release (signed with the release key, tagged `v<version>`), and
+/// unpacks it beside the others.
+pub(crate) fn fetch_release(ctx: &Context, version: &str) -> Result<(), AgentError> {
+    // Every release is tagged v<version>. (The native- tags of 1.2 to 1.4 are retired.)
+    let tag = format!("v{version}");
+    let sums = signed_sums(ctx, &tag, &ctx.release_key, version)?;
+    unpack_build(ctx, &tag, version, &sums)
 }
 
 /// `update.install`: the version is already checked against the protocol's pattern.
@@ -263,14 +320,8 @@ pub fn install(version: &str, ctx: &Context) -> Result<Value, AgentError> {
             ),
         ));
     }
-    let work: PathBuf = prefix(ctx)
-        .join("releases")
-        .join(format!(".download-{version}"));
-    remove(&work)?;
-    mkdir(&work, 0o755)?;
-    let result = fetch_release(ctx, version, &work);
-    let _ = remove(&work);
-    result?;
+    super::experiment::not_while_trying(ctx)?;
+    fetch_release(ctx, version)?;
     start_updater(ctx, version, false)?;
     Ok(json!({ "started": true }))
 }
@@ -282,6 +333,7 @@ pub fn install(version: &str, ctx: &Context) -> Result<Value, AgentError> {
 pub fn rollback(version: &str, ctx: &Context) -> Result<Value, AgentError> {
     let _lock = exclusively(ctx)?;
     busy(ctx)?;
+    super::experiment::not_while_trying(ctx)?;
     if !installed(ctx).iter().any(|v| v == version) {
         return Err(AgentError::new(
             ErrorCode::NotFound,
@@ -434,6 +486,119 @@ mod tests {
             .into_iter()
             .find(|c| c.starts_with("systemd-run "))
             .expect("systemd-run ran")
+    }
+
+    /// Adds Caddy's own download to a release's SHA256SUMS, re-signed.
+    fn with_caddy(root: &TempRoot, ctx: &mut Context, web: &Web) -> Arc<Web> {
+        let build = Path::new(&root.paths.state).join("caddy-build");
+        std::fs::create_dir_all(&build).unwrap();
+        std::fs::write(build.join("caddy"), "new caddy").unwrap();
+        let name = "caddy-dns-linux-amd64.tar.gz";
+        let tgz = Path::new(&root.paths.state).join(name);
+        assert!(
+            Command::new("tar")
+                .arg("-czf")
+                .arg(&tgz)
+                .arg("-C")
+                .arg(&build)
+                .arg("caddy")
+                .status()
+                .unwrap()
+                .success()
+        );
+        let sums = format!(
+            "{}{}  {name}\n",
+            web.text["/SHA256SUMS"],
+            sha256_file(&tgz).unwrap()
+        );
+        let (key, pem) = test_key();
+        let mut files = web.files.clone();
+        files.insert(format!("/{name}"), tgz);
+        let web = Arc::new(Web {
+            text: [
+                ("/SHA256SUMS".to_string(), sums.clone()),
+                ("/SHA256SUMS.sig".to_string(), sign(&key, sums.as_bytes())),
+            ]
+            .into(),
+            files,
+            seen: Mutex::default(),
+        });
+        ctx.fetch = Arc::clone(&web) as Arc<dyn Fetch>;
+        ctx.release_key = pem;
+        web
+    }
+
+    #[test]
+    fn brings_the_releases_caddy_along_with_tls_dns() {
+        let (root, _, mut ctx) = layout();
+        let plain = release(&root, &mut ctx, false);
+        let web = with_caddy(&root, &mut ctx, &plain);
+        std::fs::write(
+            Path::new(&root.paths.config).join("panel.env"),
+            "FLYTOWER_TLS=dns\nFLYTOWER_DNS_PROVIDER=cloudflare\n",
+        )
+        .unwrap();
+        let unpacked =
+            Path::new(&root.paths.prefix).join("releases/.download-0.5.0/caddy-dns/caddy");
+        let fake = Fake::new(vec![(
+            &format!("{} list-modules", unpacked.display()),
+            ExecResult {
+                code: 0,
+                stdout: "http.handlers.file_server\ndns.providers.cloudflare\n".into(),
+                stderr: String::new(),
+            },
+        )]);
+        ctx.exec = Arc::new(TarOnly(fake.clone()));
+        install("0.5.0", &ctx).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&root.paths.caddy_bin).unwrap(),
+            "new caddy"
+        );
+        assert!(fake.ran().contains(&"systemctl restart caddy".to_string()));
+        let seen = web.seen.lock().unwrap().clone();
+        assert!(
+            seen.iter()
+                .any(|u| u.ends_with("/v0.5.0/caddy-dns-linux-amd64.tar.gz"))
+        );
+
+        // The same build again isn't fetched.
+        std::fs::remove_dir_all(Path::new(&root.paths.prefix).join("releases/0.5.0")).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new(&root.paths.prefix).join("releases/0.4.0"),
+            Path::new(&root.paths.prefix).join("current.tmp"),
+        )
+        .unwrap();
+        std::fs::rename(
+            Path::new(&root.paths.prefix).join("current.tmp"),
+            Path::new(&root.paths.prefix).join("current"),
+        )
+        .unwrap();
+        std::fs::remove_file(crate::updater::record_path(Path::new(&root.paths.state))).unwrap();
+        web.seen.lock().unwrap().clear();
+        install("0.5.0", &ctx).unwrap();
+        let seen = web.seen.lock().unwrap().clone();
+        assert!(!seen.iter().any(|u| u.contains("caddy-dns")), "{seen:?}");
+    }
+
+    #[test]
+    fn leaves_caddy_alone_when_the_new_one_cant_use_the_dns_host() {
+        let (root, fake, mut ctx) = layout();
+        let plain = release(&root, &mut ctx, false);
+        with_caddy(&root, &mut ctx, &plain);
+        std::fs::write(&root.paths.caddy_bin, "old caddy").unwrap();
+        std::fs::write(
+            Path::new(&root.paths.config).join("panel.env"),
+            "FLYTOWER_TLS=dns\nFLYTOWER_DNS_PROVIDER=porkbun\n",
+        )
+        .unwrap();
+        // The fake answers list-modules with nothing, so porkbun isn't there. The update
+        // itself still goes ahead.
+        assert_eq!(install("0.5.0", &ctx).unwrap(), json!({ "started": true }));
+        assert_eq!(
+            std::fs::read_to_string(&root.paths.caddy_bin).unwrap(),
+            "old caddy"
+        );
+        assert!(!fake.ran().iter().any(|c| c == "systemctl restart caddy"));
     }
 
     #[test]

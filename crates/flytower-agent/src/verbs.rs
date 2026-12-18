@@ -82,6 +82,21 @@ fn version(v: &str) -> Result<(), String> {
     check(is_version(v), "not a release version")
 }
 
+/// A test build's tag: `pr-<number>` or `nightly-<YYYY-MM-DD>`.
+#[must_use]
+pub fn is_build(tag: &str) -> bool {
+    let digits = |s: &str, n: std::ops::RangeInclusive<usize>| {
+        n.contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit())
+    };
+    if let Some(n) = tag.strip_prefix("pr-") {
+        return digits(n, 1..=6) && !n.starts_with('0');
+    }
+    tag.strip_prefix("nightly-").is_some_and(|d| {
+        let parts: Vec<&str> = d.split('-').collect();
+        matches!(parts.as_slice(), [y, m, d] if digits(y, 4..=4) && digits(m, 2..=2) && digits(d, 2..=2))
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
@@ -170,6 +185,12 @@ pub struct VersionParam {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct BuildParam {
+    pub build: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ExposeParams {
     pub name: String,
     pub port: i64,
@@ -204,6 +225,8 @@ pub enum Params {
     UpdateStatus,
     UpdateInstall(VersionParam),
     UpdateRollback(VersionParam),
+    UpdateTry(BuildParam),
+    UpdateLeave(VersionParam),
     ServerDelete(NameParam),
     DiskUsage(DiskUsageParams),
     DiskVacuumJournal(VacuumParams),
@@ -215,7 +238,7 @@ pub enum Params {
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 27] = [
+pub const VERBS: [&str; 29] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -235,6 +258,8 @@ pub const VERBS: [&str; 27] = [
     "update.status",
     "update.install",
     "update.rollback",
+    "update.try",
+    "update.leave",
     "server.delete",
     "disk.usage",
     "disk.vacuum-journal",
@@ -338,17 +363,34 @@ impl Params {
                 )?;
                 Self::SshSet(p)
             }
+            v if v.starts_with("update.") => return Self::parse_update(verb, params),
+            _ => return Self::parse_disk(verb, params),
+        };
+        Ok(Some(p))
+    }
+
+    /// The `update.*` verbs.
+    fn parse_update(verb: &str, params: &Value) -> Result<Option<Self>, String> {
+        let p = match verb {
             "update.status" => de::<Empty>(params).map(|_| Self::UpdateStatus)?,
-            "update.install" | "update.rollback" => {
+            "update.install" | "update.rollback" | "update.leave" => {
                 let p: VersionParam = de(params)?;
                 version(&p.version)?;
-                if verb == "update.install" {
-                    Self::UpdateInstall(p)
-                } else {
-                    Self::UpdateRollback(p)
+                match verb {
+                    "update.install" => Self::UpdateInstall(p),
+                    "update.rollback" => Self::UpdateRollback(p),
+                    _ => Self::UpdateLeave(p),
                 }
             }
-            _ => return Self::parse_disk(verb, params),
+            "update.try" => {
+                let p: BuildParam = de(params)?;
+                check(
+                    is_build(&p.build),
+                    "build must be pr-<number> or nightly-<YYYY-MM-DD>",
+                )?;
+                Self::UpdateTry(p)
+            }
+            _ => return Ok(None),
         };
         Ok(Some(p))
     }
@@ -548,12 +590,30 @@ pub struct UpdateRecord {
     pub manual: bool,
 }
 
+/// The test build running, if one is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExperimentState {
+    /// Its tag: `pr-<number>` or `nightly-<YYYY-MM-DD>`.
+    pub build: String,
+    pub version: String,
+    /// The version running when the database was copied, or `None` if there's no copy
+    /// (the build was installed with `install.sh --pr`).
+    #[serde(deserialize_with = "nullable")]
+    pub from: Option<String>,
+    /// When the copy was made.
+    #[serde(deserialize_with = "nullable")]
+    pub since: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateStatusResult {
     pub current: String,
     pub releases: Vec<String>,
     #[serde(deserialize_with = "nullable")]
     pub last: Option<UpdateRecord>,
+    #[serde(default, deserialize_with = "nullable")]
+    pub experiment: Option<ExperimentState>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -649,7 +709,7 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
         "server.create" => de::<CreateResult>(result).map(drop),
         "ssh.status" | "ssh.set" => de::<SshState>(result).map(drop),
         "update.status" => de::<UpdateStatusResult>(result).map(drop),
-        "update.install" | "update.rollback" => check(
+        "update.install" | "update.rollback" | "update.try" | "update.leave" => check(
             de::<StartedResult>(result)?.started,
             "started is always true",
         ),

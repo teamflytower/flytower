@@ -6,6 +6,7 @@ import type { BrandingSettings, ImageType } from '../shared/branding'
 import type { DiscordApp } from './discord/service'
 import type { DiscordRoleMapping } from '../shared/discord'
 import type { RouterSettings } from './routing/table'
+import type { StoredBackupKey } from './backups/encryption'
 import type { PendingSwitches } from './java-switch'
 
 export type UpdateChannel = 'stable' | 'beta'
@@ -17,6 +18,11 @@ export interface Settings {
    * notice, until someone chooses again (see `updateChannel`).
    */
   'update.channel': UpdateChannel | 'native'
+  /**
+   * Experiments: whether System, Updates offers pull request builds and the Nightly channel.
+   * Off until someone with a recent passkey check turns it on.
+   */
+  experiments: { enabled: boolean }
   /** The last disk use measurement, so the System page has figures straight after a restart. */
   'disk.usage': DiskReport
   /** The install's own name, colour and font. Missing fields mean Flytower's own. */
@@ -32,6 +38,8 @@ export interface Settings {
   'discord.chat': { enabled: boolean }
   /** One address for every server: the hostname router's switch, port and messages (#76). */
   router: RouterSettings
+  /** The key pair that encrypts off-site copies (#279), its private half sealed. */
+  'backups.key': StoredBackupKey
   /** Servers that switch to a newer Java at their next start (#99). */
   'java.pending': PendingSwitches
 }

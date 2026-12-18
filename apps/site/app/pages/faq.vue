@@ -5,14 +5,12 @@ const { data: page } = await useAsyncData('page:faq', () =>
 if (!page.value)
   throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 usePageSeo({ title: page.value.title, description: page.value.description })
-useJsonLd({
-  '@type': 'FAQPage',
-  mainEntity: faqEntries(page.value.body).map((entry) => ({
-    '@type': 'Question',
-    name: entry.question,
-    acceptedAnswer: { '@type': 'Answer', text: entry.answer },
-  })),
-})
+useSchemaOrg([
+  defineWebPage({ '@type': 'FAQPage' }),
+  ...faqEntries(page.value.body).map((entry) =>
+    defineQuestion({ name: entry.question, acceptedAnswer: entry.answer }),
+  ),
+])
 </script>
 
 <template>

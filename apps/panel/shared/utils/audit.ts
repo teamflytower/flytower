@@ -195,6 +195,18 @@ export function describeAudit(
       return `${t} started on Java ${str(d.to)} (was ${str(d.from)})`
     case 'update.rollback':
       return `Went back to Flytower ${str(d.version)}`
+    case 'update.experiments_on':
+      return 'Switched Experiments on, to try pull requests and nightly builds'
+    case 'update.experiments_off':
+      return 'Switched Experiments off'
+    case 'update.try': {
+      const pr = /^pr-(\d+)$/.exec(t)
+      return pr
+        ? `Tried pull request #${pr[1]} (${str(d.version)})`
+        : `Switched to the nightly build ${str(d.version)}`
+    }
+    case 'update.leave':
+      return `Went back from the test build ${t} to Flytower ${str(d.version)}, putting the database back as it was`
     case 'update.channel':
       return d.channel === 'beta'
         ? 'Chose to be offered beta releases'
@@ -317,6 +329,14 @@ export function describeAudit(
       return `Added the off-site backup target ${str(d.name)}`
     case 'backup.target.remove':
       return `Removed the off-site backup target ${str(d.name)}`
+    case 'backup.target.encrypt':
+      return d.encrypt
+        ? `Switched on encryption for the off-site backup target ${str(d.name)}`
+        : `Switched off encryption for the off-site backup target ${str(d.name)}`
+    case 'backup.key.kit':
+      return 'Downloaded the backup recovery kit'
+    case 'backup.key.import':
+      return 'Added the backup key from a recovery kit'
     case 'notify.channel.add':
       return `Added the notification channel ${str(d.name)}`
     case 'notify.channel.edit':

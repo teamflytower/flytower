@@ -16,6 +16,7 @@
     "build:site": "bun run --filter @flytower/site build",
     "package": "bun scripts/package.ts",
     "release-notes": "bun scripts/release-notes.ts",
+    "changeset": "bun scripts/changeset.ts",
     "docs:screens": "bun scripts/docs-screens.ts"
   },
   "devDependencies": {
@@ -30,5 +31,10 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "unhead": "3.5.5",
+    "@unhead/vue": "3.5.5",
+    "@unhead/bundler": "3.5.5"
+  }
 }
