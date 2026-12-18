@@ -1,6 +1,12 @@
 import type { H3Event } from 'h3'
 import { loadAccess } from '../auth/access'
-import { authenticateKey, bearerToken } from '../auth/api-keys'
+import {
+  authenticateKey,
+  bearerChallenge,
+  bearerToken,
+  INTERNAL_HEADER,
+  isInternalCall,
+} from '../auth/api-keys'
 import { needsSetup } from '../auth/setup-token'
 
 const ALWAYS_OPEN = new Set([
@@ -64,6 +70,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Finish setup first.' })
   }
   const token = bearerToken(getRequestHeader(event, 'authorization'))
+  // MCP clients need to be told a key is what's missing (RFC 6750), however the 401 comes.
+  if (bearerChallenge(path, token !== null)) {
+    setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="flytower"')
+  }
   if (token) return useApiKey(event, path, token)
   if (SIGN_IN_ROUTES.has(path)) return
 
@@ -91,7 +101,10 @@ function useApiKey(event: H3Event, path: string, token: string) {
     if (check.status === 401) withRetryAfter(event, () => limit(event, 'api-key-auth', 20))
     throw createError({ statusCode: check.status, statusMessage: check.reason })
   }
-  withRetryAfter(event, () => limitKey(check.actor.keyId))
+  // An MCP tool's own call to the API was counted when the MCP request came in.
+  if (!isInternalCall(getRequestHeader(event, INTERNAL_HEADER))) {
+    withRetryAfter(event, () => limitKey(check.actor.keyId))
+  }
   event.context.apiKey = check.actor
   event.context.access = check.actor.access
 }

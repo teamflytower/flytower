@@ -1,4 +1,5 @@
 import { PROTOCOL_VERSIONS, handle } from '../mcp/protocol'
+import { internalCallHeader } from '../auth/api-keys'
 
 /**
  * Flytower's MCP server (#127), for AI assistants, at /mcp: Streamable HTTP, stateless, answered with
@@ -8,8 +9,8 @@ import { PROTOCOL_VERSIONS, handle } from '../mcp/protocol'
  */
 export default defineEventHandler(async (event) => {
   const key = apiKeyOf(event)
+  // Only a browser session gets here without a key; the auth middleware answers the rest.
   if (!key) {
-    setResponseHeader(event, 'WWW-Authenticate', 'Bearer realm="flytower"')
     throw createError({
       statusCode: 401,
       statusMessage: 'Use an API key: Authorization: Bearer fty_…',
@@ -40,7 +41,7 @@ export default defineEventHandler(async (event) => {
     $fetch(path, {
       method: (init?.method ?? 'GET') as 'GET',
       body: init?.body as Record<string, unknown> | undefined,
-      headers: { authorization, 'x-forwarded-for': forwardedFor },
+      headers: { authorization, 'x-forwarded-for': forwardedFor, ...internalCallHeader() },
     })
 
   const answer = await handle(body, {

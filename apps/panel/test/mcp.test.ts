@@ -195,3 +195,24 @@ describe('where it lives', () => {
     expect(auth).toContain("path !== '/mcp'")
   })
 })
+
+describe('auth around /mcp', () => {
+  test('a missing or bad key on /mcp is answered with a Bearer challenge', async () => {
+    const { bearerChallenge } = await import('../server/auth/api-keys')
+    expect(bearerChallenge('/mcp', false)).toBe(true)
+    expect(bearerChallenge('/api/servers', true)).toBe(true)
+    // A browser without a session isn't asked for a key.
+    expect(bearerChallenge('/api/servers', false)).toBe(false)
+  })
+
+  test("a tool's own API call is counted once, and outsiders can't claim to be one", async () => {
+    const { internalCallHeader, isInternalCall, INTERNAL_HEADER } =
+      await import('../server/auth/api-keys')
+    const value = internalCallHeader()[INTERNAL_HEADER]!
+    expect(isInternalCall(value)).toBe(true)
+    expect(isInternalCall(undefined)).toBe(false)
+    expect(isInternalCall('')).toBe(false)
+    expect(isInternalCall('0'.repeat(value.length))).toBe(false)
+    expect(isInternalCall(`${value}0`)).toBe(false)
+  })
+})
