@@ -25,6 +25,9 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@types/turndown": "^5.0.6",
+    "turndown": "^7.2.5",
+    "turndown-plugin-gfm": "^1.0.2",
     "vue-tsc": "^3.3.14",
     "wrangler": "4.153.0"
   }
