@@ -98,7 +98,7 @@ jobs:
           cp installer/install.sh dist/install.sh
           # The panel's migrations, signed with the rest: the agent keeps a nightly's data for
           # the next one only if every migration that ran is still there, unchanged.
-          (cd apps/panel/server/db/migrations && sha256sum *.sql) > dist/MIGRATIONS
+          (cd apps/panel/server/db/migrations && sha256sum */migration.sql) > dist/MIGRATIONS
           cd dist && sha256sum flytower-*.tar.gz caddy-dns-*.tar.gz install.sh MIGRATIONS > SHA256SUMS && cat SHA256SUMS
 
       - name: Sign
