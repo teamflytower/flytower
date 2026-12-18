@@ -19,6 +19,26 @@ const SshState = z.object({
 
 const Version = z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/, 'not a release version')
 
+/** A test build's tag: a pull request's (`pr-<number>`) or a nightly's (`nightly-<YYYY-MM-DD>`). */
+export const BuildTag = z
+  .string()
+  .regex(
+    /^(pr-[1-9]\d{0,5}|nightly-\d{4}-\d{2}-\d{2})$/,
+    'build must be pr-<number> or nightly-<YYYY-MM-DD>',
+  )
+
+/** The test build running, if one is. */
+export const ExperimentState = z
+  .object({
+    build: BuildTag,
+    version: z.string(),
+    /** The version running when the database was copied; null if there's no copy (installed by hand). */
+    from: z.string().nullable(),
+    /** When the copy was made. */
+    since: z.string().nullable(),
+  })
+  .strict()
+
 export const UpdateRecord = z.object({
   state: z.enum(['running', 'succeeded', 'rolled-back', 'failed']),
   from: z.string(),
@@ -182,6 +202,8 @@ export const verbs = {
       current: z.string(),
       releases: z.array(z.string()),
       last: UpdateRecord.nullable(),
+      /** Missing from agents before 1.6.0. */
+      experiment: ExperimentState.nullable().optional(),
     }),
   },
   /**
@@ -195,6 +217,23 @@ export const verbs = {
   },
   /** Switches back to another release already installed, through the same updater. */
   'update.rollback': {
+    params: z.object({ version: Version }).strict(),
+    result: z.object({ started: z.literal(true) }),
+  },
+  /**
+   * Installs a test build (a pull request's or a nightly) from its own tag, signed with the
+   * test-build key. The panel's database is copied first, or the copy put back when moving from
+   * one test build to another (a newer nightly while on a nightly keeps it).
+   */
+  'update.try': {
+    params: z.object({ build: BuildTag }).strict(),
+    result: z.object({ started: z.literal(true) }),
+  },
+  /**
+   * Goes back from a test build to a release, putting the database copy back first. The release
+   * may be older than the test build, but not older than the release that ran before it.
+   */
+  'update.leave': {
     params: z.object({ version: Version }).strict(),
     result: z.object({ started: z.literal(true) }),
   },

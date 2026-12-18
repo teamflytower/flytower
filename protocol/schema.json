@@ -1078,6 +1078,34 @@
         "additionalProperties": false
       }
     },
+    "update.leave": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?$"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "started"
+        ],
+        "additionalProperties": false
+      }
+    },
     "update.rollback": {
       "params": {
         "type": "object",
@@ -1171,12 +1199,78 @@
                 "type": "null"
               }
             ]
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "build": {
+                    "type": "string",
+                    "pattern": "^(pr-[1-9]\\d{0,5}|nightly-\\d{4}-\\d{2}-\\d{2})$"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "since": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "build",
+                  "version",
+                  "from",
+                  "since"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
           "current",
           "releases",
           "last"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "update.try": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "build": {
+            "type": "string",
+            "pattern": "^(pr-[1-9]\\d{0,5}|nightly-\\d{4}-\\d{2}-\\d{2})$"
+          }
+        },
+        "required": [
+          "build"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "started"
         ],
         "additionalProperties": false
       }

@@ -82,6 +82,17 @@
 {"verb":"update.rollback","kind":"params","valid":true,"value":{"version":"1.1.0"}}
 {"verb":"update.rollback","kind":"params","valid":false,"note":"version is required","value":{}}
 {"verb":"update.rollback","kind":"result","valid":true,"value":{"started":true}}
+{"verb":"update.status","kind":"result","valid":true,"note":"a pull request build running","value":{"current":"1.6.0-pr.360.3","releases":["1.5.2","1.6.0-pr.360.3"],"last":null,"experiment":{"build":"pr-360","version":"1.6.0-pr.360.3","from":"1.5.2","since":"2026-12-18T12:00:00Z"}}}
+{"verb":"update.status","kind":"result","valid":true,"note":"a build installed by hand has no copy","value":{"current":"1.6.0-pr.360.3","releases":["1.6.0-pr.360.3"],"last":null,"experiment":{"build":"pr-360","version":"1.6.0-pr.360.3","from":null,"since":null}}}
+{"verb":"update.try","kind":"params","valid":true,"value":{"build":"pr-360"}}
+{"verb":"update.try","kind":"params","valid":true,"value":{"build":"nightly-2026-12-18"}}
+{"verb":"update.try","kind":"params","valid":false,"note":"only test build tags","value":{"build":"v1.6.0"}}
+{"verb":"update.try","kind":"params","valid":false,"note":"no path tricks","value":{"build":"pr-1/../../v1.0.0"}}
+{"verb":"update.try","kind":"params","valid":false,"note":"no leading zero","value":{"build":"pr-012"}}
+{"verb":"update.try","kind":"result","valid":true,"value":{"started":true}}
+{"verb":"update.leave","kind":"params","valid":true,"value":{"version":"1.6.0-beta.2"}}
+{"verb":"update.leave","kind":"params","valid":false,"note":"version is required","value":{}}
+{"verb":"update.leave","kind":"result","valid":true,"value":{"started":true}}
 {"verb":"server.delete","kind":"params","valid":true,"value":{"name":"survival"}}
 {"verb":"server.delete","kind":"params","valid":false,"note":"unknown key","value":{"name":"survival","force":true}}
 {"verb":"server.delete","kind":"result","valid":true,"value":{"archivedTo":"/var/lib/flytower/archive/survival-2026-11-10.tar.zst"}}

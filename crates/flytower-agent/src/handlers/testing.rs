@@ -57,6 +57,7 @@ impl Fake {
             panel_group: "flytower".into(),
             releases_url: super::update::RELEASES.into(),
             release_key: crate::release::RELEASE_KEY.into(),
+            test_key: crate::release::TEST_KEY.into(),
             updating: Arc::default(),
         }
     }
