@@ -23,6 +23,8 @@ pub struct Paths {
     pub system: String,
     /// The Caddyfile the installer wrote.
     pub caddyfile: String,
+    /// The Caddy binary, replaced by Flytower's build with DNS modules under `--tls dns`.
+    pub caddy_bin: String,
     /// The agent's socket. Servers can't see its folder.
     pub socket: String,
 }
@@ -45,6 +47,7 @@ impl Paths {
             panel_data: env("FLYTOWER_PANEL_DATA", "/var/lib/flytower"),
             system: "/".into(),
             caddyfile: env("FLYTOWER_CADDYFILE", "/etc/caddy/Caddyfile"),
+            caddy_bin: env("FLYTOWER_CADDY_BIN", "/usr/bin/caddy"),
             socket: env("FLYTOWER_AGENT_SOCKET", "/run/flytower/agent.sock"),
         }
     }
@@ -64,6 +67,7 @@ impl Paths {
             panel_data: at("panel"),
             system: at("system"),
             caddyfile: at("Caddyfile"),
+            caddy_bin: at("caddy"),
             socket: at("agent.sock"),
         }
     }

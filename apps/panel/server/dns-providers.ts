@@ -14,8 +14,24 @@ export interface DnsRecord {
   value: string
 }
 
+/**
+ * How Caddy uses a DNS host for certificates through DNS-01 (installer `--tls dns`): its Caddy
+ * module (go/caddy) and the settings it reads from the installer's caddy-dns.env. The
+ * installer's list of DNS hosts must equal the helpers that have this; a test checks.
+ */
+export interface CertificateSupport {
+  /** The Caddy module, dns.providers.<module>. */
+  caddyModule: string
+  /** Environment variables the installer asks for. */
+  env: string[]
+}
+
 export interface DnsProvider {
   readonly id: string
+  /** The DNS host's name, for people. */
+  readonly label?: string
+  /** Set when Caddy can get certificates through this DNS host. */
+  readonly certificates?: CertificateSupport
   /** How to read what's live, without the machine's own cache hiding changes. */
   lookup(): Lookup
   /** Creates the record, or changes it if one of that type and name exists. */
@@ -38,6 +54,57 @@ export const manualDns: DnsProvider = {
 
 export const dnsProviders = new Registry<DnsProvider>('DNS helper')
 dnsProviders.register(manualDns)
+
+/**
+ * DNS hosts Caddy can prove names through. They read public DNS like the manual helper; none
+ * changes records yet, so people still add server hostnames' records by hand.
+ */
+const certificateHosts: (DnsProvider & { certificates: CertificateSupport })[] = [
+  {
+    id: 'cloudflare',
+    label: 'Cloudflare',
+    lookup: publicLookup,
+    certificates: { caddyModule: 'cloudflare', env: ['CLOUDFLARE_API_TOKEN'] },
+  },
+  {
+    id: 'desec',
+    label: 'deSEC',
+    lookup: publicLookup,
+    certificates: { caddyModule: 'desec', env: ['DESEC_TOKEN'] },
+  },
+  {
+    id: 'route53',
+    label: 'Amazon Route 53',
+    lookup: publicLookup,
+    certificates: {
+      caddyModule: 'route53',
+      env: ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'],
+    },
+  },
+  {
+    id: 'porkbun',
+    label: 'Porkbun',
+    lookup: publicLookup,
+    certificates: { caddyModule: 'porkbun', env: ['PORKBUN_API_KEY', 'PORKBUN_API_SECRET_KEY'] },
+  },
+  {
+    id: 'acmedns',
+    label: 'acme-dns (any DNS host, through one CNAME record)',
+    lookup: publicLookup,
+    certificates: {
+      caddyModule: 'acmedns',
+      env: ['ACMEDNS_USERNAME', 'ACMEDNS_PASSWORD', 'ACMEDNS_FULLDOMAIN', 'ACMEDNS_SERVER_URL'],
+    },
+  },
+]
+for (const host of certificateHosts) dnsProviders.register(host)
+
+/** The DNS hosts Caddy can get certificates through, in the installer's order. */
+export function certificateDnsHosts(): (DnsProvider & { certificates: CertificateSupport })[] {
+  return dnsProviders
+    .list()
+    .filter((p): p is DnsProvider & { certificates: CertificateSupport } => !!p.certificates)
+}
 
 /** The helper in use. There is no setting yet, so it's always the manual one. */
 export function currentDns(): DnsProvider {

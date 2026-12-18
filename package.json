@@ -30,5 +30,10 @@
   "workspaces": [
     "apps/*",
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "unhead": "3.5.5",
+    "@unhead/vue": "3.5.5",
+    "@unhead/bundler": "3.5.5"
+  }
 }

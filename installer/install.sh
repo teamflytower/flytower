@@ -39,6 +39,16 @@ tarball=""
 setup_token=""
 with_caddy=1
 with_firewall=1
+# How Caddy proves the domain is ours: over ports 80 and 443 (http), or with a DNS record (dns).
+tls=""
+dns_provider=""
+wildcard=""
+wildcard_given=0
+# The DNS hosts --tls dns supports. Each is a Caddy module in go/caddy and a DNS helper in
+# apps/panel/server/dns-providers.ts; tests keep the three lists equal. Keep this on one line.
+dns_providers="cloudflare desec route53 porkbun acmedns"
+CADDY_DNS_ENV="/etc/flytower/caddy-dns.env"
+CADDY_DROP_IN="/etc/systemd/system/caddy.service.d/flytower-dns.conf"
 
 say() { printf '\033[1;33m==>\033[0m %s\n' "$*"; }
 die() {
@@ -98,6 +108,270 @@ ssh_ports() {
   printf '%s\n' "${ports:-22}"
 }
 
+# The settings each DNS host needs, as environment variable names, one per line. Caddy reads
+# them from $CADDY_DNS_ENV, so tokens never sit in the Caddyfile.
+dns_env_names() {
+  case "$1" in
+    cloudflare) echo CLOUDFLARE_API_TOKEN ;;
+    desec) echo DESEC_TOKEN ;;
+    route53) printf '%s\n' AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY ;;
+    porkbun) printf '%s\n' PORKBUN_API_KEY PORKBUN_API_SECRET_KEY ;;
+    acmedns) printf '%s\n' ACMEDNS_USERNAME ACMEDNS_PASSWORD ACMEDNS_FULLDOMAIN ACMEDNS_SERVER_URL ;;
+    *) return 1 ;;
+  esac
+}
+
+# What to ask for each setting, when it isn't in the environment.
+dns_env_prompt() {
+  case "$1" in
+    CLOUDFLARE_API_TOKEN) echo "Cloudflare API token (Zone > DNS > Edit, for this zone only)" ;;
+    DESEC_TOKEN) echo "deSEC token" ;;
+    AWS_ACCESS_KEY_ID) echo "AWS access key ID (allowed to change this Route 53 zone)" ;;
+    AWS_SECRET_ACCESS_KEY) echo "AWS secret access key" ;;
+    PORKBUN_API_KEY) echo "Porkbun API key" ;;
+    PORKBUN_API_SECRET_KEY) echo "Porkbun secret API key" ;;
+    ACMEDNS_USERNAME) echo "acme-dns username (from the server's /register)" ;;
+    ACMEDNS_PASSWORD) echo "acme-dns password" ;;
+    ACMEDNS_FULLDOMAIN) echo "acme-dns fulldomain, like 8e5700ea-a4bf-41c7-8a77-e990661dcc6a.auth.acme-dns.io" ;;
+    ACMEDNS_SERVER_URL) echo "acme-dns server URL, like https://auth.acme-dns.io" ;;
+  esac
+}
+
+# The global acme_dns option for the Caddyfile, indented for the global block, with a newline
+# after it; nothing for --tls http.
+acme_dns_option() {
+  case "$1" in
+    "") ;;
+    cloudflare) printf '\tacme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}\n' ;;
+    desec) printf '\tacme_dns desec {\n\t\ttoken {env.DESEC_TOKEN}\n\t}\n' ;;
+    route53)
+      printf '\tacme_dns route53 {\n\t\taccess_key_id {env.AWS_ACCESS_KEY_ID}\n'
+      printf '\t\tsecret_access_key {env.AWS_SECRET_ACCESS_KEY}\n\t}\n'
+      ;;
+    porkbun)
+      printf '\tacme_dns porkbun {\n\t\tapi_key {env.PORKBUN_API_KEY}\n'
+      printf '\t\tapi_secret_key {env.PORKBUN_API_SECRET_KEY}\n\t}\n'
+      ;;
+    acmedns)
+      printf '\tacme_dns acmedns {\n\t\tusername {env.ACMEDNS_USERNAME}\n'
+      printf '\t\tpassword {env.ACMEDNS_PASSWORD}\n\t\tsubdomain {env.ACMEDNS_SUBDOMAIN}\n'
+      printf '\t\tserver_url {env.ACMEDNS_SERVER_URL}\n\t}\n'
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# A site block for every name under the wildcard, so server hostnames there share one
+# certificate; nothing without --wildcard.
+wildcard_site() {
+  [[ -n "$1" ]] || return 0
+  printf '\n*.%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s\n}\n' "$1" "$2"
+}
+
+# Whether an address is private: on a local network or a VPN (Tailscale and other CGNAT
+# addresses), so nothing on the internet can reach it.
+is_private_ip() {
+  local ip="${1,,}" a b
+  if [[ "$ip" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+    a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}"
+    ((a == 10)) && return 0
+    ((a == 172 && b >= 16 && b <= 31)) && return 0
+    ((a == 192 && b == 168)) && return 0
+    ((a == 100 && b >= 64 && b <= 127)) && return 0
+    return 1
+  fi
+  [[ "$ip" =~ ^f[cd][0-9a-f]{0,2}: ]]
+}
+
+# Loopback and link-local answers say nothing about where the name points for others: Debian
+# and Ubuntu map the machine's own name to 127.0.1.1 in /etc/hosts, for example.
+is_local_only_ip() {
+  local ip="${1,,}"
+  [[ "$ip" =~ ^127\. || "$ip" =~ ^169\.254\. || "$ip" == ::1 || "$ip" =~ ^fe[89ab][0-9a-f]?: ]]
+}
+
+# The networks 443 is opened to when the panel's name is private.
+PRIVATE_NETS="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10"
+
+# Whether every address the name resolves to is private, leaving loopback and link-local
+# answers aside. False when nothing else is found.
+name_is_private() {
+  local ips ip found=0
+  ips="$(getent ahosts "$1" 2>/dev/null | awk '{ print $1 }' | sort -u)"
+  while read -r ip; do
+    [[ -n "$ip" ]] || continue
+    is_local_only_ip "$ip" && continue
+    is_private_ip "$ip" || return 1
+    found=1
+  done <<<"$ips"
+  [[ $found -eq 1 ]]
+}
+
+# Checks a SHA256SUMS in $work against its signature with the key in $1.
+verify_sums() {
+  printf '%s\n' "$1" >"$work/release-key.pem"
+  base64 -d "$work/SHA256SUMS.sig" >"$work/SHA256SUMS.sig.bin" 2>/dev/null ||
+    die "this release's signature is unreadable; refusing to install it"
+  openssl pkeyutl -verify -pubin -inkey "$work/release-key.pem" -rawin \
+    -in "$work/SHA256SUMS" -sigfile "$work/SHA256SUMS.sig.bin" >/dev/null 2>&1 ||
+    die "this release's signature doesn't match Flytower's key; refusing to install it"
+}
+
+# Puts the Caddy with DNS modules from the release being installed at /usr/bin/caddy. The apt
+# package stays (for its service and user); dpkg-divert moves its binary aside, so upgrades of
+# the package can't put the stock one back. It's the way Caddy's docs give for custom builds.
+install_caddy_dns() {
+  local asset="caddy-dns-linux-$arch.tar.gz" file="" key="$RELEASE_KEY" from="" m
+  command -v openssl >/dev/null || die "openssl is missing (needed to check the download's signature)"
+  if [[ -n "$tarball" && "$tarball" != "$work/"* ]]; then
+    # From a tarball on this machine: Caddy has to be beside it, and isn't checked either.
+    file="$(dirname "$tarball")/$asset"
+    [[ -f "$file" ]] || die "--tls dns needs $asset beside $tarball (it's in the same release)"
+  else
+    if [[ -n "${base:-}" && -f "$work/SHA256SUMS" ]]; then
+      from="$base"
+      [[ -n "$pr" ]] && key="$PR_KEY"
+    else
+      # Keeping the installed version: Caddy comes from that version's release.
+      if [[ "$version" =~ -pr\.([0-9]+)\. ]]; then
+        from="https://github.com/$REPO/releases/download/pr-${BASH_REMATCH[1]}"
+        key="$PR_KEY"
+      else
+        from="https://github.com/$REPO/releases/download/v$version"
+      fi
+      if ! curl -fsSL -o "$work/SHA256SUMS" "$from/SHA256SUMS" ||
+        ! curl -fsSL -o "$work/SHA256SUMS.sig" "$from/SHA256SUMS.sig"; then
+        die "couldn't download Flytower $version's checksums to get Caddy with DNS modules"
+      fi
+      verify_sums "$key"
+    fi
+    grep -q " $asset\$" "$work/SHA256SUMS" ||
+      die "Flytower $version has no Caddy with DNS modules; --tls dns needs 1.6.0 or newer"
+    say "Downloading Caddy with DNS modules ($arch)"
+    curl -fsSL -o "$work/$asset" "$from/$asset"
+    (cd "$work" && grep " $asset\$" SHA256SUMS | sha256sum -c --quiet -) ||
+      die "the Caddy download didn't match its checksum; try again"
+    file="$work/$asset"
+  fi
+  m="$work/caddy-dns"
+  mkdir -p "$m"
+  tar -xzf "$file" -C "$m" --no-same-owner caddy
+  grep -qx "dns.providers.$dns_provider" <<<"$("$m/caddy" list-modules 2>/dev/null)" ||
+    die "that Caddy can't use $dns_provider"
+  if [[ "$(dpkg-divert --truename /usr/bin/caddy)" == /usr/bin/caddy ]]; then
+    dpkg-divert --quiet --local --rename --divert /usr/bin/caddy.distrib --add /usr/bin/caddy
+  fi
+  install -m 0755 "$m/caddy" /usr/bin/caddy.new
+  mv -f /usr/bin/caddy.new /usr/bin/caddy
+  # Which build is in place, so the agent's updater only fetches Caddy when it changes.
+  install -d -m 0700 -o root -g root /var/lib/flytower-agent
+  sha256sum "$file" | cut -d' ' -f1 >/var/lib/flytower-agent/caddy-dns.sha256
+}
+
+# Back to the packaged Caddy, after --tls dns was used before. Sets caddy_restart when there
+# was anything to undo, since the running Caddy still has the old binary and token.
+remove_caddy_dns() {
+  if [[ "$(dpkg-divert --truename /usr/bin/caddy 2>/dev/null)" == /usr/bin/caddy.distrib ]]; then
+    rm -f /usr/bin/caddy
+    dpkg-divert --quiet --local --rename --remove /usr/bin/caddy
+    caddy_restart=1
+  fi
+  if [[ -e "$CADDY_DROP_IN" || -e "$CADDY_DNS_ENV" ]]; then caddy_restart=1; fi
+  rm -f "$CADDY_DROP_IN" "$CADDY_DNS_ENV" /var/lib/flytower-agent/caddy-dns.sha256
+  rmdir "$(dirname "$CADDY_DROP_IN")" 2>/dev/null || true
+  systemctl daemon-reload
+}
+
+# Gathers the DNS host's settings for Caddy into dns_env, before anything on the machine
+# changes: from the environment if set, else the ones saved last time for the same host, else
+# asked for on the terminal (which works under curl | bash).
+collect_dns_env() {
+  local name value prompt saved_provider="" out
+  if [[ -f "$CADDY_DNS_ENV" ]]; then
+    saved_provider="$(sed -n 's/^# Provider: //p' "$CADDY_DNS_ENV")"
+  fi
+  out="# Written by the Flytower installer for Caddy's DNS-01 checks. Root only.
+# Provider: $dns_provider"
+  while read -r name; do
+    value="${!name:-}"
+    if [[ -z "$value" && "$saved_provider" == "$dns_provider" ]]; then
+      value="$(sed -n "s/^$name=//p" "$CADDY_DNS_ENV")"
+    fi
+    if [[ -z "$value" ]]; then
+      prompt="$(dns_env_prompt "$name")"
+      if [[ -r /dev/tty ]] && { : </dev/tty; } 2>/dev/null; then
+        read -r -s -p "$prompt: " value </dev/tty || true
+        echo >/dev/tty
+      fi
+      [[ -n "$value" ]] || die "--dns-provider $dns_provider needs $name: set it in the environment (sudo $name=... bash) or run this where it can ask"
+    fi
+    # systemd reads the file, and would treat quotes and backslashes specially.
+    [[ "$value" != *[$'\n'\"\'\\]* ]] || die "$name can't hold quotes, backslashes or line breaks"
+    out+=$'\n'"$name=$value"
+  done < <(dns_env_names "$dns_provider")
+  if [[ "$dns_provider" == acmedns ]]; then
+    value="$(sed -n 's/^ACMEDNS_FULLDOMAIN=//p' <<<"$out")"
+    out+=$'\n'"ACMEDNS_SUBDOMAIN=${value%%.*}"
+  fi
+  dns_env="$out"
+}
+
+# Saves what collect_dns_env gathered, root only, and has Caddy's service load it.
+write_dns_env() {
+  umask 077
+  printf '%s\n' "$dns_env" >"$CADDY_DNS_ENV.new"
+  chown root:root "$CADDY_DNS_ENV.new"
+  chmod 0600 "$CADDY_DNS_ENV.new"
+  mv -f "$CADDY_DNS_ENV.new" "$CADDY_DNS_ENV"
+  umask 022
+  install -d -m 0755 "$(dirname "$CADDY_DROP_IN")"
+  cat >"$CADDY_DROP_IN" <<EOF
+# Managed by Flytower: the DNS host's settings for certificates through DNS-01.
+[Service]
+EnvironmentFile=$CADDY_DNS_ENV
+EOF
+  systemctl daemon-reload
+}
+
+# A re-run keeps the certificate method chosen last time, unless told otherwise. Giving a DNS
+# host or a wildcard on its own means --tls dns.
+# $1 is the panel.env a previous install wrote, if any.
+resolve_tls() {
+  saved_tls="" saved_provider="" saved_wildcard=""
+  if [[ -f "$1" ]]; then
+    saved_tls="$(sed -n 's/^FLYTOWER_TLS=//p' "$1")"
+    saved_provider="$(sed -n 's/^FLYTOWER_DNS_PROVIDER=//p' "$1")"
+    saved_wildcard="$(sed -n 's/^FLYTOWER_TLS_WILDCARD=//p' "$1")"
+  fi
+  if [[ -z "$tls" ]]; then
+    if [[ -n "$dns_provider" || -n "$wildcard" ]]; then
+      tls=dns
+    else
+      tls="${saved_tls:-http}"
+    fi
+  fi
+  # The saved DNS host and wildcard only carry over while the method stays dns.
+  if [[ $tls == dns && $saved_tls == dns ]]; then
+    [[ -n "$dns_provider" ]] || dns_provider="$saved_provider"
+    [[ $wildcard_given -eq 1 ]] || wildcard="$saved_wildcard"
+  fi
+  case "$tls" in
+    http)
+      [[ -z "$dns_provider" ]] || die "--dns-provider goes with --tls dns"
+      [[ -z "$wildcard" ]] || die "--wildcard goes with --tls dns"
+      ;;
+    dns)
+      [[ $with_caddy -eq 1 ]] || die "--tls dns sets up Caddy, so it can't go with --no-caddy"
+      [[ -n "$dns_provider" ]] || die "--tls dns needs --dns-provider (one of: $dns_providers)"
+      [[ " $dns_providers " == *" $dns_provider "* ]] ||
+        die "--dns-provider should be one of: $dns_providers"
+      [[ -z "$wildcard" || "$wildcard" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] ||
+        die "--wildcard should be a domain like example.com"
+      ;;
+    *) die "--tls should be http or dns" ;;
+  esac
+}
+
 # Copies the panel's database aside before an older release runs against it. The panel is
 # stopped first so the copy is consistent; the steps below start it again.
 save_database() {
@@ -134,10 +408,19 @@ Usage: install.sh --domain <host> [options]
                         release key.
   --setup-token <text>  Use this setup token instead of generating one.
   --no-caddy            Don't install or configure Caddy (bring your own HTTPS proxy).
+  --tls http|dns        How Caddy gets certificates. http (the default) needs ports 80 and
+                        443 open to the internet. dns proves the name with a DNS record
+                        instead, so it works behind NAT or on a private network.
+  --dns-provider <name> With --tls dns, where the name's DNS is: cloudflare, desec,
+                        route53, porkbun or acmedns. It asks for a token, or reads it from
+                        the environment (see the install docs).
+  --wildcard <domain>   With --tls dns, also get one certificate for *.<domain>, so server
+                        hostnames under it need none of their own. --wildcard "" stops.
   --no-firewall         Don't touch ufw.
 
 On a machine that already has Flytower, running this again keeps the installed version: it
-rewrites the settings and services and gives you a new setup token. Pass --version, --beta,
+rewrites the settings and services and gives you a new setup token. It keeps the certificate
+method and DNS token too, unless you pass --tls, --dns-provider or --wildcard. Pass --version, --beta,
 --pr or --tarball to change version (--version latest for the newest stable).
 Going back to an older version saves a copy of the panel's database first.
 EOF
@@ -156,6 +439,9 @@ while [[ $# -gt 0 ]]; do
     --native) die "--native has gone: every release has the Rust agent now. Use --beta or --version instead." ;;
     --setup-token) setup_token="${2:-}"; shift 2 ;;
     --no-caddy) with_caddy=0; shift ;;
+    --tls) tls="${2:-}"; shift 2 ;;
+    --dns-provider) dns_provider="${2:-}"; shift 2 ;;
+    --wildcard) wildcard="${2:-}"; wildcard="${wildcard#\*.}"; wildcard_given=1; shift 2 ;;
     --no-firewall) with_firewall=0; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
@@ -166,6 +452,8 @@ done
 [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || die "--domain should be a host name like panel.example.com"
 [[ -z "$pr" || "$pr" =~ ^[0-9]+$ ]] || die "--pr should be a pull request number, like 70"
 [[ -n "$version" ]] || die "--version needs a version, like 1.4.1"
+
+resolve_tls "$CONFIG_DIR/panel.env"
 
 # ---------------------------------------------------------------- checks
 
@@ -189,6 +477,18 @@ esac
 for tool in curl tar sha256sum useradd systemctl; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
+
+# A name on a private address can't get a certificate over ports 80 and 443: the certificate
+# authority can't reach it. Only a DNS record can prove it.
+private_name=0
+if name_is_private "$domain"; then private_name=1; fi
+if [[ $private_name -eq 1 && $tls == http && $with_caddy -eq 1 ]]; then
+  die "$domain points at a private address, so a certificate can't be got over the web.
+  Use a DNS record instead: --tls dns --dns-provider <one of: $dns_providers>"
+fi
+# The DNS host's token, now, so a missing one stops the install before anything changes.
+dns_env=""
+if [[ $tls == dns ]]; then collect_dns_env; fi
 
 # ---------------------------------------------------------------- release
 
@@ -243,15 +543,10 @@ elif [[ -z "$tarball" ]]; then
   curl -fsSL -o "$work/SHA256SUMS.sig" "$base/SHA256SUMS.sig" ||
     die "this release isn't signed; refusing to install it"
   if [[ -n "$pr" ]]; then
-    printf '%s\n' "$PR_KEY" >"$work/release-key.pem"
+    verify_sums "$PR_KEY"
   else
-    printf '%s\n' "$RELEASE_KEY" >"$work/release-key.pem"
+    verify_sums "$RELEASE_KEY"
   fi
-  base64 -d "$work/SHA256SUMS.sig" >"$work/SHA256SUMS.sig.bin" 2>/dev/null ||
-    die "this release's signature is unreadable; refusing to install it"
-  openssl pkeyutl -verify -pubin -inkey "$work/release-key.pem" -rawin \
-    -in "$work/SHA256SUMS" -sigfile "$work/SHA256SUMS.sig.bin" >/dev/null 2>&1 ||
-    die "this release's signature doesn't match Flytower's key; refusing to install it"
   (cd "$work" && grep " $name\$" SHA256SUMS | sha256sum -c --quiet -) ||
     die "the download didn't match its checksum; try again"
   if [[ -n "$pr" ]]; then
@@ -332,6 +627,9 @@ HOST=127.0.0.1
 PORT=$PANEL_PORT
 NITRO_HOST=127.0.0.1
 NITRO_PORT=$PANEL_PORT
+FLYTOWER_TLS=$tls
+FLYTOWER_DNS_PROVIDER=$dns_provider
+FLYTOWER_TLS_WILDCARD=$wildcard
 EOF
 chown root:flytower "$env_file.new"
 chmod 0640 "$env_file.new"
@@ -443,6 +741,12 @@ if [[ $with_caddy -eq 1 ]]; then
     apt-get update -qq
     apt-get install -y -qq caddy >/dev/null
   fi
+  if [[ $tls == dns ]]; then
+    install_caddy_dns
+    write_dns_env
+  else
+    remove_caddy_dns
+  fi
   caddyfile=/etc/caddy/Caddyfile
   if [[ -f "$caddyfile" ]] && ! grep -q '^# Managed by Flytower' "$caddyfile" &&
     grep -vE '^\s*(#|$)' "$caddyfile" | grep -vqE '^\s*(:80 \{|root \* /usr/share/caddy|file_server|\})\s*$'; then
@@ -453,19 +757,25 @@ if [[ $with_caddy -eq 1 ]]; then
   fi
   # The panel's own domain, then any server hostname whose public status page is on: Caddy
   # asks the panel before getting a certificate for a name it hasn't seen (on-demand TLS).
+  # With --tls dns every certificate is got through a DNS record (acme_dns), and --wildcard
+  # adds one certificate for *.<domain>.
+  acme_dns=""
+  [[ $tls == dns ]] && acme_dns="$(acme_dns_option "$dns_provider")"$'\n'
+  wildcard_site="$(wildcard_site "$wildcard" "$PANEL_PORT")"
+  [[ -z "$wildcard_site" ]] || wildcard_site+=$'\n'
   cat >"$caddyfile" <<EOF
 # Managed by Flytower. Re-running the installer rewrites this file.
 {
 	on_demand_tls {
 		ask http://127.0.0.1:$PANEL_PORT/api/public/tls-ask
 	}
-}
+${acme_dns}}
 
 $domain {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:$PANEL_PORT
 }
-
+${wildcard_site}
 https:// {
 	tls {
 		on_demand
@@ -474,7 +784,13 @@ https:// {
 	reverse_proxy 127.0.0.1:$PANEL_PORT
 }
 EOF
-  systemctl reload-or-restart caddy
+  # A new binary or token only takes effect on a restart, not a reload: with --tls dns, and
+  # when coming back from it (the running Caddy is still the old binary, with the old token).
+  if [[ $tls == dns || ${caddy_restart:-0} -eq 1 ]]; then
+    systemctl restart caddy
+  else
+    systemctl reload-or-restart caddy
+  fi
 fi
 
 # ---------------------------------------------------------------- firewall
@@ -496,8 +812,22 @@ if [[ $with_firewall -eq 1 ]]; then
   done <<<"$ports"
   echo "Firewall: SSH allowed on port $(paste -sd, - <<<"$ports" | sed 's/,/, /g')." \
     "If SSH also listens on another port, run: ufw allow <port>/tcp"
-  ufw allow 80/tcp comment 'flytower https redirect' >/dev/null
-  ufw allow 443/tcp comment 'flytower panel' >/dev/null
+  if [[ $tls == dns ]]; then
+    # Nothing needs port 80 when certificates come through DNS.
+    ufw delete allow 80/tcp >/dev/null 2>&1 || true
+  else
+    ufw allow 80/tcp comment 'flytower https redirect' >/dev/null
+  fi
+  if [[ $private_name -eq 1 ]]; then
+    # The panel's name is private, so only local networks and VPNs need to reach it.
+    ufw delete allow 443/tcp >/dev/null 2>&1 || true
+    for net in $PRIVATE_NETS; do
+      ufw allow from "$net" to any port 443 proto tcp comment 'flytower panel (local)' >/dev/null
+    done
+    echo "Firewall: $domain is a private address, so the panel is only open to local networks and VPNs."
+  else
+    ufw allow 443/tcp comment 'flytower panel' >/dev/null
+  fi
   ufw --force enable >/dev/null
 fi
 
@@ -548,5 +878,6 @@ cat <<EOF
 EOF
 }
 
-# Everything runs from here, so a download cut off part-way through runs nothing.
-main "$@"
+# Everything runs from here, so a download cut off part-way through runs nothing. Tests set
+# FLYTOWER_INSTALLER_TEST=1 to load the functions without running anything.
+if [[ "${FLYTOWER_INSTALLER_TEST:-}" != 1 ]]; then main "$@"; fi

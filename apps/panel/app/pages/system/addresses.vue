@@ -3,5 +3,8 @@ useHead({ title: 'Addresses' })
 </script>
 
 <template>
-  <AddressRouting />
+  <div class="space-y-4">
+    <AddressRouting />
+    <CertificatesCard />
+  </div>
 </template>

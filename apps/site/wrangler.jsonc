@@ -3,7 +3,6 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "flytower-site",
-  "main": "./.output/server/index.mjs",
   "compatibility_date": "2026-10-28",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
@@ -11,9 +10,29 @@
     "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
+    // Server routes always reach the Worker. The build adds the prerendered pages, so agents that
+    // ask for Markdown get it, and /_nuxt/* for skew protection.
+    "run_worker_first": [
+      "/api/*",
+      "/install.sh",
+      "/mcp",
+      "/mcp/*",
+      "/.well-known/mcp/*",
+      "/__skew/*",
+      "/__ai-ready/*"
+    ]
   },
   // Deploying creates the DNS record and certificate for the domain on first run.
   "routes": [{ "pattern": "flytower.dev", "custom_domain": true }],
+  // Shared by Nuxt Content and the AI Ready page index (search and the MCP server). Pull
+  // request previews bind flytower-site-preview instead (see site.yml).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flytower-site",
+      "database_id": "067cae1a-8d54-4960-9bcf-0e3993256342"
+    }
+  ],
   // The mailing list service. The site checks each sign-up, then hands the address over this
   // binding. Pull request previews bind the staging service instead (see site.yml).
   "services": [{ "binding": "LISTS", "service": "platform-api", "entrypoint": "Lists" }],
@@ -22,18 +41,18 @@
     {
       "name": "NEWSLETTER_LIMITER",
       "namespace_id": "1001",
-      "simple": { "limit": 5, "period": 60 },
-    },
+      "simple": { "limit": 5, "period": 60 }
+    }
   ],
   // The Turnstile secret lives in the account's Secrets Store, outside Worker versions.
   "secrets_store_secrets": [
     {
       "binding": "TURNSTILE_SECRET",
       "store_id": "f52e1e82a35c482697dc96def22ab8f3",
-      "secret_name": "TURNSTILE_SECRET_KEY",
-    },
+      "secret_name": "TURNSTILE_SECRET_KEY"
+    }
   ],
   "observability": { "enabled": true },
   "preview_urls": true,
-  "workers_dev": true,
+  "workers_dev": true
 }

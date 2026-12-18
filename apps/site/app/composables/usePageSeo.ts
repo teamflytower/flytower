@@ -1,7 +1,8 @@
 /**
- * Title and description for a page, also given to link previews (Open Graph and X). The site
- * name is added to the tab title by app.vue's title template, but not to the preview title,
- * which shows the site name separately.
+ * Title and description for a page, also given to link previews (Open Graph and X, filled in
+ * by Nuxt SEO Utils), and the page's preview card drawn by Nuxt OG Image. The site name is
+ * added to the tab title by app.vue's title template, but not to the preview title, which
+ * shows the site name separately.
  */
 export function usePageSeo(page: {
   title: MaybeRefOrGetter<string | undefined>
@@ -10,31 +11,20 @@ export function usePageSeo(page: {
   noindex?: MaybeRefOrGetter<boolean>
 }) {
   const site = useAppConfig().site
+  const route = useRoute()
   const description = () => toValue(page.description) || site.tagline
   useSeoMeta({
     title: () => toValue(page.title),
     description,
-    ogTitle: () => toValue(page.title),
-    ogDescription: description,
-    twitterTitle: () => toValue(page.title),
-    twitterDescription: description,
     robots: () => (toValue(page.noindex) ? 'noindex, follow' : undefined),
   })
-}
-
-/** Adds a schema.org JSON-LD block to the page, for search engines' rich results. */
-export function useJsonLd(data: MaybeRefOrGetter<Record<string, unknown>>) {
-  useHead({
-    script: [
-      {
-        type: 'application/ld+json',
-        // JSON in a script tag only needs `<` escaped, so it can't close the tag early.
-        innerHTML: () =>
-          JSON.stringify({ '@context': 'https://schema.org', ...toValue(data) }).replace(
-            /</g,
-            '\\u003c',
-          ),
-      },
-    ],
-  })
+  if (toValue(page.noindex)) return
+  const home = route.path === '/'
+  defineOgImage(
+    'Card',
+    home
+      ? { home: true, path: '/' }
+      : { title: toValue(page.title), description: description(), path: route.path },
+    { alt: home ? 'Flytower: a new kind of Minecraft panel' : `${toValue(page.title)} · Flytower` },
+  )
 }
