@@ -36,6 +36,21 @@ describe('audit', () => {
     expect(auditKind('disk.clean')).toBe('system')
   })
 
+  it('describes Java updates and the switch at the next start', () => {
+    const d = { major: 21, from: '21.0.5+11', to: '21.0.6+7' }
+    expect(describeAudit('runtime.update', null, { ...d, servers: ['lobby', 'survival'] })).toBe(
+      'Updated Java 21 from 21.0.5+11 to 21.0.6+7; lobby and survival switch at the next start',
+    )
+    expect(describeAudit('runtime.update', null, { ...d, servers: [] })).toBe(
+      'Updated Java 21 from 21.0.5+11 to 21.0.6+7',
+    )
+    expect(auditKind('runtime.update')).toBe('system')
+    expect(describeAudit('server.java_switched', 'survival', d)).toBe(
+      'survival started on Java 21.0.6+7 (was 21.0.5+11)',
+    )
+    expect(auditActor('server.java_switched', null)).toBe('Flytower')
+  })
+
   it('groups actions into kinds', () => {
     expect(auditKind('server.apply')).toBe('content')
     expect(auditKind('ssh.open')).toBe('access')
