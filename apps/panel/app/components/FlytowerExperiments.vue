@@ -16,7 +16,10 @@ async function setEnabled(enabled: boolean) {
   saving.value = true
   try {
     await withElevation(() =>
-      $fetch<{ enabled: boolean }>('/api/system/experiments' as string, { method: 'PUT', body: { enabled } }),
+      $fetch<{ enabled: boolean }>('/api/system/experiments' as string, {
+        method: 'PUT',
+        body: { enabled },
+      }),
     )
     await refresh()
     await refreshNuxtData('system-updates')
