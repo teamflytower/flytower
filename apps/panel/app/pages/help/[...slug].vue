@@ -107,7 +107,14 @@ onMounted(async () => {
         />
 
         <template v-if="page?.body?.toc?.links?.length" #right>
-          <UContentToc :links="page.body.toc.links" title="On this page" highlight class="top-0" />
+          <!-- Below lg the contents sit flush under the navbar, over the body padding (sticky
+               offsets count from inside that padding too). -->
+          <UContentToc
+            :links="page.body.toc.links"
+            title="On this page"
+            highlight
+            class="-top-4 -mt-4 sm:-top-6 sm:-mt-6 lg:top-0 lg:mt-0"
+          />
         </template>
       </UPage>
 
