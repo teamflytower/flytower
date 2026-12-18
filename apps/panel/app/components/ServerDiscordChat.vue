@@ -123,7 +123,7 @@ const inboundNote = computed(() => {
   return null
 })
 
-const when = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : '')
+const when = (ms: number | null) => (ms ? formatDateTime(ms) : '')
 </script>
 
 <template>

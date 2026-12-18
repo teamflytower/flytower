@@ -1,4 +1,5 @@
 import type { Access } from '#shared/permissions'
+import type { DateTimePrefs } from '#shared/date-time'
 
 export interface AuthState {
   needsSetup: boolean
@@ -7,6 +8,8 @@ export interface AuthState {
   /** What this person can do; null when signed out. */
   access: Access | null
   theme: 'system' | 'light' | 'dark'
+  /** How dates and times show for this person. */
+  dateTime: DateTimePrefs
   mustEnrolPasskey: boolean
   elevated: boolean
 }

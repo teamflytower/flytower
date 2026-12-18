@@ -9,6 +9,7 @@ import {
   type ContentProvider,
   type ContentRef,
   type ContentTarget,
+  type LatestVersion,
   type LoaderProvider,
   type ResolvedContent,
 } from '@flytower/providers'
@@ -31,6 +32,8 @@ const CATALOGUE: Record<
     title: string
     versions: string[]
     deps?: string[]
+    /** Dependencies of the builds for other Minecraft versions, when they differ. */
+    depsAt?: Record<string, string[]>
     kind?: 'mod' | 'plugin' | 'datapack'
     /** Versions for Minecraft other than 26.3. */
     other?: Record<string, string[]>
@@ -47,10 +50,21 @@ const CATALOGUE: Record<
   terralith: { title: 'Terralith', versions: ['2.5'], kind: 'datapack' },
   essentials: { title: 'EssentialsX', versions: ['2.21'], kind: 'plugin' },
   voxy: { title: 'Voxy', versions: ['0.2'], clientOnly: true },
+  // Its 26.4 build no longer needs Fabric API, which has no 26.4 build.
+  carpet: {
+    title: 'Carpet',
+    versions: ['1.0'],
+    deps: ['fabric-api'],
+    other: { '26.4': ['2.0'] },
+    depsAt: { '26.4': [] },
+  },
 }
 
+/** What the fake Modrinth was asked, for counting requests. */
+const modrinthCalls: string[] = []
+
 function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
-  const make = (slug: string, version: string): ResolvedContent => {
+  const make = (slug: string, version: string, minecraft = '26.3'): ResolvedContent => {
     const p = CATALOGUE[slug]!
     const kind = p.kind ?? 'mod'
     return {
@@ -68,7 +82,10 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
         value: opts.badHash === slug ? 'f'.repeat(128) : sha512(`${slug}@${version}`),
       },
       size: 100,
-      dependencies: (p.deps ?? []).map((d) => ({ projectId: `id-${d}`, versionId: null })),
+      dependencies: (p.depsAt?.[minecraft] ?? p.deps ?? []).map((d) => ({
+        projectId: `id-${d}`,
+        versionId: null,
+      })),
       incompatible: [],
       ...(p.clientOnly ? { clientOnly: true } : {}),
     }
@@ -78,7 +95,30 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
     name: 'Fake',
     search: async () => ({ hits: [], total: 0 }),
     versions: async () => [],
+    // Every version here is a release, newest first.
+    latestByHashes: async (hashes, { minecraft, channels }) => {
+      modrinthCalls.push(`bulk ${minecraft} ${channels?.join(',') ?? 'any'}`)
+      const out = new Map<string, LatestVersion>()
+      if (channels && !channels.includes('release')) return out
+      for (const [slug, p] of Object.entries(CATALOGUE)) {
+        const all = [...p.versions, ...Object.values(p.other ?? {}).flat()]
+        const newest = (minecraft === '26.3' ? p.versions : (p.other?.[minecraft] ?? []))[0]
+        for (const v of all) {
+          const hash = sha512(`${slug}@${v}`)
+          if (!hashes.includes(hash) || !newest) continue
+          out.set(hash, {
+            projectId: `id-${slug}`,
+            versionId: `${slug}@${newest}`,
+            versionNumber: newest,
+            channel: 'release',
+          })
+        }
+      }
+      return out
+    },
+    prime: async () => void modrinthCalls.push('prime'),
     resolve: async (ref: ContentRef, target: ContentTarget) => {
+      modrinthCalls.push(`resolve ${ref.project}`)
       const slug = ref.project.replace(/^id-/, '')
       const p = CATALOGUE[slug]
       if (!p) throw new ProviderError(`No project ${ref.project}`)
@@ -90,7 +130,7 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
       const version = ref.version ? ref.version.replace(/^.*@/, '') : versions[0]!
       if (!versions.includes(version))
         throw new ProviderError(`${p.title} has no version "${version}".`)
-      return make(slug, version)
+      return make(slug, version, target.minecraft)
     },
   }
 }
@@ -1235,5 +1275,97 @@ describe('which permissions a spec change needs', () => {
     expect(service.planNeeds('survival', plan.id)).toContain('settings.edit')
     expect(service.planNeeds('creative', plan.id)).toBeNull()
     expect(service.planNeeds('survival', 'nope')).toBeNull()
+  })
+})
+
+describe('background update check', () => {
+  /** What the Content tab shows: the full plan with every item allowed to move. */
+  const contentTab = async (service: SpecService, name = 'survival') =>
+    (await service.plan(name, await service.currentSpec(name), true)).changes.filter(
+      (c) => c.action === 'update',
+    )
+  const install = async (
+    service: SpecService,
+    spec: ServerSpec,
+    then: ServerSpec = spec,
+  ): Promise<void> => {
+    await (
+      await service.apply('survival', (await service.plan('survival', spec)).id)
+    ).done
+    if (then !== spec) {
+      // Leave the lockfile as it is, with a spec that no longer pins anything.
+      const s = await service.plan('survival', then)
+      await (
+        await service.apply('survival', s.id)
+      ).done
+    }
+    modrinthCalls.length = 0
+  }
+
+  it('asks Modrinth once, and plans nothing, when everything is newest', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }))
+    expect(await service.contentUpdates('survival')).toEqual([])
+    expect(modrinthCalls).toEqual(['bulk 26.3 release'])
+    expect(await contentTab(service)).toEqual([])
+  })
+
+  it('finds a newer build, and agrees with the Content tab', async () => {
+    const { service, spec } = setup()
+    await install(
+      service,
+      spec({ content: [{ modrinth: 'lithium', version: '0.18' }, { modrinth: 'chunky' }] }),
+      spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }),
+    )
+    const found = await service.contentUpdates('survival')
+    expect(found).toMatchObject([{ action: 'update', label: 'Lithium', from: '0.18', to: '0.19' }])
+    expect(modrinthCalls[0]).toBe('bulk 26.3 release')
+    expect(modrinthCalls).toContain('prime')
+    expect(found).toEqual(await contentTab(service))
+  })
+
+  it('never offers an update for a version pinned in the spec', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'lithium', version: '0.18' }] }))
+    expect(await service.contentUpdates('survival')).toEqual([])
+    expect(modrinthCalls).toEqual([])
+    expect(await contentTab(service)).toEqual([])
+  })
+
+  it('leaves Vanilla Tweaks to the plan', async () => {
+    const { service, spec } = setup()
+    await install(
+      service,
+      spec({ content: [{ modrinth: 'lithium' }, { vanillatweaks: 'Survival/graves' }] }),
+    )
+    const found = await service.contentUpdates('survival')
+    expect(modrinthCalls[0]).toBe('bulk 26.3 release')
+    expect(modrinthCalls).toContain('prime')
+    expect(found).toEqual(await contentTab(service))
+  })
+
+  it('says a newer Minecraft is not ready without planning, when a build is missing', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }))
+    expect(await service.problemsAt('survival', '26.4')).toEqual([
+      'Chunky has no version for fabric on Minecraft 26.4.',
+    ])
+    expect(modrinthCalls).toEqual(['bulk 26.4 any'])
+  })
+
+  it('leaves a dependency with no build to the plan, which may not need it', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'carpet' }] }))
+    expect(await service.problemsAt('survival', '26.4')).toEqual([])
+    expect(modrinthCalls[0]).toBe('bulk 26.4 any')
+    expect(modrinthCalls).toContain('resolve carpet')
+  })
+
+  it('lets the plan confirm a Minecraft version every item has a build for', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'lithium' }] }))
+    expect(await service.problemsAt('survival', '26.4')).toEqual([])
+    expect(modrinthCalls[0]).toBe('bulk 26.4 any')
+    expect(modrinthCalls).toContain('resolve lithium')
   })
 })

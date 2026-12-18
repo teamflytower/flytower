@@ -99,5 +99,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "0024_trim_rules",
     "sql": "ALTER TABLE `servers` ADD `trim` text;"
+  },
+  {
+    "tag": "0025_date_time_prefs",
+    "sql": "ALTER TABLE `users` ADD `clock` text DEFAULT 'auto' NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `date_order` text DEFAULT 'auto' NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `time_zone` text;"
   }
 ]

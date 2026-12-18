@@ -24,12 +24,13 @@ useTopic<SchedulesView>(
   (v) => (data.value = v),
 )
 
-const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone
+// New schedules start in the zone the person chose to see times in (#142).
+const myTz = computed(personTimeZone)
 const zones = (() => {
   try {
     return Intl.supportedValuesOf('timeZone')
   } catch {
-    return [browserTz, 'UTC']
+    return [myTz.value, 'UTC']
   }
 })()
 
@@ -41,13 +42,7 @@ const KINDS: Record<TaskKind, { label: string; icon: string }> = {
 
 function when(at: string | null) {
   if (!at) return null
-  return new Date(at).toLocaleString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+  return formatDayTime(at)
 }
 
 function title(t: TaskSpec) {
@@ -439,11 +434,11 @@ async function submit() {
           :disabled="timezone === data?.timezone"
         />
         <UButton
-          v-if="timezone !== browserTz"
+          v-if="timezone !== myTz"
           label="Use mine"
           color="neutral"
           variant="ghost"
-          @click="timezone = browserTz"
+          @click="timezone = myTz"
         />
       </form>
       <p class="mt-3 text-sm text-muted">
@@ -506,7 +501,7 @@ async function submit() {
           </div>
           <p v-if="preview.next.length && !preview.error" class="text-sm text-muted">
             Next {{ preview.next.map((n) => when(n)).join(' · ') }}
-            <span v-if="data && data.timezone !== browserTz" class="text-dimmed"
+            <span v-if="data && data.timezone !== myTz" class="text-dimmed"
               >({{ data.timezone }})</span
             >
           </p>
