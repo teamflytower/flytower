@@ -86,7 +86,12 @@ const JavaBuild = z.object({ major: z.number().int(), version: z.string() })
 export const verbs = {
   ping: {
     params: z.object({}).strict(),
-    result: z.object({ agentVersion: z.string(), protocol: z.number().int() }),
+    result: z.object({
+      agentVersion: z.string(),
+      protocol: z.number().int(),
+      /** Set when the agent can't reach systemd, saying why (D-Bus missing, say). */
+      systemdError: z.string().optional(),
+    }),
   },
   /**
    * Which agent is running and what it can do. The panel asks once per connection to the
