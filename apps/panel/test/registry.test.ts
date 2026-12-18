@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'bun:test'
+import { createLoaders, hangarProvider, LOADER_IDS, modrinthProvider } from '@flytower/providers'
 import { Registry, RegistryError } from '../server/registry'
+import { contentRegistry, loaderRegistry } from '../server/sources'
 import { notifySenders } from '../server/notify/senders'
 import { CHANNEL_KINDS } from '../shared/notify'
 import { canWrite, currentDns, dnsProviders, manualDns } from '../server/dns-providers'
@@ -50,5 +52,23 @@ describe('DNS helpers', () => {
     const base = { id: 'x', lookup: manualDns.lookup }
     expect(canWrite({ ...base, upsert: noop })).toBe(false)
     expect(canWrite({ ...base, upsert: noop, remove: noop })).toBe(true)
+  })
+})
+
+describe('loaders and content sources', () => {
+  const offline = (async () => {
+    throw new Error('offline')
+  }) as unknown as typeof fetch
+
+  it('registers every built-in loader under the id specs use', () => {
+    const loaders = loaderRegistry(Object.values(createLoaders(offline)))
+    expect(loaders.ids()).toEqual([...LOADER_IDS])
+    for (const id of LOADER_IDS) expect(loaders.get(id).id).toBe(id)
+  })
+
+  it('registers Modrinth and Hangar as searchable sources', () => {
+    const sources = contentRegistry([modrinthProvider(offline), hangarProvider(offline)])
+    expect(sources.ids()).toEqual(['modrinth', 'hangar'])
+    expect(() => sources.get('vanillatweaks')).toThrow(RegistryError)
   })
 })
