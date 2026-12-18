@@ -28,7 +28,7 @@ export async function buildPublicStatus(
     !!lock &&
     usePacks().peek(row, lock, page.pack.extras)?.path !== null &&
     (page.pack.extras.length > 0 ||
-      lock.content.some((i) => i.kind === 'mod' && i.source === 'modrinth'))
+      lock.content.some((i) => i.kind === 'mod' && i.source === 'modrinth' && i.enabled !== false))
   // Only a map anyone can open: public, with the page on (Discord asks about any server).
   const map = readMapSettings(row.map)
   const hasMap =

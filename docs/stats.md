@@ -1,4 +1,5 @@
 ---
+description: "Leaderboards and a stats card for every player on your Minecraft server, built from the game's own files with no mod or plugin."
 section: Running servers
 order: 19
 since: '1.3.0'

@@ -9,7 +9,8 @@
     "preview": "wrangler dev",
     "deploy": "wrangler deploy",
     "postinstall": "bun --bun nuxt prepare",
-    "typecheck": "bun --bun nuxt typecheck"
+    "typecheck": "bun --bun nuxt typecheck",
+    "social-images": "bun scripts/social-images.ts"
   },
   "dependencies": {
     "@flytower/docs-layer": "workspace:*",

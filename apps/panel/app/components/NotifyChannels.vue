@@ -1,21 +1,34 @@
 <script setup lang="ts">
-/** Where Flytower sends notifications: Discord channels, ntfy topics and JSON webhooks. */
+/**
+ * Where Flytower sends notifications: Discord channels, ntfy topics and JSON webhooks. The
+ * install-wide channels on System, or with `personal`, a person's own on Your account (#141):
+ * Discord and ntfy only, offering only the events they may hear about.
+ */
 import {
   CHANNEL_KINDS,
   DEFAULT_EVENTS,
   EVENT_GROUPS,
   EVENT_KINDS,
+  PERSONAL_KINDS,
+  canHear,
   type ChannelKind,
   type ChannelView,
   type EventGroup,
   type EventKind,
 } from '#shared/notify'
 
+const props = defineProps<{ personal?: boolean }>()
+
 const toast = useToast()
 const withElevation = useElevation()
-const { data: channels, refresh } = await useFetch<ChannelView[]>('/api/system/notify', {
+const { state: auth } = useAuthState()
+const api = props.personal ? '/api/account/notify' : '/api/system/notify'
+const { data: channels, refresh } = await useFetch<ChannelView[]>(api, {
   default: () => [],
 })
+/** On Your account, only the events this person can hear about. */
+const offered = (k: EventKind) =>
+  !props.personal || (!!auth.value?.access && canHear(auth.value.access, k))
 const { data: servers } = await useFetch<Server[]>('/api/servers', { default: () => [] })
 const serverItems = computed(() =>
   servers.value.map((s) => ({ label: s.displayName, value: s.name })),
@@ -23,19 +36,30 @@ const serverItems = computed(() =>
 const serverLabel = (name: string) =>
   servers.value.find((s) => s.name === name)?.displayName ?? name
 
-const kindItems = (Object.keys(CHANNEL_KINDS) as ChannelKind[]).map((k) => ({
+const kinds: readonly ChannelKind[] = props.personal
+  ? PERSONAL_KINDS
+  : (Object.keys(CHANNEL_KINDS) as ChannelKind[])
+const kindItems = kinds.map((k) => ({
   label: CHANNEL_KINDS[k],
   value: k,
 }))
-const groups = (Object.keys(EVENT_GROUPS) as EventGroup[]).map((g) => ({
-  id: g,
-  label: EVENT_GROUPS[g],
-  events: (Object.keys(EVENT_KINDS) as EventKind[]).filter((k) => EVENT_KINDS[k].group === g),
-}))
+const groups = computed(() =>
+  (Object.keys(EVENT_GROUPS) as EventGroup[])
+    .map((g) => ({
+      id: g,
+      label: EVENT_GROUPS[g],
+      events: (Object.keys(EVENT_KINDS) as EventKind[]).filter(
+        (k) => EVENT_KINDS[k].group === g && offered(k),
+      ),
+    }))
+    .filter((g) => g.events.length),
+)
 
 const HELP: Record<ChannelKind, { url: string; placeholder: string; secret?: string }> = {
   discord: {
-    url: 'In Discord: the channel’s settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.',
+    url: props.personal
+      ? 'A webhook in a channel only you can read, such as one on a Discord server of your own: the channel’s settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.'
+      : 'In Discord: the channel’s settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.',
     placeholder: 'https://discord.com/api/webhooks/…',
   },
   ntfy: {
@@ -61,7 +85,7 @@ const blank = () => ({
   secret: '',
   /** Editing: remove the saved secret. */
   clearSecret: false,
-  events: [...DEFAULT_EVENTS] as EventKind[],
+  events: DEFAULT_EVENTS.filter(offered),
   servers: [] as string[],
   enabled: true,
 })
@@ -125,7 +149,7 @@ async function test() {
   testing.value = true
   result.value = null
   try {
-    await $fetch<unknown>('/api/system/notify/test' as string, {
+    await $fetch<unknown>(`${api}/test` as string, {
       method: 'POST',
       body: { ...body(), id: editing.value?.id },
     })
@@ -143,8 +167,8 @@ async function save() {
   try {
     await withElevation(() =>
       c
-        ? $fetch<unknown>(`/api/system/notify/${c.id}` as string, { method: 'PUT', body: body() })
-        : $fetch<unknown>('/api/system/notify' as string, { method: 'POST', body: body() }),
+        ? $fetch<unknown>(`${api}/${c.id}` as string, { method: 'PUT', body: body() })
+        : $fetch<unknown>(api as string, { method: 'POST', body: body() }),
     )
     toast.add({ title: c ? `Saved ${form.name}` : `Added ${form.name}`, color: 'success' })
     open.value = false
@@ -162,7 +186,7 @@ const sendingTo = ref<number | null>(null)
 async function sendTest(c: ChannelView) {
   sendingTo.value = c.id
   try {
-    await $fetch<unknown>('/api/system/notify/test' as string, {
+    await $fetch<unknown>(`${api}/test` as string, {
       method: 'POST',
       body: { id: c.id, name: c.name, kind: c.kind, events: c.events, servers: c.servers },
     })
@@ -179,9 +203,7 @@ async function remove() {
   const c = removing.value
   if (!c) return
   try {
-    await withElevation(() =>
-      $fetch<unknown>(`/api/system/notify/${c.id}` as string, { method: 'DELETE' }),
-    )
+    await withElevation(() => $fetch<unknown>(`${api}/${c.id}` as string, { method: 'DELETE' }))
     toast.add({ title: `Removed ${c.name}`, color: 'success' })
     removing.value = null
     refresh()
@@ -193,7 +215,7 @@ async function remove() {
 async function setPaused(c: ChannelView, paused: boolean) {
   try {
     await withElevation(() =>
-      $fetch<unknown>(`/api/system/notify/${c.id}` as string, {
+      $fetch<unknown>(`${api}/${c.id}` as string, {
         method: 'PUT',
         body: {
           name: c.name,
@@ -237,23 +259,41 @@ const when = (iso: string) => formatDateTime(iso)
 function summary(c: ChannelView) {
   const n = c.events.length
   const events = n === 1 ? EVENT_KINDS[c.events[0]!].label : `${n} kinds of event`
-  const where = c.servers.length ? c.servers.map(serverLabel).join(', ') : 'every server'
+  const where = c.servers.length
+    ? c.servers.map(serverLabel).join(', ')
+    : props.personal
+      ? 'every server you can see'
+      : 'every server'
   return `${events}, ${where}`
 }
 </script>
 
 <template>
-  <UCard data-e2e="notify-channels" data-doc="system.notifications">
+  <!-- The card's own docs anchor is on the page that shows it (system/notifications, account). -->
+  <UCard :data-e2e="personal ? 'personal-notify' : 'notify-channels'">
     <template #header>
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Notifications</h2>
-          <p class="mt-1 text-sm text-muted">
+          <p v-if="personal" class="mt-1 text-sm text-muted">
+            Your own alerts, just for you: to your Discord or to your phone with ntfy. You only hear
+            about servers you can see. These are as well as anything set up for everyone on System.
+          </p>
+          <p v-else class="mt-1 text-sm text-muted">
             Hear about failed backups, a filling disk and new versions without watching the panel.
             Send them to Discord, to your phone with ntfy, or anywhere as JSON.
           </p>
         </div>
         <UButton
+          v-if="personal"
+          icon="i-lucide-plus"
+          label="Add channel"
+          class="shrink-0 self-start"
+          data-doc="account.notifications-add"
+          @click="add"
+        />
+        <UButton
+          v-else
           icon="i-lucide-plus"
           label="Add channel"
           class="shrink-0 self-start"
@@ -314,6 +354,9 @@ function summary(c: ChannelView) {
         </div>
       </ActionTarget>
     </ul>
+    <p v-else-if="personal" class="text-sm text-muted">
+      None yet. An ntfy topic is the quickest way to get alerts on your phone.
+    </p>
     <p v-else class="text-sm text-muted">
       None yet. A Discord webhook is the quickest start: it takes a minute to make one.
     </p>
@@ -327,7 +370,12 @@ function summary(c: ChannelView) {
         <form class="space-y-4" @submit.prevent="save">
           <div class="grid gap-4 sm:grid-cols-2">
             <UFormField label="Name" required>
-              <UInput v-model="form.name" class="w-full" maxlength="40" placeholder="Admins" />
+              <UInput
+                v-model="form.name"
+                class="w-full"
+                maxlength="40"
+                :placeholder="personal ? 'My phone' : 'Admins'"
+              />
             </UFormField>
             <UFormField label="Send to">
               <USelect
@@ -392,7 +440,11 @@ function summary(c: ChannelView) {
 
           <UFormField
             label="Servers"
-            description="Leave empty for every server, including new ones."
+            :description="
+              personal
+                ? 'Leave empty for every server you can see, including ones you’re given later.'
+                : 'Leave empty for every server, including new ones.'
+            "
           >
             <USelectMenu
               v-model="form.servers"

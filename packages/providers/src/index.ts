@@ -32,9 +32,9 @@ export function createLoaders(
 export * from './content.ts'
 export { paperProvider } from './paper.ts'
 export { hangarProvider } from './hangar.ts'
-export { modrinthProvider, rankVersions } from './modrinth.ts'
+export { loadersFor as modrinthLoaders, modrinthProvider, rankVersions } from './modrinth.ts'
 export { resolveUrl, type UrlRef } from './url.ts'
-export { resolveAll, type ResolvedSet, type WantedContent } from './resolve.ts'
+export { resolveAll, type ResolvedItem, type ResolvedSet, type WantedContent } from './resolve.ts'
 export {
   parseCategories,
   requestDownload,

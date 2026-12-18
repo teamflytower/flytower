@@ -1,7 +1,7 @@
 <script setup lang="ts">
 export interface PlanChange {
   area: 'content' | 'settings' | 'properties' | 'backups' | 'schedules'
-  action: 'add' | 'update' | 'remove' | 'reinstall' | 'set'
+  action: 'add' | 'update' | 'remove' | 'reinstall' | 'set' | 'disable' | 'enable'
   label: string
   from?: string
   to?: string
@@ -15,6 +15,8 @@ export interface PlanView {
   /** Older plans kept from before warnings existed may not have them. */
   warnings?: string[]
   restart: boolean
+  /** Only datapacks were switched on or off, so a running server reloads them. */
+  reload?: boolean
   backup: boolean
   downloadBytes: number
   unmanaged: string[]
@@ -43,6 +45,8 @@ const ACTIONS = {
   remove: { icon: 'i-lucide-minus', color: 'text-error', word: 'Remove' },
   reinstall: { icon: 'i-lucide-rotate-ccw', color: 'text-warning', word: 'Reinstall' },
   set: { icon: 'i-lucide-pencil', color: 'text-info', word: 'Change' },
+  disable: { icon: 'i-lucide-toggle-left', color: 'text-muted', word: 'Switch off' },
+  enable: { icon: 'i-lucide-toggle-right', color: 'text-success', word: 'Switch on' },
 } as const
 </script>
 
@@ -75,6 +79,9 @@ const ACTIONS = {
       </UBadge>
       <UBadge v-if="plan.restart" color="warning" variant="subtle" icon="i-lucide-rotate-cw">
         Restarts the server if it's running
+      </UBadge>
+      <UBadge v-if="plan.reload" color="neutral" variant="subtle" icon="i-lucide-refresh-cw">
+        Reloads datapacks if it's running, without a restart
       </UBadge>
       <UBadge v-if="plan.downloadBytes" color="neutral" variant="subtle" icon="i-lucide-download">
         {{ humanBytes(plan.downloadBytes) }} to download

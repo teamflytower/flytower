@@ -7,6 +7,14 @@ describe('audit', () => {
       'Cloned survival as copy, without its world',
     )
     expect(describeAudit('server.stop', 'survival', null)).toBe('Stopped survival')
+    expect(describeAudit('server.apply', 'survival', { planId: 'x' })).toBe(
+      'Applied a plan to survival',
+    )
+    expect(
+      describeAudit('server.apply', 'survival', {
+        switched: ['switched off Lithium', 'switched on Chunky'],
+      }),
+    ).toBe('Switched off Lithium and switched on Chunky on survival')
     expect(describeAudit('players.ban', 'survival', { player: 'Steve', reason: 'griefing' })).toBe(
       'Banned Steve on survival (griefing)',
     )
