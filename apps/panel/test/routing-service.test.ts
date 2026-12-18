@@ -157,4 +157,57 @@ describe('Routing', () => {
     routerDown = true
     expect(routing.syncNow()).rejects.toThrow('not listening')
   })
+
+  describe('waiting for the port', () => {
+    const status = (listening?: boolean) => ({
+      since: '2026-12-18T00:00:00Z',
+      routes: [],
+      unknown: 0,
+      refused: 0,
+      active: 0,
+      ...(listening === undefined ? {} : { listening }),
+    })
+
+    beforeEach(() => {
+      server('survival', { displayName: 'Survival', hostname: 'survival.example.com' })
+    })
+
+    test('names a moved server still running from before the move', async () => {
+      statuses = { survival: 'active' }
+      since = new Date(Date.now() - 60_000)
+      await routing.enable(25565)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [{ name: 'survival', displayName: 'Survival' }],
+      })
+    })
+
+    test('a moved server that has restarted since is not the one holding it', async () => {
+      statuses = { survival: 'active' }
+      await routing.enable(25565)
+      since = new Date(Date.now() + 1000)
+      expect(await routing.waiting(status(false))).toEqual({ port: 25565, servers: [] })
+    })
+
+    test('a stopped server holds nothing', async () => {
+      await routing.enable(25565)
+      expect(await routing.waiting(status(false))).toEqual({ port: 25565, servers: [] })
+    })
+
+    test('nothing while listening, off, or talking to an older router', async () => {
+      expect(await routing.waiting(status(false))).toBeNull()
+      await routing.enable(25565)
+      expect(await routing.waiting(status(true))).toBeNull()
+      expect(await routing.waiting(status())).toBeNull()
+      expect(await routing.waiting(null)).toBeNull()
+    })
+
+    test('turning routing off forgets the moved servers', async () => {
+      statuses = { survival: 'active' }
+      since = new Date(Date.now() - 60_000)
+      await routing.enable(25565)
+      await routing.disable()
+      expect(routing.settings().moved).toEqual([])
+    })
+  })
 })
