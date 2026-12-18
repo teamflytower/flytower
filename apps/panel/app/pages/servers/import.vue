@@ -380,7 +380,7 @@ function size(n: number) {
               v-model="form.port"
               :min="1024"
               :max="65535"
-              :format-options="{ useGrouping: false }"
+              :format-options="{ useGrouping: false, maximumFractionDigits: 0 }"
               class="w-40"
             />
           </UFormField>
