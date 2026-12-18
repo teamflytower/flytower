@@ -95,7 +95,7 @@ export function parseChangeset(path: string, source: string): Changeset {
 /** Writes a note's file content. */
 export function formatChangeset(c: Pick<Changeset, 'type' | 'area' | 'issues' | 'text'>): string {
   const issue = c.issues.length ? `issue: ${c.issues.join(', ')}\n` : ''
-  return `---\ntype: ${c.type}\narea: ${c.area}\n${issue}---\n${c.text.trim()}\n`
+  return `---\ntype: ${c.type}\narea: ${c.area}\n${issue}---\n\n${c.text.trim()}\n`
 }
 
 /** A file name from the issue and the first few words, e.g. 279-off-site-backups-can.md */
