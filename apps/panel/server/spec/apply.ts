@@ -3,7 +3,7 @@
  * what it was based on, so apply does exactly what was shown or refuses.
  */
 import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import {
   ACCEPTS,
@@ -26,7 +26,15 @@ import { schema, type Db } from '../db'
 import { JobError, type AgentCall, type JobTracker } from '../jobs/runner'
 import type { BackupService } from '../backups/service'
 import { specFromServer } from './from-server'
-import { readLock, unmanagedFiles, writeLock, type Lock, type LockedItem } from './lock'
+import {
+  askedFor,
+  readLock,
+  unmanagedFiles,
+  writeLock,
+  type Lock,
+  type LockedItem,
+  type UnmanagedFile,
+} from './lock'
 import { makePlan, type Plan } from './plan'
 import { specNeeds } from './sections'
 import type { ServerPermission } from '../../shared/permissions'
@@ -75,6 +83,8 @@ export interface SpecDeps {
   offsiteChanged?: (name: string) => void
   /** Called once a server has stopped, to drop cached connections. */
   stopped?: (name: string) => void
+  /** Runs a console command on a running server, for reloading datapacks. */
+  command?: (name: string, command: string) => Promise<string>
   now?: () => number
   sleep?: (ms: number) => Promise<void>
 }
@@ -94,9 +104,9 @@ export interface ContentListing {
   items: (Pick<
     LockedItem,
     'source' | 'projectId' | 'slug' | 'title' | 'versionNumber' | 'kind' | 'path' | 'requiredBy'
-  > & { asked: boolean })[]
+  > & { asked: boolean; enabled: boolean })[]
   pending: ServerSpec['content']
-  unmanaged: { path: string; kind: ContentKind }[]
+  unmanaged: UnmanagedFile[]
 }
 
 export function publicPlan(id: string, plan: Plan): PublicPlan {
@@ -112,24 +122,6 @@ export function levelNameOf(props: Record<string, string>) {
     throw new SpecError(`The world folder "${level}" has an unusual name; rename it first.`)
   }
   return level
-}
-
-/** Whether a lockfile entry is the one a spec item asked for. */
-export function askedFor(a: ServerSpec['content'][number], l: LockedItem) {
-  if ('modrinth' in a) {
-    return l.source === 'modrinth' && (a.modrinth === l.slug || a.modrinth === l.projectId)
-  }
-  if ('hangar' in a) {
-    const slug = a.hangar.slice(a.hangar.lastIndexOf('/') + 1).toLowerCase()
-    return l.source === 'hangar' && l.slug.toLowerCase() === slug
-  }
-  if ('vanillatweaks' in a) {
-    return (
-      l.source === 'vanillatweaks' &&
-      l.projectId.toLowerCase() === `${a.tweak ?? 'datapack'}:${a.vanillatweaks}`.toLowerCase()
-    )
-  }
-  return l.source === 'url' && a.url === l.url
 }
 
 /**
@@ -155,6 +147,16 @@ async function unwrap(file: string, work: string): Promise<string> {
   await rename(found, file)
   await rm(work, { recursive: true, force: true })
   return new Bun.CryptoHasher('sha256').update(await Bun.file(file).arrayBuffer()).digest('hex')
+}
+
+/**
+ * Whether a datapack zip changes world generation (it has worldgen/ or dimension/ under
+ * data/), which a reload can't take back: switching it needs a restart.
+ */
+export async function isWorldgenPack(file: string): Promise<boolean> {
+  if (!/\.zip(\.disabled)?$/i.test(file)) return false
+  const entries = await listZip(file).catch(() => [])
+  return entries.some((e) => /^data\/[^/]+\/(worldgen|dimension|dimension_type)\//.test(e.name))
 }
 
 export class SpecService {
@@ -223,6 +225,7 @@ export class SpecService {
         kind: l.kind,
         path: l.path,
         asked: isAsked(l),
+        enabled: l.enabled !== false,
         requiredBy: l.requiredBy,
       })),
       // Asked for, but not installed yet (say, a spec pasted in that hasn't been applied).
@@ -258,6 +261,7 @@ export class SpecService {
       spec,
       levelName,
       exists: async (p) => (await lstat(join(dir, p)).catch(() => null))?.isFile() ?? false,
+      isWorldgen: (p) => isWorldgenPack(join(dir, p)),
       unmanaged: (await unmanagedFiles(dir, lock, levelName)).map((u) => u.path),
       otherPorts: db
         .select({
@@ -298,7 +302,10 @@ export class SpecService {
   }
 
   /** Starts applying a plan made earlier. */
-  async apply(name: string, planId: string): Promise<{ jobId: number; done: Promise<JobEvent> }> {
+  async apply(
+    name: string,
+    planId: string,
+  ): Promise<{ jobId: number; done: Promise<JobEvent>; changes: Plan['changes'] }> {
     this.sweep()
     const stored = this.plans.get(planId)
     if (!stored || stored.plan.server !== name) {
@@ -314,10 +321,12 @@ export class SpecService {
     const release = this.deps.backups.lock(name)
     const job = this.deps.jobs.track('server.apply', name, SPEC_STEPS)
     const done = this.run(name, plan, job)
-      .then(() => job.succeed(plan.changes.length ? 'Applied.' : 'Nothing needed changing.'))
+      .then((said) =>
+        job.succeed(said ?? (plan.changes.length ? 'Applied.' : 'Nothing needed changing.')),
+      )
       .catch((err) => job.fail(err))
       .finally(release)
-    return { jobId: job.id, done }
+    return { jobId: job.id, done, changes: plan.changes }
   }
 
   private async isRunning(name: string) {
@@ -338,7 +347,8 @@ export class SpecService {
     throw new SpecError('The server took too long to stop.')
   }
 
-  private async run(name: string, plan: Plan, job: JobTracker) {
+  /** Applies the plan; returns a message when it worked with something to say. */
+  private async run(name: string, plan: Plan, job: JobTracker): Promise<string | undefined> {
     const { work } = plan
     const dir = this.deps.serverDir(name)
     const staging = join(dir, STAGING)
@@ -388,6 +398,22 @@ export class SpecService {
       job.step(3)
       await this.stop(name)
     }
+    const renames = work.renames ?? []
+    const reload =
+      !restart && wasRunning && renames.length > 0 && renames.every((r) => r.kind === 'datapack')
+    let reloadFailed = false
+    // Minecraft reads the pack list at once, so a pack is switched off while its file is there.
+    const datapack = async (command: string) => {
+      if (!reload || !this.deps.command) return
+      await this.deps.command(name, command).catch(() => {
+        reloadFailed = true
+      })
+    }
+    if (reload) {
+      for (const r of renames.filter((r) => !r.enable)) {
+        await datapack(`datapack disable "file/${basename(r.from)}"`)
+      }
+    }
 
     job.step(4)
     const moved: { from: string; to: string }[] = []
@@ -408,6 +434,14 @@ export class SpecService {
       for (const [i, d] of work.downloads.entries()) {
         await move(join(staging, 'new', String(i)), await resolveInside(dir, d.path))
       }
+      for (const r of renames) {
+        const from = await resolveInside(dir, r.from)
+        const to = await resolveInside(dir, r.to)
+        if (await lstat(to).catch(() => null)) {
+          throw new SpecError(`${r.to} is already there. Move it away in Files, then try again.`)
+        }
+        await move(from, to)
+      }
       if (work.server) {
         await move(join(dir, 'server.jar'), join(staging, 'old', 'server.jar'))
         await move(join(staging, 'new', 'server.jar'), join(dir, 'server.jar'))
@@ -424,6 +458,21 @@ export class SpecService {
       throw err
     }
     await rm(staging, { recursive: true, force: true })
+
+    if (reload) {
+      const on = renames.filter((r) => r.enable)
+      if (on.length) {
+        // Packs that weren't there before are found by a reload; one switched off by name
+        // before is remembered in level.dat, so it's switched on by name too.
+        const row = this.row(name)
+        await datapack(row.loader === 'paper' ? 'minecraft:reload' : 'reload')
+        for (const r of on) await datapack(`datapack enable "file/${basename(r.to)}"`)
+      }
+      job.step(7)
+      if (reloadFailed) {
+        return "Applied, but the datapacks couldn't be reloaded. Restart the server to pick up the change."
+      }
+    }
 
     if (restart) {
       job.step(6)
