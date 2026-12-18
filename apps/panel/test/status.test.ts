@@ -12,8 +12,6 @@ function fakeAgent(states: Record<string, string>, opts: { down?: boolean } = {}
   return { agent, calls }
 }
 
-const tick = () => Bun.sleep(5)
-
 /** Waits until `check` passes, so a slow machine doesn't fail a test on timing alone. */
 async function until(check: () => boolean, ms = 2000) {
   const end = Date.now() + ms
@@ -34,7 +32,7 @@ describe('StatusWatcher', () => {
     const w = new StatusWatcher(agent, () => ['a', 'b'], 60_000)
     const seen: StatusMap[] = []
     const off = w.watch((m) => seen.push({ ...m }))
-    await tick()
+    await until(() => seen.length > 0)
     expect(seen.at(-1)).toEqual({ a: 'active', b: 'inactive' })
     const count = seen.length
 

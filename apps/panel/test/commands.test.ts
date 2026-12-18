@@ -332,6 +332,8 @@ describe('CommandCatalogues', () => {
       expect((await t.c.get('survival'))!.vanilla).toBe('unavailable')
       now = 2000
       expect((await t.c.get('survival'))!.vanilla).toBe('building')
+      // Let that build finish (failing again) before the folder and console.error go back.
+      expect((await t.c.get('survival', { wait: true }))!.vanilla).toBe('unavailable')
       expect(await readdir(t.dir)).toEqual([])
     } finally {
       console.error = error
