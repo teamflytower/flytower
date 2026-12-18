@@ -73,6 +73,23 @@ func TestVerbs(t *testing.T) {
 	if err := json.Unmarshal(r.Result, &status); err != nil || len(status.Routes) != 1 || status.Routes[0].Name != "survival" {
 		t.Errorf("status %s", r.Result)
 	}
+	if !status.Listening {
+		t.Errorf("a router with no listen address should count as listening: %s", r.Result)
+	}
+
+	// While another process holds the port, the status says the router is waiting.
+	s.Router.SetListen(":25565", false)
+	r = decode(t, s.Handle(request("3", "routes.status", `{}`)).Encode())
+	status = router.Status{}
+	if err := json.Unmarshal(r.Result, &status); err != nil || status.Listening || status.Listen != ":25565" {
+		t.Errorf("waiting status %s", r.Result)
+	}
+	s.Router.SetListen(":25565", true)
+	r = decode(t, s.Handle(request("4", "routes.status", `{}`)).Encode())
+	status = router.Status{}
+	if err := json.Unmarshal(r.Result, &status); err != nil || !status.Listening {
+		t.Errorf("listening status %s", r.Result)
+	}
 }
 
 func TestLoadStateMissing(t *testing.T) {

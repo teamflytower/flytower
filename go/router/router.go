@@ -80,6 +80,9 @@ type Router struct {
 
 	unknown, refused atomic.Uint64
 	wg               sync.WaitGroup
+
+	listen    atomic.Pointer[string]
+	listening atomic.Bool
 }
 
 type counter struct {
@@ -101,6 +104,14 @@ func (r *Router) SetTable(t *route.Table) { r.table.Store(t) }
 // Table returns the current route table.
 func (r *Router) Table() *route.Table { return r.table.Load() }
 
+// SetListen records the address players connect to and whether the router holds it yet. While
+// another process (usually a server that hasn't restarted since it moved off) has the port,
+// the router waits, and routes.status says so.
+func (r *Router) SetListen(addr string, listening bool) {
+	r.listen.Store(&addr)
+	r.listening.Store(listening)
+}
+
 // RouteStatus is one route's connection counts.
 type RouteStatus struct {
 	Name   string `json:"name"`
@@ -115,6 +126,9 @@ type Status struct {
 	Unknown uint64        `json:"unknown"`
 	Refused uint64        `json:"refused"`
 	Active  int           `json:"active"`
+	// Listen is the address players connect to, and Listening whether the router holds it.
+	Listen    string `json:"listen"`
+	Listening bool   `json:"listening"`
 }
 
 // Status returns connection counts for each route in the current table.
@@ -125,6 +139,12 @@ func (r *Router) Status() Status {
 		Routes:  make([]RouteStatus, 0, len(t.Routes)),
 		Unknown: r.unknown.Load(),
 		Refused: r.refused.Load(),
+		// A router used as a library, with no SetListen, is serving whatever it was handed.
+		Listening: true,
+	}
+	if l := r.listen.Load(); l != nil {
+		s.Listen = *l
+		s.Listening = r.listening.Load()
 	}
 	r.mu.Lock()
 	s.Active = r.open

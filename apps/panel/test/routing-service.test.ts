@@ -6,6 +6,7 @@ import type { RouteTable } from '@flytower/protocol'
 import { openDb, schema, type Db } from '../server/db'
 import { MOD_FILE } from '../server/routing/files'
 import { Routing, RoutingError } from '../server/routing/service'
+import { setSetting } from '../server/settings'
 import type { StatusMap } from '../server/jobs/status'
 
 let db: Db
@@ -156,5 +157,79 @@ describe('Routing', () => {
     await routing.enable(25565)
     routerDown = true
     expect(routing.syncNow()).rejects.toThrow('not listening')
+  })
+
+  describe('waiting for the port', () => {
+    const status = (listening?: boolean) => ({
+      since: '2026-12-18T00:00:00Z',
+      routes: [],
+      unknown: 0,
+      refused: 0,
+      active: 0,
+      ...(listening === undefined ? {} : { listening }),
+    })
+
+    beforeEach(() => {
+      server('survival', { displayName: 'Survival', hostname: 'survival.example.com' })
+    })
+
+    test('names a moved server still running from before the move', async () => {
+      statuses = { survival: 'active' }
+      since = new Date(Date.now() - 60_000)
+      await routing.enable(25565)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [{ name: 'survival', displayName: 'Survival' }],
+        known: true,
+      })
+    })
+
+    test('a moved server that has restarted since is not the one holding it', async () => {
+      statuses = { survival: 'active' }
+      await routing.enable(25565)
+      since = new Date(Date.now() + 1000)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: true,
+      })
+    })
+
+    test('a stopped server holds nothing', async () => {
+      await routing.enable(25565)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: true,
+      })
+    })
+
+    test('nothing while listening, off, or talking to an older router', async () => {
+      expect(await routing.waiting(status(false))).toBeNull()
+      await routing.enable(25565)
+      expect(await routing.waiting(status(true))).toBeNull()
+      expect(await routing.waiting(status())).toBeNull()
+      expect(await routing.waiting(null)).toBeNull()
+    })
+
+    test('routing turned on before moved servers were recorded is not known', async () => {
+      await routing.enable(25565)
+      const older = { ...routing.settings() }
+      delete older.moved
+      setSetting(db, 'router', older)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: false,
+      })
+    })
+
+    test('turning routing off forgets the moved servers', async () => {
+      statuses = { survival: 'active' }
+      since = new Date(Date.now() - 60_000)
+      await routing.enable(25565)
+      await routing.disable()
+      expect(routing.settings().moved).toEqual([])
+    })
   })
 })

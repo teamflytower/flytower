@@ -33,6 +33,8 @@ Turn it on under **System**, **Addresses** (it needs the **Manage addresses** pe
 2. **Turn on**. If a server was already on that port, it moves to the next free one, and the page lists it.
 3. Restart your servers. From their next start, servers with a hostname listen only inside the machine, and their own ports close in the firewall, so the router is the only way in.
 
+Until a server that moved off the router's port restarts, it still holds that port, so the router waits for it and players can't join through the router. The Addresses page says which server it's waiting for, with a button to restart it. If no server is to blame, something else on the machine is using the port; the router takes it by itself as soon as it's free.
+
 DNS records then only need the **A** (and **AAAA**) record. If you made an SRV record for the old port, **DNS records** warns you to delete it: Minecraft would follow it to a port that's now closed.
 
 When a server is stopped or starting, the router answers for it, in the server list and when someone tries to join. **What players see** sets those messages, and the one for an address with no server. `§` codes add colour and `{hostname}` becomes the address the player typed.

@@ -10,6 +10,11 @@ export interface RouterSettings {
   /** The one port players connect to. */
   port: number
   messages: RouterMessages
+  /**
+   * Servers moved off the router's port when routing was last turned on, and when. One still
+   * running from a start before then holds the port until it restarts, and the router waits.
+   */
+  moved?: { name: string; from: number; to: number; at: string }[]
 }
 
 export const DEFAULT_ROUTER_PORT = 25565

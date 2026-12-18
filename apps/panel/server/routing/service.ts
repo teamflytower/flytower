@@ -47,6 +47,18 @@ export interface RoutingDeps {
 
 export class RoutingError extends Error {}
 
+/** The router can't take its port yet: who has it, as far as the panel knows. */
+export interface RouterWaiting {
+  port: number
+  /** Servers moved off the port that haven't restarted since, so most likely still hold it. */
+  servers: { name: string; displayName: string }[]
+  /**
+   * False when routing was turned on before the panel kept a record of moved servers, so an
+   * empty list doesn't rule out a server that hasn't restarted since.
+   */
+  known: boolean
+}
+
 /** A server moved off the router's port when routing was turned on. */
 export interface MovedServer {
   name: string
@@ -119,7 +131,14 @@ export class Routing {
       moved.push({ name: s.name, from: port, to })
     }
     await this.deps.agent('router.enable', { port }, { timeoutMs: 60_000 })
-    const settings = { ...this.settings(), enabled: true, port, ...(messages ? { messages } : {}) }
+    const at = new Date().toISOString()
+    const settings = {
+      ...this.settings(),
+      enabled: true,
+      port,
+      moved: moved.map((m) => ({ ...m, at })),
+      ...(messages ? { messages } : {}),
+    }
     setSetting(this.deps.db, 'router', settings)
     for (const s of this.servers()) await this.apply(settings, s)
     await this.syncNow()
@@ -129,7 +148,7 @@ export class Routing {
   /** Turns routing off: every server gets its own public port back, exactly as before. */
   async disable() {
     await this.deps.agent('router.disable', {}, { timeoutMs: 60_000 })
-    const settings = { ...this.settings(), enabled: false }
+    const settings = { ...this.settings(), enabled: false, moved: [] }
     setSetting(this.deps.db, 'router', settings)
     this.bans.set([])
     for (const s of this.servers()) await this.apply(settings, s)
@@ -246,6 +265,32 @@ export class Routing {
   async status(): Promise<RouterResult<'routes.status'> | null> {
     if (!this.settings().enabled) return null
     return this.deps.router('routes.status', {}).catch(() => null)
+  }
+
+  /**
+   * Null while the router holds its port (or isn't on, or didn't answer). Otherwise the port it
+   * is waiting for and the moved servers still running from a start before they were moved.
+   */
+  async waiting(status: RouterResult<'routes.status'> | null): Promise<RouterWaiting | null> {
+    const settings = this.settings()
+    if (!settings.enabled || !status || status.listening !== false) return null
+    const statuses = await this.deps.statuses()
+    const names = new Map(
+      this.deps.db
+        .select({ name: schema.servers.name, displayName: schema.servers.displayName })
+        .from(schema.servers)
+        .all()
+        .map((s) => [s.name, s.displayName]),
+    )
+    const servers = []
+    for (const m of settings.moved ?? []) {
+      if (m.from !== settings.port || statuses[m.name] !== 'active' || !names.has(m.name)) continue
+      const since = await this.deps.since(m.name).catch(() => null)
+      // Unknown start time: it's running, so it may well still hold the port.
+      if (since && since.getTime() >= Date.parse(m.at)) continue
+      servers.push({ name: m.name, displayName: names.get(m.name) ?? m.name })
+    }
+    return { port: settings.port, servers, known: settings.moved !== undefined }
   }
 
   /** The servers that read real addresses now, and those that will after a restart. */
