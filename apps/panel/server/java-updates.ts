@@ -1,7 +1,8 @@
 /**
- * Newer builds of the Java runtimes Flytower installed. The agent installs Eclipse Temurin
- * under runtimes/temurin-<major> and writes a marker with the version it installed; this
- * compares that with Adoptium's newest build for the same major and CPU.
+ * Newer builds of the Java runtimes Flytower installed. The agent installs each build of
+ * Eclipse Temurin in its own folder, runtimes/temurin-<version> (runtimes/temurin-<major>
+ * before 1.6), with a marker naming the version; the newest build of a major is the current
+ * one. This compares that with Adoptium's newest build for the same major and CPU.
  */
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -40,24 +41,45 @@ export function compareJava(a: string, b: string): number {
   return 0
 }
 
-/** The runtimes the agent installed, read from their marker files. */
-export async function installedRuntimes(dir: string): Promise<InstalledRuntime[]> {
+/** One build of Java in the runtimes folder. */
+export interface JavaBuild extends InstalledRuntime {
+  home: string
+}
+
+/** Every finished build, as the agent counts them: the marker must agree with the folder. */
+export async function javaBuilds(dir: string): Promise<JavaBuild[]> {
   const names = await readdir(dir).catch(() => [] as string[])
-  const out: InstalledRuntime[] = []
+  const out: JavaBuild[] = []
   for (const name of names) {
-    const m = /^temurin-(\d+)$/.exec(name)
-    if (!m) continue
+    if (!name.startsWith('temurin-')) continue
+    const rest = name.slice('temurin-'.length)
     try {
       const marker = JSON.parse(await readFile(join(dir, name, MARKER), 'utf8')) as {
         version?: unknown
       }
-      if (typeof marker.version === 'string')
-        out.push({ major: Number(m[1]), version: marker.version })
+      if (typeof marker.version !== 'string') continue
+      const major = Number(/^\d+/.exec(marker.version)?.[0])
+      if (!major || (rest !== String(major) && rest !== marker.version)) continue
+      out.push({ major, version: marker.version, home: join(dir, name) })
     } catch {
       // Not finished installing, or not ours.
     }
   }
-  return out.sort((a, b) => a.major - b.major)
+  return out.sort((a, b) => a.major - b.major || compareJava(a.version, b.version))
+}
+
+/** The current build of each major the agent installed: the newest. */
+export async function installedRuntimes(dir: string): Promise<InstalledRuntime[]> {
+  const current = new Map<number, InstalledRuntime>()
+  for (const b of await javaBuilds(dir))
+    current.set(b.major, { major: b.major, version: b.version })
+  return [...current.values()]
+}
+
+/** The current build of a major's `java`, or null if it isn't installed. */
+export async function javaBinary(dir: string, major: number): Promise<string | null> {
+  const build = (await javaBuilds(dir)).findLast((b) => b.major === major)
+  return build ? join(build.home, 'bin', 'java') : null
 }
 
 const adoptiumArch = (arch: string) =>
