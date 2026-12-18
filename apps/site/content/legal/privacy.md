@@ -11,7 +11,8 @@ to that data.
 The short version:
 
 - The website sets **no cookies** and has **no accounts and no advertising trackers**.
-- The mailing list is opt-in. We keep only your email address, and you can leave at any time.
+- The mailing list is opt-in. We keep your email address and a record of your consent, and you can
+  leave at any time.
 - It uses cookieless, aggregate analytics so we can see which pages are useful. You can opt out.
 - The Flytower software you install on your own server has **no telemetry**. Your server's data stays
   on your server.
@@ -75,7 +76,7 @@ The website sets no cookies of its own, so there is no cookie banner.
 
 It stores two small preferences in your browser's local storage, and only if you set them:
 
-- your theme choice (light, dark or system), so the site looks the same on your next visit;
+- your theme choice (light or dark), so the site looks the same on your next visit;
 - your choice to opt out of analytics, so that the opt-out is remembered.
 
 Neither is sent to us, and neither is used to identify or track you. You can remove them by clearing

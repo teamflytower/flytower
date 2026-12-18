@@ -19,7 +19,7 @@ level AA. In practice that means you should be able to:
   alternative text for meaningful images;
 - zoom to 400% without content being cut off or needing to scroll in two directions;
 - read text that has enough contrast against its background, in both the light and the dark theme;
-- choose a light or dark theme, or follow your device's setting;
+- choose a light or dark theme;
 - browse without animation if your device is set to reduce motion;
 - understand status information without relying on colour alone;
 - read the documentation without JavaScript being essential for the content itself.
@@ -45,6 +45,8 @@ Known problems:
   mouse or touch. The copy button beside it works from the keyboard.
 - **A small link.** The "Edit this page" link in the documentation is smaller than the recommended
   minimum size for a tap target.
+- **Theme does not follow your device.** The site starts in the dark theme whatever your device is set
+  to. You can switch to the light theme with the button in the header, and the choice is remembered.
 - **No skip link.** There is no "skip to main content" link yet, so keyboard users tab through the
   header on each page.
 
