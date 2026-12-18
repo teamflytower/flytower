@@ -1,7 +1,10 @@
 /**
  * Assembles the nightly build (#117): main, with every open pull request labelled `experiment`
- * merged in, in number order. A pull request is left out if it adds a migration whose number
- * main or an earlier pull request in the build already uses, or if it doesn't merge cleanly.
+ * merged in, in number order. A pull request is left out if it changes a migration main already
+ * has, adds one in Drizzle 0.x's old `NNNN_name.sql` layout, or doesn't merge cleanly.
+ * Migrations in Drizzle v1's timestamped folders can't clash, so two pull requests that each
+ * add one both go in: the generated migrations bundle, which both change, is rebuilt from the
+ * merged folders rather than merged.
  *
  *   bun scripts/nightly.ts plan      # in a checkout of main: merge, write nightly/ and outputs
  *   bun scripts/nightly.ts comment   # tell each left-out pull request why, once per head commit
@@ -15,6 +18,8 @@ import { join } from 'node:path'
 
 export const LABEL = 'experiment'
 const MIGRATIONS = 'apps/panel/server/db/migrations'
+/** Generated from the migration folders by apps/panel/scripts/bundle-migrations.ts. */
+export const BUNDLE = 'apps/panel/server/db/migrations.gen.ts'
 const OUT = 'nightly'
 
 export interface Candidate {
@@ -47,35 +52,53 @@ export function gitIn(cwd: string): Git {
   }
 }
 
-/** Migration numbers (the 4 digits that start each file name) among some paths. */
-export function migrationNumbers(paths: string[]): string[] {
+/** Migrations among some paths written in Drizzle 0.x's layout (`NNNN_name.sql`, no folder). */
+export function legacyMigrations(paths: string[]): string[] {
   return paths
-    .filter((p) => p.startsWith(`${MIGRATIONS}/`) && p.endsWith('.sql'))
-    .map((p) => p.slice(MIGRATIONS.length + 1).match(/^(\d{4})_/)?.[1])
-    .filter((n): n is string => !!n)
+    .filter((p) => p.startsWith(`${MIGRATIONS}/`))
+    .map((p) => p.slice(MIGRATIONS.length + 1))
+    .filter((p) => /^\d{4}_[^/]*\.sql$/.test(p))
+}
+
+/** Migration folders (Drizzle v1) whose `migration.sql` is among some paths. */
+export function migrationFolders(paths: string[]): string[] {
+  return paths
+    .filter((p) => p.startsWith(`${MIGRATIONS}/`) && p.endsWith('/migration.sql'))
+    .map((p) => p.slice(MIGRATIONS.length + 1, -'/migration.sql'.length))
 }
 
 /**
  * Merges each candidate into HEAD (main) in turn. `base` is main's commit, which each pull
- * request's added migrations are measured from.
+ * request's migration changes are measured from. `bundle` rebuilds the migrations bundle from
+ * the folders in the working tree: a merge whose only conflict is the bundle is finished with
+ * a rebuilt one, and the bundle is rebuilt once more at the end.
  */
-export function assemble(git: Git, base: string, candidates: Candidate[]): Assembled {
+export function assemble(
+  git: Git,
+  base: string,
+  candidates: Candidate[],
+  bundle?: () => void,
+): Assembled {
   const lines = (r: { out: string }) => r.out.split('\n').filter(Boolean)
-  // Migration numbers taken, and by whom ("main" or "#12").
-  const taken = new Map<string, string>()
-  for (const n of migrationNumbers(lines(git(['ls-tree', '-r', '--name-only', base, MIGRATIONS]))))
-    taken.set(n, 'main')
+  const changed = (ref: string, filter: string) =>
+    lines(
+      git(['diff', '--name-only', `--diff-filter=${filter}`, `${base}...${ref}`, '--', MIGRATIONS]),
+    )
   const result: Assembled = { included: [], skipped: [] }
   for (const c of [...candidates].sort((a, b) => a.number - b.number)) {
     const skip = (reason: string) => result.skipped.push({ ...pick(c), reason })
-    const added = migrationNumbers(
-      lines(
-        git(['diff', '--name-only', '--diff-filter=A', `${base}...${c.ref}`, '--', MIGRATIONS]),
-      ),
-    )
-    const clash = added.find((n) => taken.has(n))
-    if (clash) {
-      skip(`adds migration ${clash}, which ${taken.get(clash)} already uses`)
+    // Boxes on the nightly have already run main's migrations, so one that changes can't be
+    // run again, and their saved data would no longer match.
+    const edited = migrationFolders(changed(c.ref, 'MDR'))[0]
+    if (edited) {
+      skip(`changes migration ${edited}, which main already has`)
+      continue
+    }
+    const legacy = legacyMigrations(changed(c.ref, 'A'))[0]
+    if (legacy) {
+      skip(
+        `adds migration ${legacy} in Drizzle 0.x's layout: merge main, then run \`bun run drizzle-kit up\` in apps/panel`,
+      )
       continue
     }
     const merged = git([
@@ -86,6 +109,15 @@ export function assemble(git: Git, base: string, candidates: Candidate[]): Assem
       `Nightly: #${c.number} ${c.title}`,
       c.ref,
     ])
+    if (merged.code !== 0 && bundle) {
+      const conflicts = lines(git(['diff', '--name-only', '--diff-filter=U']))
+      if (conflicts.length && conflicts.every((f) => f === BUNDLE)) {
+        git(['checkout', '--ours', '--', BUNDLE])
+        bundle()
+        git(['add', BUNDLE])
+        merged.code = git(['commit', '--no-edit']).code
+      }
+    }
     if (merged.code !== 0) {
       git(['merge', '--abort'])
       skip(
@@ -95,8 +127,14 @@ export function assemble(git: Git, base: string, candidates: Candidate[]): Assem
       )
       continue
     }
-    for (const n of added) taken.set(n, `#${c.number}`)
     result.included.push(pick(c))
+  }
+  // A clean merge can still leave the bundle missing a folder another pull request added.
+  if (bundle && result.included.length) {
+    bundle()
+    git(['add', BUNDLE])
+    if (git(['diff', '--cached', '--quiet']).code !== 0)
+      git(['commit', '-m', 'Nightly: rebuild the migrations bundle'])
   }
   return result
 }
@@ -218,7 +256,13 @@ async function plan() {
     if (r.code !== 0) throw new Error(`can't fetch #${p.number}: ${r.out}`)
     candidates.push({ number: p.number, title: p.title, head: p.head.sha, ref })
   }
-  const assembled = assemble(git, main, candidates)
+  const assembled = assemble(git, main, candidates, () => {
+    const r = Bun.spawnSync(['bun', 'apps/panel/scripts/bundle-migrations.ts'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    if (r.exitCode !== 0) throw new Error(`can't rebuild the migrations bundle: ${r.stderr}`)
+  })
   const date = new Date().toISOString().slice(0, 10)
   const version = `${nextMinor(git(['tag', '-l', 'v*']).out.split('\n'))}-nightly.${date.replaceAll('-', '')}.${process.env.GITHUB_RUN_NUMBER ?? '0'}`
   mkdirSync(OUT, { recursive: true })
@@ -241,7 +285,7 @@ async function comment() {
       marker,
       `This pull request was left out of tonight's nightly build: it ${s.reason}.`,
       '',
-      `Bring it up to date with main (or renumber its migration) and it goes back into the next nightly. Labelled \`${LABEL}\` pull requests are merged in number order.`,
+      `Bring it up to date with main (and fix its migration, if that's the reason) and it goes back into the next nightly. Labelled \`${LABEL}\` pull requests are merged in number order.`,
       '',
       '---',
       '_Posted by the Nightly workflow_',

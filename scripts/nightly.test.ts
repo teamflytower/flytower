@@ -1,15 +1,26 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { assemble, fingerprint, gitIn, migrationNumbers, nextMinor, notesFor } from './nightly.ts'
+import {
+  assemble,
+  BUNDLE,
+  fingerprint,
+  gitIn,
+  legacyMigrations,
+  migrationFolders,
+  nextMinor,
+  notesFor,
+} from './nightly.ts'
 
 const dirs: string[] = []
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A throwaway repository with main holding migrations 0000 and 0001. */
+const M = 'apps/panel/server/db/migrations'
+
+/** A throwaway repository with main holding two migration folders and their bundle. */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'nightly-'))
   dirs.push(dir)
@@ -26,8 +37,18 @@ function repo() {
   run('init', '-q', '-b', 'main')
   run('config', 'user.name', 'Test')
   run('config', 'user.email', 'test@example.com')
-  write('apps/panel/server/db/migrations/0000_init.sql', 'create')
-  write('apps/panel/server/db/migrations/0001_more.sql', 'more')
+  /** Stands in for bundle-migrations.ts: one line per migration folder, like its JSON array. */
+  const bundle = () =>
+    write(
+      BUNDLE,
+      readdirSync(join(dir, M))
+        .sort()
+        .map((f) => `${f},\n`)
+        .join('') + ']\n',
+    )
+  write(`${M}/20261109123736_init/migration.sql`, 'create')
+  write(`${M}/20261110090000_more/migration.sql`, 'more')
+  bundle()
   write('README.md', 'one\ntwo\nthree\n')
   run('add', '-A')
   run('commit', '-qm', 'main')
@@ -36,24 +57,30 @@ function repo() {
   const branch = (name: string, files: Record<string, string>) => {
     run('checkout', '-q', '-b', name, main)
     for (const [p, t] of Object.entries(files)) write(p, t)
+    // As `bun run db:generate` does, a new migration folder comes with a rebuilt bundle.
+    if (Object.keys(files).some((p) => p.endsWith('/migration.sql'))) bundle()
     run('add', '-A')
     run('commit', '-qm', name)
     run('checkout', '-q', 'main')
     return run('rev-parse', name)
   }
-  return { git, run, main, branch }
+  return { git, run, main, branch, bundle }
 }
 
-const M = 'apps/panel/server/db/migrations'
-
 describe('nightly', () => {
-  it('reads migration numbers', () => {
-    expect(
-      migrationNumbers([`${M}/0027_x.sql`, `${M}/meta/_journal.json`, 'other/0028_y.sql']),
-    ).toEqual(['0027'])
+  it('reads migrations from paths', () => {
+    const paths = [
+      `${M}/0027_x.sql`,
+      `${M}/meta/_journal.json`,
+      'other/0028_y.sql',
+      `${M}/20261218170003_api_keys/migration.sql`,
+      `${M}/20261218170003_api_keys/snapshot.json`,
+    ]
+    expect(legacyMigrations(paths)).toEqual(['0027_x.sql'])
+    expect(migrationFolders(paths)).toEqual(['20261218170003_api_keys'])
   })
 
-  it('merges experiment pull requests in number order, skipping clashes and conflicts', () => {
+  it('merges experiment pull requests in number order, skipping bad migrations and conflicts', () => {
     const r = repo()
     const c = (number: number, files: Record<string, string>) => ({
       number,
@@ -62,33 +89,39 @@ describe('nightly', () => {
       ref: `pr-${number}`,
     })
     const candidates = [
-      c(12, { [`${M}/0002_twelve.sql`]: 'twelve', 'a.txt': 'a' }),
-      // Reuses main's 0001.
-      c(13, { [`${M}/0001_thirteen.sql`]: 'thirteen' }),
-      // Same number as #12, which goes first.
+      c(12, { [`${M}/20261201000000_twelve/migration.sql`]: 'twelve', 'a.txt': 'a' }),
+      // Changes a migration main already has.
+      c(13, { [`${M}/20261110090000_more/migration.sql`]: 'changed' }),
+      // Still in Drizzle 0.x's layout.
       c(14, { [`${M}/0002_fourteen.sql`]: 'fourteen' }),
+      // Adds its own folder alongside #12's: the bundles conflict, but both go in.
+      c(17, { [`${M}/20261202000000_seventeen/migration.sql`]: 'seventeen' }),
       c(15, { 'README.md': 'one\nTWO\nthree\n' }),
       // Conflicts with #15 on the same line.
       c(16, { 'README.md': 'one\nzwei\nthree\n' }),
     ].reverse()
-    const result = assemble(r.git, r.main, candidates)
-    expect(result.included.map((p) => p.number)).toEqual([12, 15])
+    const result = assemble(r.git, r.main, candidates, r.bundle)
+    expect(result.included.map((p) => p.number)).toEqual([12, 15, 17])
     expect(result.skipped).toEqual([
       expect.objectContaining({
         number: 13,
-        reason: 'adds migration 0001, which main already uses',
+        reason: 'changes migration 20261110090000_more, which main already has',
       }),
       expect.objectContaining({
         number: 14,
-        reason: 'adds migration 0002, which #12 already uses',
+        reason:
+          "adds migration 0002_fourteen.sql in Drizzle 0.x's layout: merge main, then run `bun run drizzle-kit up` in apps/panel",
       }),
       expect.objectContaining({
         number: 16,
         reason: "doesn't merge cleanly with main and the pull requests before it",
       }),
     ])
-    // The tree has #12 and #15, and no merge left half done.
+    // The tree has #12, #15 and #17, a bundle with every folder, and no merge left half done.
     expect(r.run('status', '--porcelain')).toBe('')
+    expect(r.run('show', `HEAD:${BUNDLE}`)).toBe(
+      '20261109123736_init,\n20261110090000_more,\n20261201000000_twelve,\n20261202000000_seventeen,\n]',
+    )
     expect(r.run('show', 'HEAD:README.md')).toBe('one\nTWO\nthree')
     expect(r.run('show', 'HEAD:a.txt')).toBe('a')
   })
