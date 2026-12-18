@@ -4,5 +4,6 @@ useHead({ title: 'Updates' })
 
 <template>
   <FlytowerUpdates />
+  <FlytowerExperiments />
   <JavaRuntimes />
 </template>

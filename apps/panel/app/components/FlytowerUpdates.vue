@@ -19,13 +19,18 @@ interface Status {
     url: string
     publishedAt: string
     prerelease: boolean
+    /** A newer nightly, while on Nightly. */
+    build?: string
   } | null
+  experiment: { build: string; version: string; from: string | null; since: string | null } | null
+  experimentsEnabled: boolean
   checkError: string | null
 }
 
 const withElevation = useElevation()
 const toast = useToast()
-const { data, refresh } = await useFetch<Status>('/api/system/updates')
+const { data, refresh } = await useFetch<Status>('/api/system/updates', { key: 'system-updates' })
+const testBuilds = useTestBuilds()
 const checking = ref(false)
 const working = ref<string | null>(null)
 
@@ -40,17 +45,49 @@ async function check() {
   }
 }
 
-const channels = [
+const onNightly = computed(() => !!data.value?.experiment?.build.startsWith('nightly-'))
+const channels = computed(() => [
   { value: 'stable', label: 'Stable', description: 'Only finished releases.' },
   {
     value: 'beta',
     label: 'Beta',
     description: 'Also betas, to try new features early. They may have rough edges.',
   },
-]
+  ...(data.value?.experimentsEnabled || onNightly.value
+    ? [
+        {
+          value: 'nightly',
+          label: 'Nightly',
+          description:
+            'Every experiment pull request together, built each night. Leaving puts the database back as it was.',
+        },
+      ]
+    : []),
+])
+const channelValue = computed(() => (onNightly.value ? 'nightly' : data.value?.channel))
 const savingChannel = ref(false)
 
-async function setChannel(channel: Status['channel']) {
+/** Joins the newest nightly, through the same path as trying a pull request. */
+async function joinNightly() {
+  savingChannel.value = true
+  try {
+    const s = await $fetch<{ nightly: { tag: string } | null }>('/api/system/experiments', {
+      query: { check: true },
+    })
+    if (!s.nightly) {
+      toast.add({ title: 'There is no nightly build yet', color: 'warning' })
+      return
+    }
+    await testBuilds.tryBuild(s.nightly.tag, 'the Nightly channel', !!data.value?.experiment)
+  } catch (err) {
+    toast.add({ title: "Couldn't join Nightly", description: errorMessage(err), color: 'error' })
+  } finally {
+    savingChannel.value = false
+  }
+}
+
+async function setChannel(channel: Status['channel'] | 'nightly') {
+  if (channel === 'nightly') return joinNightly()
   // While the Native notice shows, choosing the channel already picked confirms it.
   if (!data.value || (channel === data.value.channel && !data.value.nativeRetired)) return
   savingChannel.value = true
@@ -76,8 +113,11 @@ const onBetaStable = computed(
     data.value.current.replace(/[-.]native\.\d+$/, '').includes('-'),
 )
 
+// While on a test build, going back is through Experiments, which puts the database back.
 const previous = computed(() =>
-  (data.value?.installed ?? []).filter((v) => v !== data.value?.current).at(-1),
+  data.value?.experiment?.from
+    ? undefined
+    : (data.value?.installed ?? []).filter((v) => v !== data.value?.current).at(-1),
 )
 
 /** The panel restarts during an update; wait for it to come back, then reload. */
@@ -104,6 +144,8 @@ async function follow(target: string) {
 }
 
 async function install(version: string, rollback = false) {
+  const build = data.value?.latest?.version === version ? data.value.latest.build : undefined
+  if (build) return testBuilds.tryBuild(build, 'the newest nightly', true, true)
   working.value = version
   try {
     await withElevation(() =>
@@ -147,16 +189,24 @@ const when = (at: string) => formatDateTime(at)
       <p v-if="data.checkError" class="text-xs text-muted">{{ data.checkError }}</p>
 
       <URadioGroup
-        :model-value="data.channel"
+        :model-value="channelValue"
         :items="channels"
         legend="Update channel"
         orientation="horizontal"
         variant="card"
         :ui="{ fieldset: 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col', item: 'w-full' }"
-        :disabled="savingChannel || !!working"
+        :disabled="savingChannel || !!working || !!testBuilds.working.value || !!data.experiment"
         data-e2e="update-channel"
-        @update:model-value="(v) => setChannel(v as Status['channel'])"
+        @update:model-value="(v) => setChannel(v as Status['channel'] | 'nightly')"
       />
+      <p v-if="data.experiment" class="text-xs text-muted">
+        {{
+          onNightly
+            ? 'On Nightly, each newer nightly is offered here.'
+            : `Running a pull request's test build, so no updates are offered.`
+        }}
+        To change the channel, go back from it first (under Experiments).
+      </p>
       <UAlert
         v-if="data.nativeRetired"
         color="info"
@@ -186,18 +236,29 @@ const when = (at: string) => formatDateTime(at)
             <ULink :to="data.latest.url" target="_blank" class="font-medium text-primary">
               What's new in {{ data.latest.version }}
             </ULink>
-            <UBadge v-if="data.latest.prerelease" label="Beta" color="warning" variant="subtle" />
+            <UBadge
+              v-if="data.latest.prerelease"
+              :label="data.latest.build ? 'Nightly' : 'Beta'"
+              color="warning"
+              variant="subtle"
+            />
           </div>
           <UButton
             :label="`Update to ${data.latest.version}`"
             icon="i-lucide-arrow-up-circle"
-            :loading="working === data.latest.version"
-            :disabled="!!working"
+            :loading="
+              working === data.latest.version || testBuilds.working.value === data.latest.build
+            "
+            :disabled="!!working || !!testBuilds.working.value"
             @click="install(data.latest.version)"
           />
         </div>
         <MarkdownNotes :source="data.latest.notes" class="max-h-64 overflow-auto" />
-        <p v-if="data.latest.prerelease" class="text-xs text-warning">
+        <p v-if="data.latest.build" class="text-xs text-warning">
+          A newer nightly. It keeps the data you have now; going back to a release later still puts
+          the database back as it was before you joined Nightly.
+        </p>
+        <p v-else-if="data.latest.prerelease" class="text-xs text-warning">
           This is a beta, for trying new features before they're released. Take a backup of anything
           you care about first; you can go back afterwards.
         </p>

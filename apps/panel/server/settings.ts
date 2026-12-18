@@ -16,6 +16,11 @@ export interface Settings {
    * notice, until someone chooses again (see `updateChannel`).
    */
   'update.channel': UpdateChannel | 'native'
+  /**
+   * Experiments: whether System, Updates offers pull request builds and the Nightly channel.
+   * Off until someone with a recent passkey check turns it on.
+   */
+  experiments: { enabled: boolean }
   /** The last disk use measurement, so the System page has figures straight after a restart. */
   'disk.usage': DiskReport
   /** The install's own name, colour and font. Missing fields mean Flytower's own. */
