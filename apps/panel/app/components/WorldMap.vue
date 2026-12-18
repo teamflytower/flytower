@@ -107,7 +107,7 @@ const progress = computed(() => {
 const lastLine = computed(() => {
   const p = status.value?.lastPass
   if (!p) return null
-  const when = new Date(p.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  const when = formatDateTime(p.at)
   const what =
     p.drawn === 0
       ? 'nothing had changed'

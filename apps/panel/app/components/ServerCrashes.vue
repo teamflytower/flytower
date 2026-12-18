@@ -33,8 +33,7 @@ const LOOK: Record<ServerEventKind, { label: string; icon: string; color: string
   unresponsive: { label: 'Stopped responding', icon: 'i-lucide-hourglass', color: 'text-warning' },
   recovered: { label: 'Back to normal', icon: 'i-lucide-circle-check', color: 'text-success' },
 }
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })
+const when = (iso: string) => formatDateTimeSeconds(iso)
 const open = ref<number | null>(null)
 
 // Each crash's actions, for right-click (#106).

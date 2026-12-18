@@ -106,6 +106,32 @@ try {
   }
 
   {
+    // Date and time (#142): choices saved for the person reach every page's dates.
+    const bad = await api(view, '/api/account', {
+      method: 'PATCH',
+      body: { timeZone: 'Mars/Olympus' },
+    })
+    if (bad.status !== 400) throw new Error(`a made-up time zone was accepted: ${bad.status}`)
+    const saved = await api(view, '/api/account', {
+      method: 'PATCH',
+      body: { clock: '24h', dateOrder: 'ymd', timeZone: 'Asia/Tokyo' },
+    })
+    if (saved.status !== 200) throw new Error(`date and time not saved: ${saved.status}`)
+    await view.navigate(`${base}/account`)
+    await until('the example to use ISO dates', () =>
+      view.evaluate<boolean>(
+        `/^Now: \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$/.test(document.querySelector('[data-e2e=date-time-example]')?.textContent?.trim() ?? '')`,
+      ),
+    )
+    await shot('date-time')
+    await api(view, '/api/account', {
+      method: 'PATCH',
+      body: { clock: 'auto', dateOrder: 'auto', timeZone: null },
+    })
+    step('date and time choices saved, checked and shown')
+  }
+
+  {
     // Notifications: a JSON webhook channel added through the form gets one signed test POST.
     const got: { signature: string | null; body: string }[] = []
     using receiver = Bun.serve({

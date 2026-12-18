@@ -29,6 +29,15 @@ export const users = sqliteTable('users', {
   theme: text('theme', { enum: ['system', 'light', 'dark'] })
     .notNull()
     .default('system'),
+  /** How dates and times show for the person (#142): the clock, the date order and a time zone. */
+  clock: text('clock', { enum: ['auto', '24h', '12h'] })
+    .notNull()
+    .default('auto'),
+  dateOrder: text('date_order', { enum: ['auto', 'dmy', 'mdy', 'ymd'] })
+    .notNull()
+    .default('auto'),
+  /** An IANA zone such as Europe/London; null follows the browser. */
+  timeZone: text('time_zone'),
   createdAt: createdAt(),
 })
 
