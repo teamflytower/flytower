@@ -168,33 +168,43 @@ wildcard_site() {
   printf '\n*.%s {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:%s\n}\n' "$1" "$2"
 }
 
-# Whether an address is private: on this machine's networks, a VPN (Tailscale and other CGNAT
-# addresses) or loopback, so nothing on the internet can reach it.
+# Whether an address is private: on a local network or a VPN (Tailscale and other CGNAT
+# addresses), so nothing on the internet can reach it.
 is_private_ip() {
   local ip="${1,,}" a b
   if [[ "$ip" =~ ^([0-9]+)\.([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
     a="${BASH_REMATCH[1]}" b="${BASH_REMATCH[2]}"
-    ((a == 10 || a == 127)) && return 0
+    ((a == 10)) && return 0
     ((a == 172 && b >= 16 && b <= 31)) && return 0
     ((a == 192 && b == 168)) && return 0
     ((a == 100 && b >= 64 && b <= 127)) && return 0
-    ((a == 169 && b == 254)) && return 0
     return 1
   fi
-  [[ "$ip" == ::1 || "$ip" =~ ^f[cd][0-9a-f]{0,2}: || "$ip" =~ ^fe[89ab][0-9a-f]?: ]]
+  [[ "$ip" =~ ^f[cd][0-9a-f]{0,2}: ]]
+}
+
+# Loopback and link-local answers say nothing about where the name points for others: Debian
+# and Ubuntu map the machine's own name to 127.0.1.1 in /etc/hosts, for example.
+is_local_only_ip() {
+  local ip="${1,,}"
+  [[ "$ip" =~ ^127\. || "$ip" =~ ^169\.254\. || "$ip" == ::1 || "$ip" =~ ^fe[89ab][0-9a-f]?: ]]
 }
 
 # The networks 443 is opened to when the panel's name is private.
 PRIVATE_NETS="10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7 fe80::/10"
 
-# Whether every address the name resolves to is private. False when it doesn't resolve.
+# Whether every address the name resolves to is private, leaving loopback and link-local
+# answers aside. False when nothing else is found.
 name_is_private() {
-  local ips ip
+  local ips ip found=0
   ips="$(getent ahosts "$1" 2>/dev/null | awk '{ print $1 }' | sort -u)"
-  [[ -n "$ips" ]] || return 1
   while read -r ip; do
+    [[ -n "$ip" ]] || continue
+    is_local_only_ip "$ip" && continue
     is_private_ip "$ip" || return 1
+    found=1
   done <<<"$ips"
+  [[ $found -eq 1 ]]
 }
 
 # Checks a SHA256SUMS in $work against its signature with the key in $1.
@@ -258,20 +268,24 @@ install_caddy_dns() {
   sha256sum "$file" | cut -d' ' -f1 >/var/lib/flytower-agent/caddy-dns.sha256
 }
 
-# Back to the packaged Caddy, after --tls dns was used before.
+# Back to the packaged Caddy, after --tls dns was used before. Sets caddy_restart when there
+# was anything to undo, since the running Caddy still has the old binary and token.
 remove_caddy_dns() {
   if [[ "$(dpkg-divert --truename /usr/bin/caddy 2>/dev/null)" == /usr/bin/caddy.distrib ]]; then
     rm -f /usr/bin/caddy
     dpkg-divert --quiet --local --rename --remove /usr/bin/caddy
+    caddy_restart=1
   fi
+  if [[ -e "$CADDY_DROP_IN" || -e "$CADDY_DNS_ENV" ]]; then caddy_restart=1; fi
   rm -f "$CADDY_DROP_IN" "$CADDY_DNS_ENV" /var/lib/flytower-agent/caddy-dns.sha256
   rmdir "$(dirname "$CADDY_DROP_IN")" 2>/dev/null || true
   systemctl daemon-reload
 }
 
-# Writes the DNS host's settings for Caddy: from the environment if set, else the ones saved
-# last time for the same host, else asked for on the terminal (which works under curl | bash).
-write_dns_env() {
+# Gathers the DNS host's settings for Caddy into dns_env, before anything on the machine
+# changes: from the environment if set, else the ones saved last time for the same host, else
+# asked for on the terminal (which works under curl | bash).
+collect_dns_env() {
   local name value prompt saved_provider="" out
   if [[ -f "$CADDY_DNS_ENV" ]]; then
     saved_provider="$(sed -n 's/^# Provider: //p' "$CADDY_DNS_ENV")"
@@ -299,8 +313,13 @@ write_dns_env() {
     value="$(sed -n 's/^ACMEDNS_FULLDOMAIN=//p' <<<"$out")"
     out+=$'\n'"ACMEDNS_SUBDOMAIN=${value%%.*}"
   fi
+  dns_env="$out"
+}
+
+# Saves what collect_dns_env gathered, root only, and has Caddy's service load it.
+write_dns_env() {
   umask 077
-  printf '%s\n' "$out" >"$CADDY_DNS_ENV.new"
+  printf '%s\n' "$dns_env" >"$CADDY_DNS_ENV.new"
   chown root:root "$CADDY_DNS_ENV.new"
   chmod 0600 "$CADDY_DNS_ENV.new"
   mv -f "$CADDY_DNS_ENV.new" "$CADDY_DNS_ENV"
@@ -312,6 +331,45 @@ write_dns_env() {
 EnvironmentFile=$CADDY_DNS_ENV
 EOF
   systemctl daemon-reload
+}
+
+# A re-run keeps the certificate method chosen last time, unless told otherwise. Giving a DNS
+# host or a wildcard on its own means --tls dns.
+# $1 is the panel.env a previous install wrote, if any.
+resolve_tls() {
+  saved_tls="" saved_provider="" saved_wildcard=""
+  if [[ -f "$1" ]]; then
+    saved_tls="$(sed -n 's/^FLYTOWER_TLS=//p' "$1")"
+    saved_provider="$(sed -n 's/^FLYTOWER_DNS_PROVIDER=//p' "$1")"
+    saved_wildcard="$(sed -n 's/^FLYTOWER_TLS_WILDCARD=//p' "$1")"
+  fi
+  if [[ -z "$tls" ]]; then
+    if [[ -n "$dns_provider" || -n "$wildcard" ]]; then
+      tls=dns
+    else
+      tls="${saved_tls:-http}"
+    fi
+  fi
+  # The saved DNS host and wildcard only carry over while the method stays dns.
+  if [[ $tls == dns && $saved_tls == dns ]]; then
+    [[ -n "$dns_provider" ]] || dns_provider="$saved_provider"
+    [[ $wildcard_given -eq 1 ]] || wildcard="$saved_wildcard"
+  fi
+  case "$tls" in
+    http)
+      [[ -z "$dns_provider" ]] || die "--dns-provider goes with --tls dns"
+      [[ -z "$wildcard" ]] || die "--wildcard goes with --tls dns"
+      ;;
+    dns)
+      [[ $with_caddy -eq 1 ]] || die "--tls dns sets up Caddy, so it can't go with --no-caddy"
+      [[ -n "$dns_provider" ]] || die "--tls dns needs --dns-provider (one of: $dns_providers)"
+      [[ " $dns_providers " == *" $dns_provider "* ]] ||
+        die "--dns-provider should be one of: $dns_providers"
+      [[ -z "$wildcard" || "$wildcard" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] ||
+        die "--wildcard should be a domain like example.com"
+      ;;
+    *) die "--tls should be http or dns" ;;
+  esac
 }
 
 # Copies the panel's database aside before an older release runs against it. The panel is
@@ -395,33 +453,7 @@ done
 [[ -z "$pr" || "$pr" =~ ^[0-9]+$ ]] || die "--pr should be a pull request number, like 70"
 [[ -n "$version" ]] || die "--version needs a version, like 1.4.1"
 
-# A re-run keeps the certificate method chosen last time, unless told otherwise.
-if [[ -f "$CONFIG_DIR/panel.env" ]]; then
-  saved() { sed -n "s/^$1=//p" "$CONFIG_DIR/panel.env"; }
-  if [[ -z "$tls" ]]; then
-    tls="$(saved FLYTOWER_TLS)"
-    [[ -n "$dns_provider" ]] || dns_provider="$(saved FLYTOWER_DNS_PROVIDER)"
-  fi
-  [[ $wildcard_given -eq 1 ]] || wildcard="$(saved FLYTOWER_TLS_WILDCARD)"
-fi
-if [[ -z "$tls" ]]; then
-  if [[ -n "$dns_provider" ]]; then tls=dns; else tls=http; fi
-fi
-case "$tls" in
-  http)
-    [[ -z "$dns_provider" ]] || die "--dns-provider goes with --tls dns"
-    [[ -z "$wildcard" ]] || die "--wildcard goes with --tls dns"
-    ;;
-  dns)
-    [[ $with_caddy -eq 1 ]] || die "--tls dns sets up Caddy, so it can't go with --no-caddy"
-    [[ -n "$dns_provider" ]] || die "--tls dns needs --dns-provider (one of: $dns_providers)"
-    [[ " $dns_providers " == *" $dns_provider "* ]] ||
-      die "--dns-provider should be one of: $dns_providers"
-    [[ -z "$wildcard" || "$wildcard" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] ||
-      die "--wildcard should be a domain like example.com"
-    ;;
-  *) die "--tls should be http or dns" ;;
-esac
+resolve_tls "$CONFIG_DIR/panel.env"
 
 # ---------------------------------------------------------------- checks
 
@@ -454,6 +486,9 @@ if [[ $private_name -eq 1 && $tls == http && $with_caddy -eq 1 ]]; then
   die "$domain points at a private address, so a certificate can't be got over the web.
   Use a DNS record instead: --tls dns --dns-provider <one of: $dns_providers>"
 fi
+# The DNS host's token, now, so a missing one stops the install before anything changes.
+dns_env=""
+if [[ $tls == dns ]]; then collect_dns_env; fi
 
 # ---------------------------------------------------------------- release
 
@@ -749,8 +784,9 @@ https:// {
 	reverse_proxy 127.0.0.1:$PANEL_PORT
 }
 EOF
-  if [[ $tls == dns ]]; then
-    # A new binary or new settings only take effect on a restart, not a reload.
+  # A new binary or token only takes effect on a restart, not a reload: with --tls dns, and
+  # when coming back from it (the running Caddy is still the old binary, with the old token).
+  if [[ $tls == dns || ${caddy_restart:-0} -eq 1 ]]; then
     systemctl restart caddy
   else
     systemctl reload-or-restart caddy

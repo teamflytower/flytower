@@ -114,8 +114,14 @@ describe('the Caddyfile', () => {
 describe('private addresses', () => {
   const isPrivate = (ip: string) =>
     bash(`is_private_ip ${ip} && echo yes || echo no`).trim() === 'yes'
+  /** Whether the installer counts a name as private when getent answers with these. */
+  const nameIsPrivate = (...ips: string[]) =>
+    bash(
+      `getent() { printf '%s STREAM x\\n' ${ips.map((i) => `'${i}'`).join(' ')}; }
+       name_is_private panel.example.com && echo yes || echo no`,
+    ).trim() === 'yes'
 
-  it('knows local networks, VPNs and loopback', () => {
+  it('knows local networks and VPNs', () => {
     for (const ip of [
       '10.1.2.3',
       '172.16.0.1',
@@ -123,12 +129,8 @@ describe('private addresses', () => {
       '192.168.1.20',
       '100.64.0.1',
       '100.101.102.103',
-      '127.0.0.1',
-      '169.254.1.1',
-      '::1',
       'fd7a:115c:a1e0::1',
       'fc00::1',
-      'fe80::1',
       'FD00::2',
     ])
       expect([ip, isPrivate(ip)]).toEqual([ip, true])
@@ -146,6 +148,60 @@ describe('private addresses', () => {
       'fec0::1',
     ])
       expect([ip, isPrivate(ip)]).toEqual([ip, false])
+  })
+
+  it('ignores loopback and link-local answers, such as /etc/hosts gives for the machine', () => {
+    expect(nameIsPrivate('127.0.1.1', '203.0.113.7')).toBe(false)
+    expect(nameIsPrivate('127.0.1.1')).toBe(false)
+    expect(nameIsPrivate('::1', 'fe80::1')).toBe(false)
+    expect(nameIsPrivate('127.0.1.1', '100.101.102.103')).toBe(true)
+    expect(nameIsPrivate('192.168.1.20', 'fd00::2')).toBe(true)
+    expect(nameIsPrivate('192.168.1.20', '2a01:4f8::1')).toBe(false)
+    expect(nameIsPrivate()).toBe(false)
+  })
+})
+
+describe('choosing the method on a re-run', () => {
+  /** Runs resolve_tls with these options over this saved panel.env; "error: …" if it stops. */
+  function resolve(options: Record<string, string>, saved = ''): string {
+    const set = Object.entries(options)
+      .map(([k, v]) => `${k}='${v}'`)
+      .join(' ')
+    return bash(`
+      die() { echo "error: $1"; exit 0; }
+      env_file="$(mktemp)"; printf '%s' '${saved}' >"$env_file"
+      tls="" dns_provider="" wildcard="" wildcard_given=0 with_caddy=1 ${set}
+      resolve_tls "$env_file"
+      echo "$tls|$dns_provider|$wildcard"`).trim()
+  }
+  const dnsSaved =
+    'FLYTOWER_TLS=dns\nFLYTOWER_DNS_PROVIDER=cloudflare\nFLYTOWER_TLS_WILDCARD=example.com\n'
+
+  it('defaults to the web, and keeps what was chosen last time', () => {
+    expect(resolve({})).toBe('http||')
+    expect(resolve({}, dnsSaved)).toBe('dns|cloudflare|example.com')
+    expect(resolve({}, 'FLYTOWER_TLS=http\n')).toBe('http||')
+  })
+
+  it('goes back to the web with --tls http, whatever was saved', () => {
+    expect(resolve({ tls: 'http' }, dnsSaved)).toBe('http||')
+  })
+
+  it('takes a DNS host or wildcard on its own as --tls dns', () => {
+    expect(resolve({ dns_provider: 'desec' })).toBe('dns|desec|')
+    expect(resolve({ dns_provider: 'desec' }, 'FLYTOWER_TLS=http\n')).toBe('dns|desec|')
+    expect(resolve({ dns_provider: 'desec' }, dnsSaved)).toBe('dns|desec|example.com')
+    expect(resolve({ wildcard: '', wildcard_given: '1' }, dnsSaved)).toBe('dns|cloudflare|')
+  })
+
+  it('stops on options that don’t go together', () => {
+    expect(resolve({ tls: 'dns' })).toStartWith('error: --tls dns needs --dns-provider')
+    expect(resolve({ tls: 'http', dns_provider: 'desec' })).toStartWith(
+      'error: --dns-provider goes',
+    )
+    expect(resolve({ tls: 'dns', dns_provider: 'godaddy' })).toStartWith(
+      'error: --dns-provider should',
+    )
   })
 })
 
