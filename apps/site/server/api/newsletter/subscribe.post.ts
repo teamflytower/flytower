@@ -8,6 +8,8 @@ import { CONSENT_VERSION, normaliseEmail, sameOrigin } from '../../utils/newslet
 // Never log the address or the body here: Worker logs are kept by Cloudflare.
 
 interface Env {
+  /** "true" on pull request previews, which have no LISTS binding. */
+  PREVIEW?: string
   NEWSLETTER_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> }
   TURNSTILE_SECRET?: { get(): Promise<string> }
   LISTS?: {
@@ -57,9 +59,10 @@ export default defineEventHandler(async (event) => {
   if (typeof body.turnstile !== 'string' || !(await turnstileOk(secret, body.turnstile, ip)))
     throw refuse(400, 'bot_check')
 
-  // `nuxt dev` has no binding: accept the form so the page can be worked on, and store nothing.
+  // `nuxt dev` and pull request previews have no binding (a preview's would reach the live list):
+  // accept the form so the page can be worked on, and store nothing.
   if (!env.LISTS) {
-    if (import.meta.dev) return { ok: true }
+    if (import.meta.dev || env.PREVIEW === 'true') return { ok: true }
     throw refuse(503, 'unavailable')
   }
   try {
