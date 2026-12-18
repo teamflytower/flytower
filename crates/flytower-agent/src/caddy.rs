@@ -361,13 +361,16 @@ panel.example.com {
         let sha = "a".repeat(64);
         std::fs::create_dir_all(&root.paths.state).unwrap();
         std::fs::write(Path::new(&root.paths.state).join(CADDY_DNS_SUM), &sha).unwrap();
-        let sums = format!("{sha}  caddy-dns-linux-amd64.tar.gz\n");
+        let sums = format!("{sha}  {}\n", caddy_asset(&ctx.arch));
         let work = Path::new(&root.paths.state).join("work");
         assert!(!refresh_caddy_binary(&ctx, "https://x", &sums, &work).unwrap());
         assert!(fake.ran().is_empty());
         assert_eq!(
             refresh_caddy_binary(&ctx, "https://x", "", &work).unwrap_err(),
-            "the release has no caddy-dns-linux-amd64.tar.gz, so Caddy wasn't updated"
+            format!(
+                "the release has no {}, so Caddy wasn't updated",
+                caddy_asset(&ctx.arch)
+            )
         );
     }
 
