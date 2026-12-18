@@ -10,7 +10,6 @@
  *   const res = await api.fetch('GET', '/api/servers/survival', { as: alice })
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { join, relative, resolve } from 'node:path'
 import { openDb, schema, type Db } from '../../server/db'
 import { grantRole } from '../../server/auth/access'
@@ -19,7 +18,6 @@ import type { Permission } from '../../shared/permissions'
 const PANEL = resolve(import.meta.dir, '../..')
 const API = join(PANEL, 'server/api')
 const IMPORTS = join(PANEL, '.nuxt/types/nitro-imports.d.ts')
-const require = createRequire(import.meta.url)
 
 /** A signed-in person's session, as nuxt-auth-utils would hold it in the cookie. */
 export interface TestSession {
@@ -61,7 +59,7 @@ function installAutoImports() {
     Object.defineProperty(globalThis, name, {
       configurable: true,
       get() {
-        const value = (require(path) as Record<string, unknown>)[exported]
+        const value = (import.meta.require(path) as Record<string, unknown>)[exported]
         Object.defineProperty(globalThis, name, { configurable: true, writable: true, value })
         return value
       },
@@ -162,11 +160,11 @@ export async function createHarness({ setupDone = true } = {}): Promise<Harness>
   }
 
   const app = h3.createApp()
-  const auth = require(join(PANEL, 'server/middleware/auth.ts')).default
+  const auth = import.meta.require(join(PANEL, 'server/middleware/auth.ts')).default
   app.use(auth)
   const router = h3.createRouter()
   for (const r of apiRoutes()) {
-    const handler = require(join(API, r.file)).default as import('h3').EventHandler
+    const handler = import.meta.require(join(API, r.file)).default as import('h3').EventHandler
     const method = r.method.toLowerCase() as 'get'
     router[method === ('all' as string) ? 'use' : method](r.path, handler)
   }
