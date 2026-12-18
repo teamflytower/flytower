@@ -7,7 +7,7 @@
  * an existing install sees them as already applied and never runs them twice. Folders made
  * after the upgrade are recorded under the folder name.
  */
-export const LAST_LEGACY_FOLDER = '20261218171429_backup_target_kind'
+export const LAST_LEGACY_FOLDER = '20261218172350_backup_encryption'
 
 /** `folders` is every migration folder, sorted; returns the tag for the one at `index`. */
 export function migrationTag(folders: readonly string[], index: number): string {

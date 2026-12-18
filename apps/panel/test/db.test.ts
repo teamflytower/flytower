@@ -54,12 +54,12 @@ describe('database', () => {
 
   it('keeps the tags installs recorded before Drizzle v1', () => {
     expect(migrations[0]!.tag).toBe('0000_init')
-    expect(migrations[28]!.tag).toBe('0028_backup_target_kind')
+    expect(migrations[29]!.tag).toBe('0029_backup_encryption')
   })
 
   it('records migrations made after Drizzle v1 under their folder name', () => {
-    const folders = ['20261218171429_backup_target_kind', '20270101000000_later']
-    expect(migrationTag(['x', ...folders], 1)).toBe('0001_backup_target_kind')
+    const folders = ['20261218172350_backup_encryption', '20270101000000_later']
+    expect(migrationTag(['x', ...folders], 1)).toBe('0001_backup_encryption')
     expect(migrationTag(folders, 1)).toBe('20270101000000_later')
   })
 

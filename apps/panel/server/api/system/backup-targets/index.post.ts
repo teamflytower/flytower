@@ -10,6 +10,7 @@ export default defineEventHandler(async (event) => {
     name: body.name,
     endpoint: body.endpoint,
     bucket: body.bucket,
+    encrypt: body.encrypt,
   })
   return added
 })
