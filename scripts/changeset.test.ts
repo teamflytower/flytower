@@ -148,4 +148,43 @@ describe('release notes from changesets', () => {
     expect(next).not.toContain('Maps load faster.')
     expect(next).not.toContain('before changesets')
   })
+
+  it('counts work merged while changesets were being adopted, and lists later work once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
+    const script = join(import.meta.dir, 'release-notes.ts')
+    const git = (...args: string[]) =>
+      $`git -c user.name=T -c user.email=t@example.com ${args}`.cwd(dir).quiet()
+    const commit = async (message: string, files: Record<string, string>) => {
+      for (const [path, text] of Object.entries(files)) await Bun.write(join(dir, path), text)
+      await git('add', '-A')
+      await git('commit', '-qm', message)
+    }
+    const merge = (branch: string, n: number) =>
+      git('merge', '--no-ff', '-qm', `Merge pull request #${n} from x/${branch}`, branch)
+
+    await git('init', '-q', '-b', 'main')
+    await commit('feat: first', { 'a.txt': '1' })
+    await git('tag', 'v1.0.0')
+    // Two pull requests branch here: the one adopting changesets, and one that lands later.
+    await git('checkout', '-qb', 'adopt')
+    await commit('ci: adopt changesets', { '.changeset/README.md': 'Notes go here.' })
+    await git('checkout', '-q', 'main')
+    await git('checkout', '-qb', 'late')
+    await commit('feat: late commit', {
+      'late.txt': '1',
+      '.changeset/late.md': note('type: feature\narea: agent', 'Late work, with a note.'),
+    })
+    await git('checkout', '-q', 'main')
+    // Merged to main while the adoption was still open.
+    await commit('fix: side work', { 'side.txt': '1' })
+    await merge('adopt', 2)
+    await merge('late', 3)
+    await git('tag', 'v1.1.0-beta.1')
+
+    const notes = await $`bun ${script} v1.1.0-beta.1`.cwd(dir).quiet().text()
+    expect(notes).toContain('side work')
+    expect(notes).toContain('- **agent:** Late work, with a note. ([#3](')
+    expect(notes).not.toContain('late commit')
+    expect(notes).not.toContain('adopt changesets')
+  })
 })

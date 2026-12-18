@@ -34,8 +34,11 @@ const describe = async (match: string) =>
 let previous = fromArg ?? ''
 if (!previous) previous = await describe('v*')
 
-// The first commit that added a changeset. Commits before it are listed from their messages;
-// after it, the changesets say what's new.
+// Work merged to main before changesets arrived is listed from its commit messages; after that,
+// the changesets say what's new. The cut-off is main's history just before the merge that
+// brought in the first changeset (.changeset/README.md), so pull requests merged while that
+// one was open still count as older work, and a later pull request that branched earlier
+// isn't listed twice.
 const adoption = (
   await $`git log ${to} --diff-filter=A --format=%H --reverse -- .changeset/README.md`
     .nothrow()
@@ -48,7 +51,18 @@ const adoptedBefore =
   !!adoption &&
   !!previous &&
   (await $`git merge-base --is-ancestor ${adoption} ${previous}`.nothrow().quiet()).exitCode === 0
-const legacyTo = adoption ? `${adoption}^` : to
+async function cutOff(): Promise<string> {
+  if (!adoption) return to
+  const lines = async (cmd: ReturnType<typeof $>) =>
+    (await cmd.quiet().text()).split('\n').filter(Boolean)
+  const descendants = new Set(await lines($`git rev-list --ancestry-path ${`${adoption}..${to}`}`))
+  descendants.add(adoption)
+  // Main's own line, newest first: the oldest commit on it that contains the adoption.
+  const mainLine = await lines($`git rev-list --first-parent ${to}`)
+  const arrival = mainLine.findLast((c) => descendants.has(c)) ?? adoption
+  return `${arrival}^`
+}
+const legacyTo = await cutOff()
 const range = previous ? `${previous}..${legacyTo}` : legacyTo
 const raw = adoptedBefore
   ? ''
