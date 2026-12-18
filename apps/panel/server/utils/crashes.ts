@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { CrashMonitor } from '../crashes/monitor'
-import { schema } from '../db'
 
 let monitor: CrashMonitor | undefined
 
@@ -30,14 +29,4 @@ export function useCrashes(): CrashMonitor {
     },
   })
   return monitor
-}
-
-/** Every server's crash condition and newest undismissed crash. */
-export function serverHealth() {
-  const names = useDb()
-    .select({ name: schema.servers.name })
-    .from(schema.servers)
-    .all()
-    .map((r) => r.name)
-  return useCrashes().health(names)
 }

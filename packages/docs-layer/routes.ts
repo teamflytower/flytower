@@ -19,11 +19,6 @@ export interface HelpTarget {
   hash: string
 }
 
-/** The docs file name (without .md) that a page path ends in, e.g. "backups". */
-export function docName(path: string): string {
-  return path.split('/').filter(Boolean).pop() ?? ''
-}
-
 /** docs/README.md is the docs home page, so its path is the base itself. */
 export function isIndex(path: string, base: string): boolean {
   return path === base || /\/readme$/i.test(path)

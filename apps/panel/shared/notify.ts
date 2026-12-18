@@ -81,10 +81,6 @@ export const DEFAULT_EVENTS: EventKind[] = (Object.keys(EVENT_KINDS) as EventKin
   (k) => EVENT_KINDS[k].group !== 'activity',
 )
 
-export function isEventKind(k: string): k is EventKind {
-  return Object.hasOwn(EVENT_KINDS, k)
-}
-
 /** How bad it is. `ok` is the "back to normal" message after a problem clears. */
 export type Severity = 'critical' | 'warning' | 'info' | 'ok'
 
