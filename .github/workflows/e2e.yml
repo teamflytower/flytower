@@ -92,7 +92,7 @@ jobs:
       - name: Package
         run: |
           for v in 0.0.0-e2e 0.0.1-e2e 0.0.2-e2e; do
-            bun scripts/package.ts --version "$v" --arch amd64 --out dist
+            bun scripts/package.ts --version "$v" --arch amd64 --out dist --no-caddy
           done
 
       - name: Releases to update to
