@@ -44,6 +44,16 @@
 {"verb":"runtime.install","kind":"params","valid":false,"note":"Java 7 is too old","value":{"vendor":"temurin","major":7}}
 {"verb":"runtime.install","kind":"result","valid":true,"value":{"javaHome":"/opt/flytower/runtimes/temurin-21","version":"21.0.5+11","alreadyInstalled":false}}
 {"verb":"runtime.install","kind":"result","valid":false,"note":"alreadyInstalled is required","value":{"javaHome":"/x","version":"21"}}
+{"verb":"runtime.update","kind":"params","valid":true,"value":{"vendor":"temurin","major":21}}
+{"verb":"runtime.update","kind":"params","valid":false,"note":"only Temurin","value":{"vendor":"zulu","major":21}}
+{"verb":"runtime.update","kind":"params","valid":false,"note":"major is required","value":{"vendor":"temurin"}}
+{"verb":"runtime.update","kind":"result","valid":true,"value":{"javaHome":"/opt/flytower/runtimes/temurin-21.0.6+7","version":"21.0.6+7","previous":"21.0.5+11","updated":true,"servers":["survival"],"removed":[]}}
+{"verb":"runtime.update","kind":"result","valid":true,"note":"already the newest","value":{"javaHome":"/opt/flytower/runtimes/temurin-21.0.6+7","version":"21.0.6+7","previous":null,"updated":false,"servers":[],"removed":[{"major":21,"version":"21.0.5+11"}]}}
+{"verb":"runtime.update","kind":"result","valid":false,"note":"previous is required","value":{"javaHome":"/x","version":"21","updated":false,"servers":[],"removed":[]}}
+{"verb":"runtime.prune","kind":"params","valid":true,"value":{}}
+{"verb":"runtime.prune","kind":"params","valid":false,"note":"can't name builds","value":{"major":21}}
+{"verb":"runtime.prune","kind":"result","valid":true,"value":{"removed":[{"major":21,"version":"21.0.5+11"}],"running":{"survival":{"major":21,"version":"21.0.6+7"}}}}
+{"verb":"runtime.prune","kind":"result","valid":false,"note":"running is a map","value":{"removed":[],"running":[]}}
 {"verb":"server.create","kind":"params","valid":true,"value":{"name":"survival","port":25565,"memoryMb":4096,"javaMajor":21}}
 {"verb":"server.create","kind":"params","valid":false,"note":"privileged port","value":{"name":"survival","port":80,"memoryMb":4096,"javaMajor":21}}
 {"verb":"server.create","kind":"params","valid":false,"note":"port out of range","value":{"name":"survival","port":70000,"memoryMb":4096,"javaMajor":21}}
