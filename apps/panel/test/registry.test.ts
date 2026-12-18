@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { createLoaders, hangarProvider, LOADER_IDS, modrinthProvider } from '@flytower/providers'
 import { Registry, RegistryError } from '../server/registry'
 import { contentRegistry, loaderRegistry } from '../server/sources'
+import { scheduleActions } from '../server/schedules/actions'
+import { TASK_KINDS } from '../shared/schedules'
 import { notifySenders } from '../server/notify/senders'
 import { CHANNEL_KINDS } from '../shared/notify'
 import { canWrite, currentDns, dnsProviders, manualDns } from '../server/dns-providers'
@@ -70,5 +72,28 @@ describe('loaders and content sources', () => {
     const sources = contentRegistry([modrinthProvider(offline), hangarProvider(offline)])
     expect(sources.ids()).toEqual(['modrinth', 'hangar'])
     expect(() => sources.get('vanillatweaks')).toThrow(RegistryError)
+  })
+})
+
+describe('schedule actions', () => {
+  it('has an action for every kind of task, and no others', () => {
+    expect(scheduleActions.ids().sort()).toEqual([...TASK_KINDS].sort())
+  })
+
+  it('counts restarts and trims down from their longest warning, and nothing else', () => {
+    const task = { cron: '0 5 * * *', text: null, warn: [300, 60, 10], skipWhenEmpty: true }
+    for (const id of ['restart', 'trim'] as const) {
+      expect(scheduleActions.get(id).leadMs?.({ ...task, kind: id })).toBe(300_000)
+    }
+    for (const id of ['command', 'announce'] as const) {
+      expect(scheduleActions.get(id).leadMs).toBeUndefined()
+    }
+  })
+
+  it('takes the lock late for a restart, leaves it to a trim, and holds it for the rest', () => {
+    expect(scheduleActions.get('restart').lock).toBe('late')
+    expect(scheduleActions.get('trim').lock).toBe('self')
+    expect(scheduleActions.get('command').lock ?? 'hold').toBe('hold')
+    expect(scheduleActions.get('announce').lock ?? 'hold').toBe('hold')
   })
 })
