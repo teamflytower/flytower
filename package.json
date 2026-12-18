@@ -16,6 +16,7 @@
     "build:site": "bun run --filter @flytower/site build",
     "package": "bun scripts/package.ts",
     "release-notes": "bun scripts/release-notes.ts",
+    "changeset": "bun scripts/changeset.ts",
     "docs:screens": "bun scripts/docs-screens.ts"
   },
   "devDependencies": {

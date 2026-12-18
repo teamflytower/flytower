@@ -1,15 +1,20 @@
 /**
- * Prints Markdown release notes from Conventional Commits between two refs.
+ * Prints Markdown release notes between two refs.
  *
  *   bun scripts/release-notes.ts v0.1.0 [previous-tag]
  *
  * A stable release starts from the last stable tag, so it covers its betas too.
  * A written summary in .github/release-notes/<version>.md, if there is one, goes first.
- * A squash merge whose message lists the branch's commits (GitHub's "* feat: ..." lines)
- * is split back into those commits. Commits that still aren't Conventional Commits are
- * listed under "Other changes", so a release never comes out empty.
+ * Then the changesets added in the range (.changeset/*.md, see scripts/changeset.ts),
+ * grouped by type.
+ *
+ * Work from before changesets (commits that came before the first one) is listed from its
+ * Conventional Commit messages instead, in the same sections. A squash merge whose message
+ * lists the branch's commits (GitHub's "* feat: ..." lines) is split back into those
+ * commits. Commits that still aren't Conventional Commits are listed under "Other changes".
  */
 import { $ } from 'bun'
+import { changesetsBetween, pullRequestFor, type ChangeType } from './changeset'
 
 const REPO = 'https://github.com/teamflytower/flytower'
 const [to = 'HEAD', fromArg] = process.argv.slice(2)
@@ -28,8 +33,29 @@ const describe = async (match: string) =>
 // 1.2 to 1.4 aren't matched, so they never count as the previous release.)
 let previous = fromArg ?? ''
 if (!previous) previous = await describe('v*')
-const range = previous ? `${previous}..${to}` : to
-const raw = await $`git log ${range} --format=%H%x1f%s%x1f%b%x1e`.text()
+
+// The first commit that added a changeset. Commits before it are listed from their messages;
+// after it, the changesets say what's new.
+const adoption = (
+  await $`git log ${to} --diff-filter=A --format=%H --reverse -- .changeset/README.md`
+    .nothrow()
+    .quiet()
+    .text()
+)
+  .trim()
+  .split('\n')[0]
+const adoptedBefore =
+  !!adoption &&
+  !!previous &&
+  (await $`git merge-base --is-ancestor ${adoption} ${previous}`.nothrow().quiet()).exitCode === 0
+const legacyTo = adoption ? `${adoption}^` : to
+const range = previous ? `${previous}..${legacyTo}` : legacyTo
+const raw = adoptedBefore
+  ? ''
+  : await $`git log ${range} --format=%H%x1f%s%x1f%b%x1e`.nothrow().quiet().text()
+
+const changesets = await changesetsBetween(previous, to)
+for (const c of changesets) c.pr = await pullRequestFor(c.path, to)
 
 interface Commit {
   hash: string
@@ -69,15 +95,17 @@ function parse(raw: string): Commit[] {
 
 const CONVENTIONAL = /^(\w+)(?:\(([^)]+)\))?(!)?: (.+)$/
 
-const sections: [string, (c: Commit) => boolean][] = [
-  ['Breaking changes', (c) => c.breaking],
-  ['Features', (c) => c.type === 'feat'],
-  ['Fixes', (c) => c.type === 'fix'],
-  ['Performance', (c) => c.type === 'perf'],
-  ['Docs', (c) => c.type === 'docs'],
+// Each section: its title, the changeset type it lists (internal ones are left out), and the
+// commits it lists.
+const sections: [string, ChangeType | null, (c: Commit) => boolean][] = [
+  ['Breaking changes', 'breaking', (c) => c.breaking],
+  ['Features', 'feature', (c) => c.type === 'feat'],
+  ['Fixes', 'fix', (c) => c.type === 'fix'],
+  ['Performance', 'performance', (c) => c.type === 'perf'],
+  ['Docs', null, (c) => c.type === 'docs'],
   // Every other Conventional Commit type (chore, ci, refactor, test, revert…), so none drop out.
-  ['Other', (c) => c.type !== ''],
-  ['Other changes', () => true],
+  ['Other', null, (c) => c.type !== ''],
+  ['Other changes', null, () => true],
 ]
 
 const commits = parse(raw)
@@ -85,10 +113,19 @@ const used = new Set<Commit>()
 const out: string[] = []
 const summary = Bun.file(`.github/release-notes/${to.replace(/^(v|native-)/, '')}.md`)
 if (await summary.exists()) out.push((await summary.text()).trim(), '')
-for (const [title, match] of sections) {
+const link = (kind: 'issues' | 'pull', n: number) => `[#${n}](${REPO}/${kind}/${n})`
+for (const [title, type, match] of sections) {
+  const notes = changesets.filter((c) => c.type === type)
   const list = commits.filter((c) => match(c) && !used.has(c))
-  if (!list.length) continue
+  if (!notes.length && !list.length) continue
   out.push(`### ${title}`, '')
+  for (const n of notes) {
+    const refs = [
+      ...n.issues.map((i) => link('issues', i)),
+      ...(n.pr && !n.issues.includes(n.pr) ? [link('pull', n.pr)] : []),
+    ].join(', ')
+    out.push(`- **${n.area}:** ${n.text}${refs ? ` (${refs})` : ''}`)
+  }
   for (const c of list) {
     used.add(c)
     const scope = c.scope ? `**${c.scope}:** ` : ''
