@@ -283,7 +283,7 @@ fn unpack_into(
         .map_err(|e| failed(format!("can't move {version} into place: {e}")))?;
     // Machines using --tls dns take the release's Caddy along. A problem there mustn't stop
     // the update: the Caddy in place keeps working, and the journal says why.
-    match crate::caddy::refresh_caddy_binary(ctx, &base, &sums, work) {
+    match crate::caddy::refresh_caddy_binary(ctx, &base, sums, work) {
         Ok(true) => println!("updated Caddy to {version}'s build"),
         Ok(false) => {}
         Err(e) => eprintln!("updating Caddy failed: {e}"),
