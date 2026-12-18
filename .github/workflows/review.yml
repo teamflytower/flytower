@@ -35,10 +35,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: review-${{ github.event.pull_request.number || inputs.pr }}
-  cancel-in-progress: true
-
 jobs:
   review:
     # Drafts, bots and pull requests from forks (which get no secrets) aren't reviewed.
@@ -51,6 +47,11 @@ jobs:
       )
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Set on the job, not the workflow, so a run that skips (a push while still a draft, say)
+    # never cancels a review that is under way.
+    concurrency:
+      group: review-${{ github.event.pull_request.number || inputs.pr }}
+      cancel-in-progress: true
     permissions:
       contents: read
       pull-requests: read
