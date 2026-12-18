@@ -27,7 +27,13 @@ const flytower = computed(() => updates.value?.flytower?.summary?.latest ?? null
           <UBadge
             :color="health.agent.ok ? 'success' : 'error'"
             variant="subtle"
-            :label="health.agent.ok ? `Running, ${health.agent.version}` : 'Not reachable'"
+            :label="
+              health.agent.ok
+                ? `Running, ${health.agent.version}`
+                : 'problem' in health.agent
+                  ? 'Can\'t reach systemd'
+                  : 'Not reachable'
+            "
           />
         </dd>
       </dl>
