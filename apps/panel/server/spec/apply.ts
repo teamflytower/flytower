@@ -402,17 +402,11 @@ export class SpecService {
     const reload =
       !restart && wasRunning && renames.length > 0 && renames.every((r) => r.kind === 'datapack')
     let reloadFailed = false
-    // Minecraft reads the pack list at once, so a pack is switched off while its file is there.
     const datapack = async (command: string) => {
       if (!reload || !this.deps.command) return
       await this.deps.command(name, command).catch(() => {
         reloadFailed = true
       })
-    }
-    if (reload) {
-      for (const r of renames.filter((r) => !r.enable)) {
-        await datapack(`datapack disable "file/${basename(r.from)}"`)
-      }
     }
 
     job.step(4)
@@ -460,13 +454,14 @@ export class SpecService {
     await rm(staging, { recursive: true, force: true })
 
     if (reload) {
-      const on = renames.filter((r) => r.enable)
-      if (on.length) {
-        // Packs that weren't there before are found by a reload; one switched off by name
-        // before is remembered in level.dat, so it's switched on by name too.
-        const row = this.row(name)
-        await datapack(row.loader === 'paper' ? 'minecraft:reload' : 'reload')
-        for (const r of on) await datapack(`datapack enable "file/${basename(r.to)}"`)
+      // Only once every file is in place, so a failed apply leaves the server as it was. A
+      // reload drops packs whose file has gone and picks up new ones, and nothing is switched
+      // off by name, which Minecraft would remember in level.dat. A pack someone switched off
+      // by name earlier is switched on by name too; for any other pack that's a harmless no-op.
+      const row = this.row(name)
+      await datapack(row.loader === 'paper' ? 'minecraft:reload' : 'reload')
+      for (const r of renames.filter((r) => r.enable)) {
+        await datapack(`datapack enable "file/${basename(r.to)}"`)
       }
       job.step(7)
       if (reloadFailed) {

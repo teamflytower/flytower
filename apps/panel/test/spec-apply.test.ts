@@ -839,7 +839,7 @@ describe('switching content off and on', () => {
     })
     expect(existsSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip.disabled'))).toBe(true)
     expect(calls).not.toContain('service.stop')
-    expect(commands).toEqual(['datapack disable "file/terralith-2.5.zip"'])
+    expect(commands).toEqual(['reload'])
 
     commands.length = 0
     const on = await service.plan('survival', spec({ content: [{ modrinth: 'terralith' }] }))
@@ -847,6 +847,26 @@ describe('switching content off and on', () => {
       await service.apply('survival', on.id)
     ).done
     expect(commands).toEqual(['reload', 'datapack enable "file/terralith-2.5.zip"'])
+  })
+
+  it('a rename that fails changes nothing on disk or on the running server', async () => {
+    const { service, spec, dir, commands } = await installed([{ modrinth: 'terralith' }], {
+      running: true,
+    })
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    // Something appears under the switched-off name after the plan was made.
+    writeFileSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip.disabled'), 'by hand')
+    const final = await (await service.apply('survival', plan.id)).done
+    expect(final).toMatchObject({ state: 'failed' })
+    expect(final.message).toContain('is already there')
+    expect(readFileSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip'), 'utf8')).toBe(
+      'terralith@2.5',
+    )
+    expect((await readLock(dir)).content[0]).not.toHaveProperty('enabled')
+    expect(commands).toEqual([])
   })
 
   it('restarts for a datapack that changes world generation, and says why', async () => {
