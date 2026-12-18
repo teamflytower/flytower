@@ -1,4 +1,5 @@
 ---
+description: 'Connect a Discord app to Flytower so your Discord server can use slash commands such as /status and /players, and chat with the game.'
 section: Running servers
 order: 18
 since: '1.3.0'

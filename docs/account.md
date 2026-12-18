@@ -1,4 +1,5 @@
 ---
+description: 'Sign in to Flytower with a passkey instead of a password, keep your recovery codes safe, and get back in if you lose your device.'
 section: Getting started
 order: 4
 panelRoute:

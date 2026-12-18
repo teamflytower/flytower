@@ -1,4 +1,5 @@
 ---
+description: 'Install the Flytower Minecraft server panel on Ubuntu 24.04+ or Debian 12+ with one command. What you need, installer options and first sign-in.'
 section: Getting started
 order: 2
 ---

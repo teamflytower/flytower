@@ -266,6 +266,13 @@ export const docAnchors = {
     need: 'world.manage',
     action: true,
   },
+  'trim.schedule': {
+    label: 'Trim on a schedule',
+    route: '/servers/:name/world#tools',
+    kind: 'button',
+    icon: 'i-lucide-calendar-plus',
+    need: 'world.manage',
+  },
 
   // Public page and Discord chat, in a server's Settings, Community
   'community.public-page': {

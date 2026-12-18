@@ -576,13 +576,39 @@ export class NotifyService {
    * Sends an update notice once per new set of versions. `offer` is what's on offer, like
    * "1.1.0"; the same offer isn't sent twice, and an empty one forgets the last.
    */
-  offer(e: NotifyEvent & { kind: 'update.flytower' | 'update.content' }, offer: string) {
+  offer(e: NotifyEvent & { kind: 'update.flytower' }, offer: string) {
     try {
       const key = stateKey(e.kind, e.server)
       const state = this.state(key)
       if ((state?.value ?? '') === offer) return
       this.setState(key, { sentAt: this.now(), open: false, value: offer })
       if (offer) this.dispatch(e)
+    } catch (err) {
+      console.error('[flytower] notification failed', err)
+    }
+  }
+
+  /**
+   * Sends an update notice for what's newly on offer. `items` is everything on offer now,
+   * one stable key each, like "Lithium → 0.19". Only items not on offer at the last check
+   * make a notice, and `build` writes it from those, so an update that waits to be applied
+   * is announced once, however many others come and go around it. An item that goes away
+   * (applied, say) and comes back is announced again.
+   */
+  offerEach(
+    kind: 'update.content',
+    server: string,
+    items: string[],
+    build: (fresh: string[]) => NotifyEvent & { kind: 'update.content' },
+  ) {
+    try {
+      const key = stateKey(kind, server)
+      const known = new Set(readOffered(this.state(key)?.value ?? ''))
+      const now = [...new Set(items)].sort()
+      const fresh = now.filter((i) => !known.has(i))
+      if (!fresh.length && now.length === known.size) return
+      this.setState(key, { sentAt: this.now(), open: false, value: JSON.stringify(now) })
+      if (fresh.length) this.dispatch(build(fresh))
     } catch (err) {
       console.error('[flytower] notification failed', err)
     }
@@ -779,6 +805,25 @@ export class NotifyService {
 
 async function defaultResolve(host: string): Promise<string[]> {
   return (await lookup(host, { all: true })).map((a) => a.address)
+}
+
+/**
+ * What `offerEach` stored: a JSON list of keys. Before 1.6 the whole list was kept as
+ * "Label: from → to" lines, which are read as "Label → to".
+ */
+function readOffered(value: string): string[] {
+  if (value.startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(value)
+      if (Array.isArray(list)) return list.filter((k): k is string => typeof k === 'string')
+    } catch {
+      // Not ours; read it as the old format.
+    }
+  }
+  return value
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.replace(/^(.*): .* → (.*)$/, '$1 → $2'))
 }
 
 export function stateKey(kind: EventKind, server?: string | null) {

@@ -3,6 +3,8 @@ import { openDb, schema, type Db } from '../server/db'
 import { parseSpec } from '../server/spec/yaml'
 import { runRestart, warningCommands, warningTimeline } from '../server/schedules/restart'
 import { ScheduleService } from '../server/schedules/service'
+import { scheduleProblems, tooOften } from '../server/schedules/validate'
+import { specNeeds } from '../server/spec/sections'
 import { CronTimers } from '../server/schedules/timers'
 import type { NotifyEvent } from '../server/notify/types'
 import {
@@ -13,6 +15,7 @@ import {
   spokenDuration,
   toItem,
   toTask,
+  trimTasksDiffer,
   type TaskSpec,
 } from '../shared/schedules'
 import { compactSpec } from '../shared/spec'
@@ -186,6 +189,66 @@ describe('the restart countdown', () => {
   })
 })
 
+const trimTask = (over: Partial<TaskSpec> = {}): TaskSpec =>
+  restartTask({ kind: 'trim', cron: '0 4 1 * *', ...over })
+
+describe('scheduled trims (#304)', () => {
+  const spec = (body: string) =>
+    parseSpec(`name: survival\nloader:\n  type: fabric\n  minecraft: '26.3'\n${body}`)
+
+  it('reads a trim from a spec and writes it back without defaults', () => {
+    const parsed = spec(`schedules:
+  - trim: '0 4 1 * *'
+  - trim: '0 3 * * 0'
+    warn: [5m]
+    skipWarningsWhenEmpty: false
+`)
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues))
+    expect(parsed.spec.schedules!.map(toTask)).toEqual([
+      trimTask(),
+      trimTask({ cron: '0 3 * * 0', warn: [300], skipWhenEmpty: false }),
+    ])
+    expect(compactSpec(parsed.spec).schedules).toEqual([
+      { trim: '0 4 1 * *' },
+      { trim: '0 3 * * 0', warn: ['5m'], skipWarningsWhenEmpty: false },
+    ])
+    expect(toTask(ScheduleItem.parse(toItem(trimTask())))).toEqual(trimTask())
+    expect(describeTask(trimTask({ warn: [60] }))).toBe(
+      'Trim unused chunks (0 4 1 * *), warning 1m',
+    )
+  })
+
+  it('refuses a trim more often than once a day', () => {
+    const now = Date.parse('2026-12-18T12:00:00Z')
+    expect(tooOften('0 4 * * *', 'Europe/London', now)).toBe(false)
+    expect(tooOften('0 4 1 * *', 'Europe/London', now)).toBe(false)
+    expect(tooOften('0 */12 * * *', 'UTC', now)).toBe(true)
+    expect(tooOften('0 4 * * 1,2', 'UTC', now)).toBe(false)
+    expect(tooOften('0 4,5 * * 1', 'UTC', now)).toBe(true)
+    // Clocks changing doesn't make a daily trim look too frequent.
+    expect(tooOften('30 1 * * *', 'Europe/London', Date.parse('2026-03-20T00:00:00Z'))).toBe(false)
+    const p = spec(`schedules:\n  - trim: '*/30 * * * *'\n`)
+    expect(p.ok ? [] : p.issues.map((i) => i.message)).toEqual([
+      'A trim can run at most once a day. Try once a week or once a month.',
+    ])
+    // Commands can still run as often as they like.
+    expect(scheduleProblems([{ command: 'save-all', cron: '*/5 * * * *' }])).toEqual([])
+  })
+
+  it('needs world.manage to add, change or remove a trim', () => {
+    const base = { name: 'survival', loader: { type: 'fabric', minecraft: '26.3' } } as never
+    const withTasks = (schedules: unknown[]) => ({ ...(base as object), schedules }) as never
+    const restart = { restart: '0 5 * * *', skipWarningsWhenEmpty: true }
+    const trim = { trim: '0 4 1 * *', skipWarningsWhenEmpty: true }
+    expect(specNeeds(withTasks([]), withTasks([restart]))).toEqual(['schedules.manage'])
+    expect(specNeeds(withTasks([]), withTasks([trim]))).toContain('world.manage')
+    expect(specNeeds(withTasks([trim]), withTasks([]))).toContain('world.manage')
+    expect(specNeeds(withTasks([trim]), withTasks([trim, restart]))).toEqual(['schedules.manage'])
+    expect(trimTasksDiffer([trimTask()], [trimTask({ warn: [] })])).toBe(true)
+    expect(trimTasksDiffer([trimTask(), restartTask()], [restartTask(), trimTask()])).toBe(false)
+  })
+})
+
 describe('ScheduleService', () => {
   let db: Db
   let now: number
@@ -195,6 +258,9 @@ describe('ScheduleService', () => {
   let commands: string[]
   let restarts: number
   let failRestart: boolean
+  let trims: { server: string; lockedBefore: boolean }[]
+  let trimResult: string | Error
+  let previewing: Promise<void> | null
   /** Sleeps that never end on their own, to see a wait end by its event. */
   let hold: boolean
   let sent: { how: string; e: NotifyEvent }[]
@@ -225,6 +291,9 @@ describe('ScheduleService', () => {
     commands = []
     restarts = 0
     failRestart = false
+    trims = []
+    trimResult = 'Removed 12 chunks and freed 3 MB.'
+    previewing = null
     hold = false
     sent = []
     const timers = new CronTimers({
@@ -258,6 +327,12 @@ describe('ScheduleService', () => {
         if (failRestart) throw new Error('The server failed to start. Check its log.')
         restarts++
       },
+      trim: async (s) => {
+        trims.push({ server: s, lockedBefore: busy.has(s) })
+        if (trimResult instanceof Error) throw trimResult
+        return trimResult
+      },
+      trimPreview: () => previewing,
       notify: {
         notify: (e) => sent.push({ how: 'notify', e }),
         resolve: (e) => sent.push({ how: 'resolve', e }),
@@ -274,6 +349,106 @@ describe('ScheduleService', () => {
     text,
     warn: [],
     skipWhenEmpty: false,
+  })
+
+  it('trims after a countdown with the reason, once the lock is free', async () => {
+    service.replace('survival', [trimTask({ warn: [60] })])
+    const id = service.view('survival').tasks[0]!.id
+    expect(service.view('survival').tasks[0]!.nextRunAt).toBe('2026-07-01T03:00:00.000Z')
+    await service.runNow('survival', id, 1).done
+    expect(trims).toEqual([{ server: 'survival', lockedBefore: false }])
+    expect(restarts).toBe(0)
+    expect(commands[1]).toContain('Server restarting in 1 minute for world maintenance')
+    expect(commands).toContain('save-all flush')
+    expect(service.view('survival').tasks[0]!).toMatchObject({
+      lastOk: true,
+      lastResult: 'Removed 12 chunks and freed 3 MB.',
+    })
+  })
+
+  it('trims a stopped server at its time, with no countdown', async () => {
+    running = false
+    service.replace('survival', [trimTask({ warn: [900] })])
+    const at = now + 900_000
+    await service.run(service.view('survival').tasks[0]!.id, at, null)
+    expect(trims).toHaveLength(1)
+    expect(commands).toEqual([])
+    expect(now).toBe(at)
+  })
+
+  it('trims a stopped server straight away on Run now', async () => {
+    running = false
+    service.replace('survival', [trimTask({ warn: [900] })])
+    const start = now
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
+    expect(trims).toHaveLength(1)
+    expect(now).toBe(start)
+  })
+
+  it('counts down after all if the server is started while a trim waits', async () => {
+    running = false
+    const sleep = service['sleep']
+    service['sleep'] = async (ms) => {
+      // Someone starts the server during the wait for the trim's time.
+      running = true
+      return sleep(ms)
+    }
+    service.replace('survival', [trimTask({ warn: [60] })])
+    const at = now + 60_000
+    await service.run(service.view('survival').tasks[0]!.id, at, null)
+    expect(trims).toHaveLength(1)
+    expect(commands.some((c) => c.includes('Server restarting in 1 minute'))).toBe(true)
+    // The countdown starts when the server was seen running, so the full warning still fits.
+    expect(now).toBeGreaterThanOrEqual(at + 60_000)
+  })
+
+  it('waits for a trim preview to finish before trimming', async () => {
+    let finish!: () => void
+    previewing = new Promise<void>((r) => (finish = r))
+    running = false
+    service.replace('survival', [trimTask({ warn: [] })])
+    hold = true
+    const run = service.runNow('survival', service.view('survival').tasks[0]!.id, 1)
+    await Bun.sleep(0)
+    expect(trims).toEqual([])
+    previewing = null
+    finish()
+    await run.done
+    expect(trims).toHaveLength(1)
+  })
+
+  it('waits for a backup before trimming, and skips after ten minutes', async () => {
+    service.replace('survival', [trimTask({ warn: [] })])
+    busy.add('survival')
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
+    expect(trims).toEqual([])
+    expect(service.view('survival').tasks[0]!.lastResult).toBe(
+      'Skipped: a backup, change or trim preview was still running after 10 minutes',
+    )
+    expect(sent.map((s) => s.e.title)).toEqual(['Scheduled trim failed'])
+  })
+
+  it('reports a failed trim job', async () => {
+    trimResult = new Error('There is not enough free space to trim safely.')
+    service.replace('survival', [trimTask({ warn: [] })])
+    await service.runNow('survival', service.view('survival').tasks[0]!.id, 1).done
+    expect(service.view('survival').tasks[0]!).toMatchObject({
+      lastOk: false,
+      lastResult: 'There is not enough free space to trim safely.',
+    })
+    expect(sent[0]!.e).toMatchObject({ kind: 'schedule.failed', title: 'Scheduled trim failed' })
+  })
+
+  it('can call off a trim during its countdown', async () => {
+    service.replace('survival', [trimTask({ warn: [300] })])
+    hold = true
+    const id = service.view('survival').tasks[0]!.id
+    const run = service.runNow('survival', id, 1)
+    await Bun.sleep(0)
+    service.cancel('survival', id)
+    await run.done
+    expect(trims).toEqual([])
+    expect(service.view('survival').tasks[0]!.lastResult).toBe('Cancelled before the restart')
   })
 
   it('stores tasks in order, keeping the last run of ones that stay', async () => {
@@ -493,7 +668,8 @@ describe('describeCron', () => {
     expect(describeCron('15 * * * *')).toBe('Every hour at 15 past')
     expect(describeCron('0 */6 * * *')).toBe('Every 6 hours')
     expect(describeCron('*/30 * * * *')).toBe('Every 30 minutes')
-    expect(describeCron('0 5 1 * *')).toBe('0 5 1 * *')
+    expect(describeCron('0 5 1 * *')).toBe('Every month on the 1st at 05:00')
+    expect(describeCron('0 5 1 */2 *')).toBe('0 5 1 */2 *')
   })
 })
 

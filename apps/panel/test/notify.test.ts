@@ -358,6 +358,74 @@ describe('sending', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('announces each content update once, however others come and go', async () => {
+    const { svc, calls } = setup()
+    await channel(svc, { events: ['update.content'] })
+    const sent: string[][] = []
+    const offer = (items: string[]) =>
+      svc.offerEach('update.content', 'survival', items, (fresh) => {
+        sent.push(fresh)
+        return { kind: 'update.content', server: 'survival', title: 'x', severity: 'info' }
+      })
+    offer(['Lithium → 0.19'])
+    offer(['Lithium → 0.19'])
+    // Another turns up while Lithium waits: only the new one is sent.
+    offer(['Lithium → 0.19', 'Chunky → 1.5'])
+    // Chunky applied: nothing to say.
+    offer(['Lithium → 0.19'])
+    // A newer Lithium replaces the one on offer.
+    offer(['Lithium → 0.20'])
+    // All applied, then the same one again later.
+    offer([])
+    offer(['Lithium → 0.20'])
+    await svc.idle()
+    expect(sent).toEqual([
+      ['Lithium → 0.19'],
+      ['Chunky → 1.5'],
+      ['Lithium → 0.20'],
+      ['Lithium → 0.20'],
+    ])
+    expect(calls).toHaveLength(4)
+  })
+
+  it('keeps titles with a colon apart from the old format', async () => {
+    const { svc, calls } = setup()
+    await channel(svc, { events: ['update.content'] })
+    const offer = () =>
+      svc.offerEach('update.content', 'survival', ["Create: Steam 'n' Rails → 1.6"], () => ({
+        kind: 'update.content',
+        server: 'survival',
+        title: 'x',
+        severity: 'info',
+      }))
+    offer()
+    offer()
+    offer()
+    await svc.idle()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('reads the list kept by older versions without sending it again', async () => {
+    const { svc, calls } = setup()
+    await channel(svc, { events: ['update.content'] })
+    const old = svc as unknown as {
+      setState: (key: string, v: { sentAt: Date; open: boolean; value: string }) => void
+    }
+    old.setState('update.content:survival', {
+      sentAt: new Date(),
+      open: false,
+      value: 'Chunky: 1.4 → 1.5\nLithium: 0.18 → 0.19',
+    })
+    svc.offerEach('update.content', 'survival', ['Lithium → 0.19', 'Chunky → 1.5'], () => ({
+      kind: 'update.content',
+      server: 'survival',
+      title: 'x',
+      severity: 'info',
+    }))
+    await svc.idle()
+    expect(calls).toHaveLength(0)
+  })
+
   it('retries, honours Discord rate limits, and records the last error', async () => {
     const { svc, calls, sleeps, db } = setup((_c, n) =>
       n === 1
