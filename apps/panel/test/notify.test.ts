@@ -388,6 +388,23 @@ describe('sending', () => {
     expect(calls).toHaveLength(4)
   })
 
+  it('keeps titles with a colon apart from the old format', async () => {
+    const { svc, calls } = setup()
+    await channel(svc, { events: ['update.content'] })
+    const offer = () =>
+      svc.offerEach('update.content', 'survival', ["Create: Steam 'n' Rails → 1.6"], () => ({
+        kind: 'update.content',
+        server: 'survival',
+        title: 'x',
+        severity: 'info',
+      }))
+    offer()
+    offer()
+    offer()
+    await svc.idle()
+    expect(calls).toHaveLength(1)
+  })
+
   it('reads the list kept by older versions without sending it again', async () => {
     const { svc, calls } = setup()
     await channel(svc, { events: ['update.content'] })

@@ -402,17 +402,11 @@ export class NotifyService {
   ) {
     try {
       const key = stateKey(kind, server)
-      const known = new Set(
-        (this.state(key)?.value ?? '')
-          .split('\n')
-          .filter(Boolean)
-          // Before 1.6, the whole list was kept as "Label: from → to" lines.
-          .map((line) => line.replace(/^(.*): .* → (.*)$/, '$1 → $2')),
-      )
+      const known = new Set(readOffered(this.state(key)?.value ?? ''))
       const now = [...new Set(items)].sort()
       const fresh = now.filter((i) => !known.has(i))
       if (!fresh.length && now.length === known.size) return
-      this.setState(key, { sentAt: this.now(), open: false, value: now.join('\n') })
+      this.setState(key, { sentAt: this.now(), open: false, value: JSON.stringify(now) })
       if (fresh.length) this.dispatch(build(fresh))
     } catch (err) {
       console.error('[flytower] notification failed', err)
@@ -561,6 +555,25 @@ export class NotifyService {
       .onConflictDoUpdate({ target: schema.notifyState.key, set: v })
       .run()
   }
+}
+
+/**
+ * What `offerEach` stored: a JSON list of keys. Before 1.6 the whole list was kept as
+ * "Label: from → to" lines, which are read as "Label → to".
+ */
+function readOffered(value: string): string[] {
+  if (value.startsWith('[')) {
+    try {
+      const list: unknown = JSON.parse(value)
+      if (Array.isArray(list)) return list.filter((k): k is string => typeof k === 'string')
+    } catch {
+      // Not ours; read it as the old format.
+    }
+  }
+  return value
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => line.replace(/^(.*): .* → (.*)$/, '$1 → $2'))
 }
 
 export function stateKey(kind: EventKind, server?: string | null) {
