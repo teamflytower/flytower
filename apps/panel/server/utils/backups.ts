@@ -17,7 +17,7 @@ export function useOffsite(): OffsiteService {
   const seal = sealer(() => deriveSecret('flytower:backup-targets'))
   offsite ??= new OffsiteService({
     db: useDb(),
-    store: (config) => openStore(config),
+    store: (config, kind) => openStore(config, kind),
     seal: seal.seal,
     unseal: seal.unseal,
     localPath: (row) => join(useRuntimeConfig().backupsDir, row.server, row.file),
