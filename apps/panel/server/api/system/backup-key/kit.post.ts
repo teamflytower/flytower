@@ -6,6 +6,8 @@ import { offsiteHttp } from '../../../backups/offsite-http'
  */
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.integrations')
+  // The private key: a person with a passkey, never an API key.
+  await requirePerson(event)
   const { user } = await requireElevated(event)
   const text = await offsiteHttp(() => useBackupKeys().kit(useBranding().settings().name))
   audit(user.id, 'backup.key.kit', null)

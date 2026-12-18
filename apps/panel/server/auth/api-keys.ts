@@ -43,12 +43,14 @@ export interface KeyActor {
 
 /**
  * Never for API keys, whatever the key's owner can do: signing in, the account and its
- * passkeys, people and access, keys themselves, SSH and the live socket (#127).
+ * passkeys, people and access, keys themselves, SSH, the live socket (#127), and the backup
+ * encryption key's recovery kit and import (#279).
  */
 const NOT_FOR_KEYS = [
   /^\/api\/(auth|account|passkeys|setup|join|people|keys|_auth)(\/|$)/i,
   /^\/api\/ws$/i,
   /^\/api\/system\/ssh$/i,
+  /^\/api\/system\/backup-key\/(kit|import)$/i,
   /^\/api\/servers\/[^/]+\/access(\/|$)/i,
 ]
 

@@ -354,6 +354,8 @@ describe('routes', () => {
       '/api/keys/4',
       '/api/ws',
       '/api/system/ssh',
+      '/api/system/backup-key/kit',
+      '/api/system/backup-key/import',
       '/api/servers/survival/access',
       '/api/servers/survival/access/invites/1',
       '/api/PEOPLE',
@@ -369,6 +371,7 @@ describe('routes', () => {
       '/api/servers/survival/backups',
       '/api/audit',
       '/api/system/updates',
+      '/api/system/backup-key',
       '/api/servers/accessible/players',
     ]) {
       expect(notForKeys(path)).toBe(false)

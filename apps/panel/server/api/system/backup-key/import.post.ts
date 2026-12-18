@@ -9,6 +9,8 @@ const Body = z.object({ kit: z.string().min(1).max(20_000) })
  */
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.integrations')
+  // The private key: a person with a passkey, never an API key.
+  await requirePerson(event)
   const { user } = await requireElevated(event)
   const { kit } = await readValidatedBody(event, Body.parse)
   const key = await offsiteHttp(() => useBackupKeys().import(kit))
