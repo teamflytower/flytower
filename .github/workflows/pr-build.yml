@@ -19,6 +19,8 @@ on:
       - 'docs/**'
       - 'README.md'
       - '.github/release-notes/**'
+      - '.changeset/**'
+      - '.github/workflows/changeset.yml'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/reviewer/**'
       - '.github/workflows/review.yml'

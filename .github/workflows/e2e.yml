@@ -10,11 +10,13 @@ on:
     branches: [main]
     paths-ignore:
       - '.github/release-notes/**'
+      - '.changeset/**'
       - '.github/assistant/**'
       - '.github/reviewer/**'
       - '.github/ISSUE_TEMPLATE/**'
       - '.github/workflows/assistant.yml'
       - '.github/workflows/board.yml'
+      - '.github/workflows/changeset.yml'
       - '.github/workflows/ci.yml'
       - '.github/workflows/go.yml'
       - '.github/workflows/mods.yml'
@@ -25,6 +27,7 @@ on:
       - 'scripts/docs-screens.ts'
       - 'scripts/board-sync*.ts'
       - 'scripts/release-notes.ts'
+      - 'scripts/changeset.ts'
       - 'scripts/code-review.ts'
       - 'scripts/e2e-gate*.ts'
       - 'scripts/*.test.ts'
