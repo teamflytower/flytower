@@ -1,4 +1,5 @@
 ---
+description: 'Schedule Minecraft server restarts with an in-game countdown, console commands and chat announcements, from the panel or the YAML.'
 section: Running servers
 order: 14
 since: '1.1.0'

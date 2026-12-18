@@ -22,5 +22,11 @@ export default defineEventHandler(async (event) => {
     .from(schema.recoveryCodes)
     .where(and(eq(schema.recoveryCodes.userId, user.id), isNull(schema.recoveryCodes.usedAt)))
     .get()
-  return { name: user.name, theme: user.theme, passkeys, recoveryCodesLeft: codes?.n ?? 0 }
+  return {
+    name: user.name,
+    theme: user.theme,
+    dateTime: { clock: user.clock, dateOrder: user.dateOrder, timeZone: user.timeZone },
+    passkeys,
+    recoveryCodesLeft: codes?.n ?? 0,
+  }
 })

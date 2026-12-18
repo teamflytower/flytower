@@ -16,8 +16,7 @@ const liveHealth = useLiveHealth()
 const healthOf = (s: Server) => liveHealth.value[s.name] ?? s.health
 const updates = useLiveUpdates()
 const updatesOf = (s: Server) => serverUpdateCount(updates.value, s.name)
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => formatDateTime(iso)
 const can = useCan()
 const actionsFor = useServerActions(() => health.value?.agent?.ok ?? true)
 

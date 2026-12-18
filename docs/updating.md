@@ -1,4 +1,5 @@
 ---
+description: 'Update Flytower from the panel or the command line. Each release is signature-checked, and your Minecraft servers keep running during the update.'
 section: Looking after the machine
 order: 22
 panelRoute:

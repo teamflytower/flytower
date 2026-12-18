@@ -72,12 +72,7 @@ function onMove(e: PointerEvent) {
 const shown = computed(() => hover.value ?? latest.value)
 const shownPoint = computed(() => (shown.value >= 0 ? props.points[shown.value] : undefined))
 
-const when = (at: number) =>
-  new Date(at * 1000).toLocaleString(undefined, {
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+const when = (at: number) => formatWeekdayTime(at * 1000)
 const spanLabel = computed(() => {
   const first = props.points[0]
   const last = props.points.at(-1)

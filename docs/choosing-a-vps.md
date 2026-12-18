@@ -1,4 +1,5 @@
 ---
+description: 'What to look for in a VPS for Minecraft and Flytower: operating system, memory, CPU and disk, plus running it at home on a Raspberry Pi.'
 section: Getting started
 order: 1.5
 ---

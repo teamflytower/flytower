@@ -1,4 +1,5 @@
 ---
+description: 'Get alerts from Flytower in Discord, on your phone through ntfy, or as a signed JSON webhook when a Minecraft server needs attention.'
 section: Running servers
 order: 16
 since: '1.1.0'
