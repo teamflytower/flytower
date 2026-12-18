@@ -61,6 +61,25 @@ export function pageMarkdown(html: string, info: PageInfo) {
       return href
     }
   }
+  // Turndown pads list markers to four characters ("-   item"); one space reads better, with
+  // following lines indented to match.
+  turndown.addRule('listItems', {
+    filter: 'li',
+    replacement: (content, node) => {
+      const parent = node.parentNode as HTMLElement | null
+      let marker = '-'
+      if (parent?.nodeName === 'OL') {
+        const start = Number(parent.getAttribute('start') ?? 1)
+        marker = `${start + Array.prototype.indexOf.call(parent.children, node)}.`
+      }
+      const indent = ' '.repeat(marker.length + 1)
+      const text = content
+        .replace(/^\n+/, '')
+        .replace(/\n+$/, '\n')
+        .replace(/\n(?=.)/g, `\n${indent}`)
+      return `${marker} ${text}${node.nextSibling && !text.endsWith('\n') ? '\n' : ''}`
+    },
+  })
   turndown.addRule('codeBlocks', {
     filter: 'pre',
     replacement: (_content, node) => {
@@ -94,9 +113,10 @@ export function pageMarkdown(html: string, info: PageInfo) {
   })
   const body = turndown
     .turndown(main)
-    // Turndown pads list markers to four characters ("-   item"); one space reads better.
-    .replace(/^(\s*)(-|\d+\.) +/gm, '$1$2 ')
-    .replace(/\n{3,}/g, '\n\n')
+    // Blank lines collapse outside code blocks only; the odd-numbered parts are inside fences.
+    .split(/(^ *```[^\n]*\n[\s\S]*?\n *```$)/m)
+    .map((part, i) => (i % 2 ? part : part.replace(/\n{3,}/g, '\n\n')))
+    .join('')
     .trim()
   const yaml = (value: string) => JSON.stringify(value)
   return `---\ntitle: ${yaml(info.title)}\ndescription: ${yaml(info.description)}\nurl: ${info.url}\n---\n\n${body}\n`
