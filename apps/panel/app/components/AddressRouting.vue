@@ -190,7 +190,13 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
         </p>
         <template v-if="!data.settings.enabled">
           <UFormField label="Port players connect to" help="25565 means nobody has to type a port.">
-            <UInputNumber v-model="port" :min="1024" :max="65535" class="w-40" />
+            <UInputNumber
+              v-model="port"
+              :min="1024"
+              :max="65535"
+              :format-options="{ useGrouping: false, maximumFractionDigits: 0 }"
+              class="w-40"
+            />
           </UFormField>
           <p class="text-muted">
             A server already on this port moves to the next free one. Servers listen only inside the
