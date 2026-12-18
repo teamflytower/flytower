@@ -31,13 +31,8 @@ export async function checkFlytower(force = true): Promise<FlytowerUpdate> {
 
 /** Newer compatible versions of a server's installed content. */
 export async function checkContent(name: string): Promise<ContentUpdates> {
-  const specs = useSpecs()
-  const plan = await specs.plan(name, await specs.currentSpec(name), true)
-  return {
-    updates: plan.changes
-      .filter((c) => c.action === 'update')
-      .map((c) => ({ label: c.label, from: c.from, to: c.to })),
-  }
+  const updates = await useSpecs().contentUpdates(name)
+  return { updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })) }
 }
 
 /** A newer Minecraft, and the newest one everything installed is ready for. */
@@ -51,11 +46,9 @@ async function checkMinecraft(name: string) {
   const loader = useLoaders()[row.loader as keyof ReturnType<typeof useLoaders>]
   const versions = (await loader.minecraftVersions({ includeSnapshots: false })).map((v) => v.id)
   const specs = useSpecs()
-  const spec = await specs.currentSpec(name)
-  return findMinecraftUpdate(row.mcVersion, versions, async (minecraft) => {
-    const plan = await specs.plan(name, { ...spec, loader: { type: spec.loader.type, minecraft } })
-    return plan.problems
-  })
+  return findMinecraftUpdate(row.mcVersion, versions, (minecraft) =>
+    specs.problemsAt(name, minecraft),
+  )
 }
 
 /** Tells notification channels about new versions, once per new set of versions. */

@@ -27,7 +27,8 @@ import { JobError, type AgentCall, type JobTracker } from '../jobs/runner'
 import type { BackupService } from '../backups/service'
 import { specFromServer } from './from-server'
 import { readLock, unmanagedFiles, writeLock, type Lock, type LockedItem } from './lock'
-import { makePlan, type Plan } from './plan'
+import { makePlan, type Change, type Plan } from './plan'
+import { lockedModrinth, missingBuilds, updateCandidates } from './update-check'
 import { specNeeds } from './sections'
 import type { ServerPermission } from '../../shared/permissions'
 import { budgetProblem, type MemoryUser } from '../memory'
@@ -291,6 +292,35 @@ export class SpecService {
       needs,
     })
     return publicPlan(id, plan)
+  }
+
+  /**
+   * Newer versions of installed content, for the background check. Modrinth is asked in bulk
+   * first; the plan only runs for what that can't rule out, and it alone decides, so the
+   * answer is the same as the Content tab's `upgrade: true` plan.
+   */
+  async contentUpdates(name: string): Promise<Change[]> {
+    const spec = await this.currentSpec(name)
+    const lock = await readLock(this.deps.serverDir(name))
+    const { modrinth } = this.deps
+    const upgrade = await updateCandidates(lock, spec, modrinth)
+    if (upgrade && !upgrade.length) return []
+    if (upgrade) await modrinth.prime?.(lockedModrinth(lock, upgrade))
+    const plan = await this.plan(name, spec, upgrade ?? true)
+    return plan.changes.filter((c) => c.action === 'update')
+  }
+
+  /**
+   * What would stop this server moving to another Minecraft version. A locked Modrinth item
+   * with no build for it is enough to say no without a plan; otherwise the plan decides.
+   */
+  async problemsAt(name: string, minecraft: string): Promise<string[]> {
+    const spec = await this.currentSpec(name)
+    const lock = await readLock(this.deps.serverDir(name))
+    const missing = await missingBuilds(lock, spec.loader.type, minecraft, this.deps.modrinth)
+    if (missing?.length) return missing
+    const plan = await this.plan(name, { ...spec, loader: { type: spec.loader.type, minecraft } })
+    return plan.problems
   }
 
   private sweep() {
