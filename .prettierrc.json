@@ -1,1 +1,12 @@
-{ "semi": false, "singleQuote": true, "printWidth": 100, "trailingComma": "all" }
+{
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 100,
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": "apps/site/wrangler.jsonc",
+      "options": { "trailingComma": "none" }
+    }
+  ]
+}

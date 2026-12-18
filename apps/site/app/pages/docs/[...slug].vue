@@ -38,13 +38,14 @@ useHead({ link: [{ rel: 'canonical', href: canonical, key: 'canonical' }] })
 useSeoMeta({ ogType: 'article', ogUrl: canonical })
 // Docs › Page, shown by search engines in place of the bare address.
 if (page.value.path !== '/docs/readme') {
-  useJsonLd({
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Docs', item: `${site.url}/docs` },
-      { '@type': 'ListItem', position: 2, name: page.value.title, item: canonical },
-    ],
-  })
+  useSchemaOrg([
+    defineBreadcrumb({
+      itemListElement: [
+        { name: 'Docs', item: '/docs' },
+        { name: page.value.title, item: page.value.path },
+      ],
+    }),
+  ])
 }
 </script>
 
