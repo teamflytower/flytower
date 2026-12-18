@@ -46,6 +46,13 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # Nuxt Skew Protection keeps the scripts of earlier builds here and copies them into each
+      # new build, so tabs opened before a deploy keep working. Pull requests read main's copy.
+      - uses: actions/cache@v4
+        with:
+          path: apps/site/node_modules/.cache/nuxt-seo
+          key: site-skew-${{ github.sha }}
+          restore-keys: site-skew-
       - run: bun run build:site
 
       - uses: actions/upload-artifact@v4
@@ -59,9 +66,15 @@ jobs:
         if: github.event_name == 'pull_request' && env.CLOUDFLARE_API_TOKEN != '' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: apps/site
         run: |
-          # Previews hand mailing list sign-ups to the staging service, never the live list.
-          sed -i 's/"service": "platform-api"/"service": "platform-api-staging"/' wrangler.jsonc
-          grep -q '"service": "platform-api-staging"' wrangler.jsonc
+          # The build wrote the Worker's config to .output/server/wrangler.json. Previews hand
+          # mailing list sign-ups to the staging service, never the live list, and keep their page
+          # index in the flytower-site-preview database.
+          config=.output/server/wrangler.json
+          sed -i 's/"service": "platform-api"/"service": "platform-api-staging"/' $config
+          sed -i 's/"database_name": "flytower-site"/"database_name": "flytower-site-preview"/' $config
+          sed -i 's/067cae1a-8d54-4960-9bcf-0e3993256342/ab5d420b-5292-4cb1-984d-fc0d3e645283/' $config
+          grep -q '"service": "platform-api-staging"' $config
+          grep -q 'ab5d420b-5292-4cb1-984d-fc0d3e645283' $config
           out=$(bunx wrangler versions upload --preview-alias "pr-${{ github.event.number }}" --message "PR #${{ github.event.number }} @ ${GITHUB_SHA::7}" 2>&1)
           echo "$out"
           url=$(echo "$out" | grep -oE 'https://pr-[^ ]+\.workers\.dev' | head -1)
