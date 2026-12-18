@@ -1,5 +1,8 @@
 # Flytower website. Every page may be indexed; the API only takes form posts.
+# Content Signals (https://contentsignals.org): search engines may index pages and AI assistants
+# may read them to answer questions, but they may not be used to train AI models.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Disallow: /api/
 
