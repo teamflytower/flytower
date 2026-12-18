@@ -6,6 +6,7 @@ import type { BrandingSettings, ImageType } from '../shared/branding'
 import type { DiscordApp } from './discord/service'
 import type { DiscordRoleMapping } from '../shared/discord'
 import type { RouterSettings } from './routing/table'
+import type { StoredBackupKey } from './backups/encryption'
 
 export type UpdateChannel = 'stable' | 'beta'
 
@@ -31,6 +32,8 @@ export interface Settings {
   'discord.chat': { enabled: boolean }
   /** One address for every server: the hostname router's switch, port and messages (#76). */
   router: RouterSettings
+  /** The key pair that encrypts off-site copies (#279), its private half sealed. */
+  'backups.key': StoredBackupKey
 }
 
 export interface StoredImage {
