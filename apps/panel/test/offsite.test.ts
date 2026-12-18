@@ -5,22 +5,24 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { openDb, schema } from '../server/db'
 import { OffsiteService, sealer, type ObjectStore } from '../server/backups/offsite'
+import { BackupKeys } from '../server/backups/encryption'
 
 function fakeBucket() {
-  const objects = new Map<string, Uint8Array>()
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>()
   let failPuts = 0
   const store: ObjectStore = {
-    async put(key, path) {
+    async put(key, body) {
       if (failPuts > 0) {
         failPuts--
+        await body.cancel()
         throw Object.assign(new Error('Unable to connect'), { code: 'ConnectionRefused' })
       }
-      objects.set(key, new Uint8Array(await Bun.file(path).arrayBuffer()))
+      objects.set(key, new Uint8Array(await new Response(body).arrayBuffer()))
     },
-    async get(key, path) {
+    async get(key) {
       const o = objects.get(key)
       if (!o) throw new Error('NoSuchKey')
-      return Bun.write(path, o)
+      return new Blob([o]).stream()
     },
     async delete(key) {
       objects.delete(key)
@@ -40,6 +42,7 @@ function setup() {
   const bucket = fakeBucket()
   const secrets: string[] = []
   const notes: { kind: string; severity: string }[] = []
+  const keys = new BackupKeys({ db, seal: seal.seal, unseal: seal.unseal })
   const offsite = new OffsiteService({
     db,
     store: (t) => {
@@ -51,6 +54,7 @@ function setup() {
     localPath: (row) => join(dir, row.server, row.file),
     backoffMs: [5, 5, 5],
     notifier: { notify: (e) => notes.push(e), resolve: (e) => notes.push(e) },
+    keys,
   })
   db.insert(schema.servers)
     .values({
@@ -77,7 +81,7 @@ function setup() {
   }
   const row = (id: number) =>
     db.select().from(schema.backups).where(eq(schema.backups.id, id)).get()!
-  return { db, dir, bucket, offsite, secrets, backup, row, notes }
+  return { db, dir, bucket, offsite, secrets, backup, row, notes, keys }
 }
 
 const input = {
@@ -191,8 +195,8 @@ describe('OffsiteService', () => {
     db.update(schema.servers).set({ offsiteTarget: target }).run()
     const b = backup('a.tar.zst')
     const put = bucket.store.put
-    bucket.store.put = async (key, path) => {
-      await put(key, path)
+    bucket.store.put = async (key, body) => {
+      await put(key, body)
       // Deleted (or pruned) mid-upload, when there was no finished copy to remove yet.
       db.delete(schema.backups).where(eq(schema.backups.id, b.id)).run()
     }

@@ -6,10 +6,19 @@ import { ExportService } from '../backups/exports'
 import { BackupScheduler } from '../backups/scheduler'
 import { BackupError, BackupService } from '../backups/service'
 import { OffsiteService, s3Store, sealer } from '../backups/offsite'
+import { BackupKeys } from '../backups/encryption'
 import { schema } from '../db'
 
 let service: BackupService | undefined
 let offsite: OffsiteService | undefined
+let keys: BackupKeys | undefined
+
+/** The panel's backup key pair, for encrypted off-site copies. */
+export function useBackupKeys(): BackupKeys {
+  const seal = sealer(() => deriveSecret('flytower:backup-key'))
+  keys ??= new BackupKeys({ db: useDb(), seal: seal.seal, unseal: seal.unseal })
+  return keys
+}
 
 /** The one off-site copier for this process. */
 export function useOffsite(): OffsiteService {
@@ -21,6 +30,7 @@ export function useOffsite(): OffsiteService {
     unseal: seal.unseal,
     localPath: (row) => join(useRuntimeConfig().backupsDir, row.server, row.file),
     notifier: useNotify(),
+    keys: useBackupKeys(),
   })
   return offsite
 }
