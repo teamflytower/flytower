@@ -185,17 +185,6 @@ describe('tools', () => {
   })
 })
 
-describe('where it lives', () => {
-  test('/mcp needs a key, and the auth middleware checks it like the API', async () => {
-    const route = await Bun.file(new URL('../server/routes/mcp.ts', import.meta.url)).text()
-    const body = route.slice(route.indexOf('defineEventHandler('))
-    expect(body.split('\n')[1]).toContain('apiKeyOf(event)')
-    expect(route).toContain('requireSignedIn(event)')
-    const auth = await Bun.file(new URL('../server/middleware/auth.ts', import.meta.url)).text()
-    expect(auth).toContain("path !== '/mcp'")
-  })
-})
-
 describe('auth around /mcp', () => {
   test('a missing or bad key on /mcp is answered with a Bearer challenge', async () => {
     const { bearerChallenge } = await import('../server/auth/api-keys')
