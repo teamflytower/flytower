@@ -102,7 +102,20 @@ Flytower looks for updates in the background, so you don't have to remember to p
 
 **Notifications.** The same check feeds the **A new version of Flytower is out** and **Updates for installed mods, plugins or datapacks** notifications: one message per new version, not one per check. See [Notifications](notifications.md).
 
-**Java** shows each Java version Flytower has installed, which servers use it, and whether Adoptium has a newer build. Installing the newer build from the panel isn't there yet; until then servers keep running on the build they have.
+**Java** shows each Java version Flytower has installed, which servers use it, and whether Adoptium has a newer build. See [Updating Java](#updating-java).
+
+## Updating Java
+
+When Adoptium has a newer Temurin build of a Java version, **System**, **Updates** shows an **Update** button beside it. Like updating Flytower, it asks for your passkey, since it installs software as root.
+
+Updating never stops a server:
+
+1. Flytower downloads the new build, checks it against the SHA-256 Adoptium publishes, and unpacks it into its own folder beside the old one (`/opt/flytower/runtimes/temurin-21.0.6+7.0.LTS`, for example).
+2. Every server on that Java version is pointed at the new build. Running servers keep the build they started with; **Java** lists them as switching at the next restart.
+3. Each server switches the next time it starts, however that happens: from the panel, a schedule, Discord or an automatic restart after a crash. Its **Activity** records the switch, like "survival started on Java 21.0.6+7 (was 21.0.5+11)".
+4. Once no server runs an old build or is set to use it, Flytower removes it.
+
+Builds installed before 1.6 live in folders like `temurin-21` and are updated and removed the same way.
 
 ## Publishing a beta
 

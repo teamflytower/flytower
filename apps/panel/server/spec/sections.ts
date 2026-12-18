@@ -7,7 +7,8 @@ import type { ServerSpec } from '../../shared/spec'
 import { SERVER_PERMISSIONS, type ServerPermission } from '../../shared/permissions'
 import { toTask, trimTasksDiffer } from '../../shared/schedules'
 
-type Section = Exclude<keyof ServerSpec, 'name'>
+// `game` can only be minecraft, so it never changes.
+type Section = Exclude<keyof ServerSpec, 'name' | 'game'>
 
 /** Who may change each part of a spec. A new spec field fails typechecking until it's here. */
 export const SECTION_PERMISSIONS: Record<Section, ServerPermission> = {

@@ -4,7 +4,7 @@ const Params = z.object({ id: z.coerce.number().int() })
 
 /** Removes one of your own channels. */
 export default defineEventHandler(async (event) => {
-  await requireSignedIn(event)
+  await requirePerson(event)
   const { user } = await requireElevated(event)
   const { id } = await getValidatedRouterParams(event, Params.parse)
   const removed = await notifyHttp(() => useNotify().removePersonal(user.id, id))

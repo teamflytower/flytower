@@ -5,7 +5,7 @@ const Params = z.object({ id: z.coerce.number().int() })
 
 /** Changes one of your own channels. Leave the address or token out to keep the saved one. */
 export default defineEventHandler(async (event) => {
-  await requireSignedIn(event)
+  await requirePerson(event)
   const { user } = await requireElevated(event)
   const { id } = await getValidatedRouterParams(event, Params.parse)
   const body = await readValidatedBody(event, PersonalPatch.parse)

@@ -43,6 +43,10 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'account/notify/test.post.ts': 'signed-in',
   'passkeys/[id].delete.ts': 'signed-in',
   'audit/index.get.ts': 'signed-in',
+  // Your own API keys; someone else's need Manage people (requireKeyOwner).
+  'keys/index.get.ts': 'signed-in',
+  'keys/index.post.ts': 'signed-in',
+  'keys/[id].delete.ts': 'signed-in',
   'jobs/[id].get.ts': 'signed-in',
   'loaders/[id]/minecraft.get.ts': 'signed-in',
   'loaders/[id]/versions.get.ts': 'signed-in',
@@ -76,12 +80,17 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'people/invites/[id].delete.ts': 'people.invite',
   'people/[id]/grants.put.ts': 'people.manage',
   'people/[id].delete.ts': 'people.manage',
+  'people/service-accounts/index.post.ts': 'people.manage',
   'people/roles/index.post.ts': 'roles.manage',
   'people/roles/[id].put.ts': 'roles.manage',
   'people/roles/[id].delete.ts': 'roles.manage',
 
   // The install.
   'system/backup-targets/[id].delete.ts': 'system.integrations',
+  'system/backup-targets/[id].patch.ts': 'system.integrations',
+  'system/backup-key/index.get.ts': 'system.integrations',
+  'system/backup-key/kit.post.ts': 'system.integrations',
+  'system/backup-key/import.post.ts': 'system.integrations',
   'system/backup-targets/index.get.ts': 'system.integrations',
   'system/backup-targets/index.post.ts': 'system.integrations',
   'system/backup-targets/test.post.ts': 'system.integrations',
@@ -115,6 +124,7 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'system/experiments/try.post.ts': 'system.updates',
   'system/experiments/leave.post.ts': 'system.updates',
   'experiment.get.ts': 'signed-in',
+  'system/updates/java.post.ts': 'system.updates',
   'system/updates/index.get.ts': 'system.updates',
   'system/updates/index.post.ts': 'system.updates',
 

@@ -9,7 +9,7 @@ const Body = z.object({ channel: z.enum(['stable', 'beta']) })
  */
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.updates')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { channel } = await readValidatedBody(event, Body.parse)
   // Going back from a test build goes to this channel, and puts the database back as it was:
   // a choice made now would be undone.

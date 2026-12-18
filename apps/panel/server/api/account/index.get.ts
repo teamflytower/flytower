@@ -3,7 +3,7 @@ import { schema } from '../../db'
 
 /** The signed-in person's name, preferences, passkeys and how many recovery codes are left. */
 export default defineEventHandler(async (event) => {
-  const { session } = await requireSignedIn(event)
+  const { session } = await requirePerson(event)
   const db = useDb()
   const user = db.select().from(schema.users).where(eq(schema.users.id, session.user.id)).get()!
   const passkeys = db

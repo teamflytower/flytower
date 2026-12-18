@@ -215,6 +215,8 @@ pub enum Params {
     ServiceStop(ServerParam),
     ServiceRestart(ServerParam),
     RuntimeInstall(RuntimeParams),
+    RuntimeUpdate(RuntimeParams),
+    RuntimePrune,
     ServerCreate(CreateParams),
     ServerConfigure(ConfigureParams),
     ServerPermissions(NameParam),
@@ -236,7 +238,7 @@ pub enum Params {
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 27] = [
+pub const VERBS: [&str; 29] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -246,6 +248,8 @@ pub const VERBS: [&str; 27] = [
     "service.stop",
     "service.restart",
     "runtime.install",
+    "runtime.update",
+    "runtime.prune",
     "server.create",
     "server.configure",
     "server.permissions",
@@ -307,12 +311,17 @@ impl Params {
                 )?;
                 Self::ServiceWait(p)
             }
-            "runtime.install" => {
+            "runtime.install" | "runtime.update" => {
                 let p: RuntimeParams = de(params)?;
                 check(p.vendor == "temurin", "vendor must be temurin")?;
                 check((8..=99).contains(&p.major), "major must be from 8 to 99")?;
-                Self::RuntimeInstall(p)
+                if verb == "runtime.update" {
+                    Self::RuntimeUpdate(p)
+                } else {
+                    Self::RuntimeInstall(p)
+                }
             }
+            "runtime.prune" => de::<Empty>(params).map(|_| Self::RuntimePrune)?,
             "server.create" => {
                 let p: CreateParams = de(params)?;
                 server(&p.name)?;
@@ -354,6 +363,15 @@ impl Params {
                 )?;
                 Self::SshSet(p)
             }
+            v if v.starts_with("update.") => return Self::parse_update(verb, params),
+            _ => return Self::parse_disk(verb, params),
+        };
+        Ok(Some(p))
+    }
+
+    /// The `update.*` verbs.
+    fn parse_update(verb: &str, params: &Value) -> Result<Option<Self>, String> {
+        let p = match verb {
             "update.status" => de::<Empty>(params).map(|_| Self::UpdateStatus)?,
             "update.install" | "update.rollback" | "update.leave" => {
                 let p: VersionParam = de(params)?;
@@ -372,7 +390,7 @@ impl Params {
                 )?;
                 Self::UpdateTry(p)
             }
-            _ => return Self::parse_disk(verb, params),
+            _ => return Ok(None),
         };
         Ok(Some(p))
     }
@@ -503,6 +521,33 @@ pub struct RuntimeResult {
     pub java_home: String,
     pub version: String,
     pub already_installed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JavaBuild {
+    pub major: i64,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeUpdateResult {
+    pub java_home: String,
+    pub version: String,
+    /// The build it replaced; null when it was already the newest.
+    #[serde(deserialize_with = "nullable")]
+    pub previous: Option<String>,
+    pub updated: bool,
+    /// Servers now pointed at the new build, which they use from their next start.
+    pub servers: Vec<String>,
+    pub removed: Vec<JavaBuild>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimePruneResult {
+    pub removed: Vec<JavaBuild>,
+    /// The build each running server started on.
+    pub running: std::collections::BTreeMap<String, JavaBuild>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -659,6 +704,8 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
             de::<EmptyResult>(result).map(drop)
         }
         "runtime.install" => de::<RuntimeResult>(result).map(drop),
+        "runtime.update" => de::<RuntimeUpdateResult>(result).map(drop),
+        "runtime.prune" => de::<RuntimePruneResult>(result).map(drop),
         "server.create" => de::<CreateResult>(result).map(drop),
         "ssh.status" | "ssh.set" => de::<SshState>(result).map(drop),
         "update.status" => de::<UpdateStatusResult>(result).map(drop),

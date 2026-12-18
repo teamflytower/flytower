@@ -5,22 +5,24 @@ import { join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import { openDb, schema } from '../server/db'
 import { OffsiteService, sealer, type ObjectStore } from '../server/backups/offsite'
+import { BackupKeys } from '../server/backups/encryption'
 
 function fakeBucket() {
-  const objects = new Map<string, Uint8Array>()
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>()
   let failPuts = 0
   const store: ObjectStore = {
-    async put(key, path) {
+    async put(key, body) {
       if (failPuts > 0) {
         failPuts--
+        await body.cancel()
         throw Object.assign(new Error('Unable to connect'), { code: 'ConnectionRefused' })
       }
-      objects.set(key, new Uint8Array(await Bun.file(path).arrayBuffer()))
+      objects.set(key, new Uint8Array(await new Response(body).arrayBuffer()))
     },
-    async get(key, path) {
+    async get(key) {
       const o = objects.get(key)
       if (!o) throw new Error('NoSuchKey')
-      return Bun.write(path, o)
+      return new Blob([o]).stream()
     },
     async delete(key) {
       objects.delete(key)
@@ -39,11 +41,14 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ft-offsite-'))
   const bucket = fakeBucket()
   const secrets: string[] = []
+  const kinds: (string | undefined)[] = []
   const notes: { kind: string; severity: string }[] = []
+  const keys = new BackupKeys({ db, seal: seal.seal, unseal: seal.unseal })
   const offsite = new OffsiteService({
     db,
-    store: (t) => {
+    store: (t, kind) => {
       secrets.push(t.secretAccessKey)
+      kinds.push(kind)
       return bucket.store
     },
     seal: seal.seal,
@@ -51,6 +56,7 @@ function setup() {
     localPath: (row) => join(dir, row.server, row.file),
     backoffMs: [5, 5, 5],
     notifier: { notify: (e) => notes.push(e), resolve: (e) => notes.push(e) },
+    keys,
   })
   db.insert(schema.servers)
     .values({
@@ -77,7 +83,7 @@ function setup() {
   }
   const row = (id: number) =>
     db.select().from(schema.backups).where(eq(schema.backups.id, id)).get()!
-  return { db, dir, bucket, offsite, secrets, backup, row, notes }
+  return { db, dir, bucket, offsite, secrets, kinds, backup, row, notes, keys }
 }
 
 const input = {
@@ -111,6 +117,16 @@ describe('OffsiteService', () => {
     const stored = db.select().from(schema.backupTargets).get()!
     expect(stored.secretSealed).not.toContain('shh-secret')
     await expect(offsite.addTarget(input)).rejects.toThrow('already a target called b2')
+  })
+
+  it('saves new targets as S3 and opens saved ones through their kind', async () => {
+    const { offsite, db, kinds, backup } = setup()
+    const { id: target } = await offsite.addTarget(input)
+    expect(db.select().from(schema.backupTargets).get()!.kind).toBe('s3')
+    db.update(schema.servers).set({ offsiteTarget: target }).run()
+    offsite.queue(backup('survival-0.tar.zst'))
+    await offsite.kick()
+    expect(kinds.at(-1)).toBe('s3')
   })
 
   it('still uploads after a sweep that found nothing to do', async () => {
@@ -191,8 +207,8 @@ describe('OffsiteService', () => {
     db.update(schema.servers).set({ offsiteTarget: target }).run()
     const b = backup('a.tar.zst')
     const put = bucket.store.put
-    bucket.store.put = async (key, path) => {
-      await put(key, path)
+    bucket.store.put = async (key, body) => {
+      await put(key, body)
       // Deleted (or pruned) mid-upload, when there was no finished copy to remove yet.
       db.delete(schema.backups).where(eq(schema.backups.id, b.id)).run()
     }

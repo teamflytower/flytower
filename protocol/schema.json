@@ -525,6 +525,145 @@
         "additionalProperties": false
       }
     },
+    "runtime.prune": {
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "major",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "running": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "major",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "removed",
+          "running"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runtime.update": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "const": "temurin"
+          },
+          "major": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "vendor",
+          "major"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "javaHome": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "previous": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated": {
+            "type": "boolean"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "major",
+                "version"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "javaHome",
+          "version",
+          "previous",
+          "updated",
+          "servers",
+          "removed"
+        ],
+        "additionalProperties": false
+      }
+    },
     "server.configure": {
       "params": {
         "type": "object",

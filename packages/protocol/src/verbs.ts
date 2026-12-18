@@ -80,6 +80,9 @@ const ServiceStatus = z.object({
   exitStatus: z.number().int().nullable().optional(),
 })
 
+/** One installed build of Java. */
+const JavaBuild = z.object({ major: z.number().int(), version: z.string() })
+
 export const verbs = {
   ping: {
     params: z.object({}).strict(),
@@ -146,6 +149,34 @@ export const verbs = {
       .object({ vendor: z.literal('temurin'), major: z.number().int().min(8).max(99) })
       .strict(),
     result: z.object({ javaHome: z.string(), version: z.string(), alreadyInstalled: z.boolean() }),
+  },
+  /**
+   * Installs Adoptium's newest build of a major beside the current one and points every server
+   * on that major at it. Nothing stops: each server switches at its next start. Then removes
+   * builds nothing uses any more.
+   */
+  'runtime.update': {
+    params: z
+      .object({ vendor: z.literal('temurin'), major: z.number().int().min(8).max(99) })
+      .strict(),
+    result: z.object({
+      javaHome: z.string(),
+      version: z.string(),
+      /** The build it replaced; null when it was already the newest. */
+      previous: z.string().nullable(),
+      updated: z.boolean(),
+      /** Servers now pointed at the new build, used from their next start. */
+      servers: z.array(z.string()),
+      removed: z.array(JavaBuild),
+    }),
+  },
+  /**
+   * Removes Java builds that aren't the newest of their major, that no server's env file names
+   * and that nothing runs from, and says which build each running server started on.
+   */
+  'runtime.prune': {
+    params: z.object({}).strict(),
+    result: z.object({ removed: z.array(JavaBuild), running: z.record(z.string(), JavaBuild) }),
   },
   'server.create': {
     params: z

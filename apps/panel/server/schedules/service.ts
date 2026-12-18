@@ -6,7 +6,6 @@
 import { asc, eq } from 'drizzle-orm'
 import {
   BUSY_WAIT_MS,
-  countsDown,
   describeTask,
   sameTask,
   type SchedulesView,
@@ -16,23 +15,14 @@ import {
 import { schema, type Db } from '../db'
 import type { Bus } from '../jobs/bus'
 import type { Notifier } from '../notify/types'
-import { RestartCancelled, runRestart, tellAll } from './restart'
+import { scheduleActions, Skipped, type ActionContext, type Outcome } from './actions'
+import { RestartCancelled } from './restart'
 import { CronTimers, nextRun } from './timers'
 
 type Row = typeof schema.schedules.$inferSelect
 
 export class ScheduleError extends Error {
   override name = 'ScheduleError'
-}
-
-/** A run that didn't happen, and whether that counts as a failure (`ok` false) or not (null). */
-class Skipped extends Error {
-  constructor(
-    message: string,
-    public ok: false | null,
-  ) {
-    super(message)
-  }
 }
 
 export interface ScheduleDeps {
@@ -69,15 +59,6 @@ export interface ScheduleDeps {
   colour?: () => string
 }
 
-/** What one run came to. `ok` is null when it was skipped. */
-interface Outcome {
-  ok: boolean | null
-  result: string
-  reply?: string | null
-}
-
-const MAX_REPLY = 4000
-
 export class ScheduleService {
   private timers: CronTimers
   private now: () => number
@@ -109,7 +90,7 @@ export class ScheduleService {
         key: `task:${r.id}`,
         cron: r.cron,
         tz: r.tz,
-        leadMs: countsDown(r.kind) ? leadMs(r.warn) : 0,
+        leadMs: leadMs(r),
         fire: (at: Date) => void this.run(r.id, at.getTime(), null),
       })),
     )
@@ -208,7 +189,7 @@ export class ScheduleService {
     const row = this.rows(server).find((r) => r.id === id)
     if (!row) throw new ScheduleError('No such task.')
     if (this.running.has(id)) throw new ScheduleError('That task is already running.')
-    const at = this.now() + (countsDown(row.kind) ? leadMs(row.warn) : 0)
+    const at = this.now() + leadMs(row)
     return { done: this.run(id, at, userId, true) }
   }
 
@@ -231,11 +212,12 @@ export class ScheduleService {
     let release: (() => void) | null = null
     let outcome: Outcome
     try {
-      if (row.kind === 'restart') {
+      const action = scheduleActions.get(row.kind)
+      if (action.lock === 'late') {
         // The countdown runs without the lock, so a backup due meanwhile still happens. The
         // lock is taken only to save and restart, waiting for anything that has it then.
         outcome = (await this.deps.isRunning(server))
-          ? await this.execute(row, at, abort.signal, async (signal) => {
+          ? await this.execute(row, at, abort.signal, now, async (signal) => {
               release = await this.claim(server, signal)
               if (!release) throw new Skipped(this.busyResult(), false)
               if (!(await this.deps.isRunning(server))) {
@@ -243,14 +225,14 @@ export class ScheduleService {
               }
             })
           : { ok: null, result: "Skipped: the server wasn't running" }
-      } else if (row.kind === 'trim') {
-        outcome = await this.trim(row, at, abort.signal, now)
+      } else if (action.lock === 'self') {
+        outcome = await this.execute(row, at, abort.signal, now)
       } else {
         release = await this.claim(server, abort.signal)
         outcome = !release
           ? { ok: false, result: this.busyResult() }
           : (await this.deps.isRunning(server))
-            ? await this.execute(row, at, abort.signal)
+            ? await this.execute(row, at, abort.signal, now)
             : { ok: null, result: "Skipped: the server wasn't running" }
       }
     } catch (err) {
@@ -330,66 +312,6 @@ export class ScheduleService {
   }
 
   /**
-   * A scheduled trim: the same countdown as a restart when the server is running, then the
-   * World tab's trim job (backup, stop, trim, start) with the server's saved rules. A stopped
-   * server is trimmed at the time itself (or straight away for Run now), with no countdown;
-   * if it's started meanwhile, the countdown runs after all. The job takes the lock, so this
-   * only waits for it, and for any trim preview, to be done.
-   */
-  private async trim(row: Row, at: number, signal: AbortSignal, now: boolean): Promise<Outcome> {
-    const trim = this.deps.trim
-    if (!trim) return { ok: false, result: "This panel can't trim worlds." }
-    const server = row.server
-    const aborted = new Promise<void>((resolve) =>
-      signal.addEventListener('abort', () => resolve(), { once: true }),
-    )
-    const waitFree = async (s?: AbortSignal) => {
-      if (!(await this.waitFree(server, s))) {
-        throw new Skipped(
-          `Skipped: a backup, change or trim preview was still running after ${this.busyMinutes()} minutes`,
-          false,
-        )
-      }
-    }
-
-    if (!(await this.deps.isRunning(server))) {
-      const wait = now ? 0 : at - this.now()
-      if (wait > 0) await Promise.race([this.sleep(wait), aborted])
-      for (;;) {
-        if (signal.aborted) throw new RestartCancelled('Cancelled')
-        if (await this.deps.isRunning(server)) break
-        // Nothing is awaited between seeing the server stopped and free, and the job taking
-        // the lock.
-        if (this.trimFree(server)) return { ok: true, result: await trim(server) }
-        await waitFree(signal)
-      }
-      // Started while the trim waited: players on it are warned like anyone else.
-      at = Math.max(at, this.now() + leadMs(row.warn))
-    }
-
-    let summary = ''
-    await runRestart(
-      {
-        rcon: (command) => this.deps.rcon(server, command),
-        restart: async () => {
-          await waitFree(signal)
-          // As above: the job takes the lock before anything else can.
-          summary = await trim(server)
-        },
-        now: this.now,
-        sleep: this.sleep,
-        colour: this.deps.colour?.(),
-        beforeRestart: waitFree,
-        reason: 'for world maintenance',
-      },
-      { warn: row.warn, skipWhenEmpty: row.skipWhenEmpty },
-      at,
-      signal,
-    )
-    return { ok: true, result: summary }
-  }
-
-  /**
    * Calls off a restart's or trim's countdown. Commands and announcements are over too fast to
    * stop, and a trim that has started its job finishes.
    */
@@ -405,35 +327,33 @@ export class ScheduleService {
     row: Row,
     at: number,
     signal: AbortSignal,
-    beforeRestart?: (signal?: AbortSignal) => Promise<void>,
+    runNow: boolean,
+    beforeChange?: (signal?: AbortSignal) => Promise<void>,
   ): Promise<Outcome> {
-    const rcon = (command: string) => this.deps.rcon(row.server, command)
-    const colour = this.deps.colour?.()
-    if (row.kind === 'command') {
-      const reply = await rcon(row.text ?? '')
-      return { ok: true, result: 'Ran', reply: reply.slice(0, MAX_REPLY) }
-    }
-    if (row.kind === 'announce') {
-      await rcon(tellAll(row.text ?? '', colour))
-      return { ok: true, result: 'Announced' }
-    }
-    const out = await runRestart(
-      {
-        rcon,
-        restart: () => this.deps.restart(row.server),
-        now: this.now,
-        sleep: this.sleep,
-        colour,
-        beforeRestart,
+    const server = row.server
+    const trim = this.deps.trim
+    const ctx: ActionContext = {
+      server,
+      rcon: (command) => this.deps.rcon(server, command),
+      restart: () => this.deps.restart(server),
+      isRunning: () => this.deps.isRunning(server),
+      now: this.now,
+      sleep: this.sleep,
+      colour: this.deps.colour?.(),
+      runNow,
+      beforeChange,
+      isFree: () => this.trimFree(server),
+      waitFree: async (s?: AbortSignal) => {
+        if (!(await this.waitFree(server, s))) {
+          throw new Skipped(
+            `Skipped: a backup, change or trim preview was still running after ${this.busyMinutes()} minutes`,
+            false,
+          )
+        }
       },
-      { warn: row.warn, skipWhenEmpty: row.skipWhenEmpty },
-      at,
-      signal,
-    )
-    const how = out.empty
-      ? 'nobody was online, so no countdown'
-      : `${out.warned} warning${out.warned === 1 ? '' : 's'}`
-    return { ok: true, result: `Restarted in ${out.tookSeconds}s (${how})` }
+      trim: trim && (() => trim(server)),
+    }
+    return scheduleActions.get(row.kind).run(ctx, toSpec(row), at, signal)
   }
 
   private record(row: Row, o: Outcome, userId: number | null) {
@@ -460,7 +380,7 @@ export class ScheduleService {
       this.deps.notify?.notify({
         kind,
         server: row.server,
-        title: `Scheduled ${KIND_NAMES[row.kind]} failed`,
+        title: `Scheduled ${scheduleActions.get(row.kind).noun} failed`,
         detail: `${describeTask(toSpec(row))}: ${o.result}`,
         severity: 'warning',
         link: `/servers/${row.server}/settings#schedules`,
@@ -484,18 +404,11 @@ export class ScheduleService {
 const never = new Promise<void>(() => {})
 const noop = () => {}
 
-const KIND_NAMES: Record<Row['kind'], string> = {
-  restart: 'restart',
-  command: 'command',
-  announce: 'announcement',
-  trim: 'trim',
-}
-
 function toSpec(r: Row): TaskSpec {
   return { kind: r.kind, cron: r.cron, text: r.text, warn: r.warn, skipWhenEmpty: r.skipWhenEmpty }
 }
 
-/** How early a restart or trim starts: its longest warning. */
-function leadMs(warn: number[]) {
-  return Math.max(0, ...warn) * 1000
+/** How early a task's run starts, like a restart's or trim's longest warning. */
+function leadMs(r: Row): number {
+  return scheduleActions.get(r.kind).leadMs?.(toSpec(r)) ?? 0
 }

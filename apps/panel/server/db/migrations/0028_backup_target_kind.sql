@@ -1,0 +1,1 @@
+ALTER TABLE `backup_targets` ADD `kind` text DEFAULT 's3' NOT NULL;

@@ -42,7 +42,7 @@ async function checkMinecraft(name: string) {
     .where(eq(schema.servers.name, name))
     .get()
   if (!row) throw new Error(`No server called ${name}`)
-  const loader = useLoaders()[row.loader as keyof ReturnType<typeof useLoaders>]
+  const loader = useLoaderSources().get(row.loader)
   const versions = (await loader.minecraftVersions({ includeSnapshots: false })).map((v) => v.id)
   const specs = useSpecs()
   return findMinecraftUpdate(row.mcVersion, versions, (minecraft) =>
@@ -112,6 +112,7 @@ export function useUpdates(): UpdateChecker {
       runtimes: () => installedRuntimes(useRuntimeConfig().runtimesDir),
       latestJava: (major) => latestTemurin(major),
       servers,
+      waiting: (major) => useJavaSwitches().waiting(major),
     },
     found: notifyFound,
   })

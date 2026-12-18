@@ -94,6 +94,8 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
         Params::ServerPermissions(p) => server::permissions(&p.name, ctx),
         Params::ServerDelete(p) => server::remove(&p.name, ctx),
         Params::RuntimeInstall(p) => runtime::install(p.major, ctx),
+        Params::RuntimeUpdate(p) => runtime::update(p.major, ctx),
+        Params::RuntimePrune => Ok(runtime::prune(ctx)),
         Params::SshStatus => Ok(ssh::status(ctx)),
         Params::SshSet(p) => ssh::set(p.open, p.minutes, ctx),
         Params::UpdateStatus => Ok(update::status(ctx)),

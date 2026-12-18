@@ -8,6 +8,9 @@ export interface GrantView {
 export interface Person {
   id: number
   name: string
+  /** A service account never signs in; it acts through API keys. */
+  kind: 'person' | 'service'
+  apiKeys: number
   joinedAt: string
   lastSignIn: string | null
   passkeys: number
