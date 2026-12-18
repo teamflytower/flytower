@@ -58,4 +58,4 @@ This notice appears at the bottom of every page of the website:
 ## Contact
 
 If you represent one of the projects or companies named here and have a concern about how we refer to
-you, email [hello@flytower.example](mailto:hello@flytower.example) and we will put it right.
+you, email [hello@flytower.dev](mailto:hello@flytower.dev) and we will put it right.

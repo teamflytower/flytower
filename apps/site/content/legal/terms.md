@@ -1,10 +1,10 @@
 ---
 title: Terms of Use
 description: The terms for using the Flytower website and documentation, and how they relate to the open source licence for the software.
-lastUpdated: '2026-11-15'
+lastUpdated: '2026-12-18'
 ---
 
-These terms apply when you use the Flytower website at `https://flytower.example`, including its
+These terms apply when you use the Flytower website at `https://flytower.dev`, including its
 documentation. Please read them. By using the website you agree to them. If you do not agree, please do
 not use the website.
 
@@ -13,9 +13,10 @@ not use the website.
 Flytower is an open source project run by one person, Matt Adcock, who is based in England. In these
 terms, "we", "us" and "Flytower" mean Matt. Flytower is not a company.
 
-- Email: [hello@flytower.example](mailto:hello@flytower.example)
-- Post: Flytower is run from a private home, so the postal address is not published here. Email
-  [hello@flytower.example](mailto:hello@flytower.example) and we will give it to you.
+- Email: [hello@flytower.dev](mailto:hello@flytower.dev)
+- Post: address available on request. Flytower is run from a private home, so the postal address is not
+  published here. Email [hello@flytower.dev](mailto:hello@flytower.dev) and we will give it to
+  you.
 
 Flytower is not registered for VAT.
 
@@ -60,7 +61,7 @@ You may view the website, link to it, and use what you learn from it. You must n
 - disrupt it, for example with a denial-of-service attack, or by introducing malicious code;
 - probe it for vulnerabilities, except in good faith and in a way that avoids harming the site or other
   people's data. If you find a security problem, please tell us privately at
-  [hello@flytower.example](mailto:hello@flytower.example) before telling anyone else;
+  [hello@flytower.dev](mailto:hello@flytower.dev) before telling anyone else;
 - scrape it in a way that places an unreasonable load on it. Ordinary search engine indexing is fine;
 - pretend to be us, or suggest that we endorse you when we do not.
 
@@ -89,7 +90,7 @@ modified version, make clear that it is modified, as the licence requires.
 
 ## Community spaces
 
-The project's code, issues and discussions are on GitHub and its community chat is on Discord. Those
+The project's code, issues and discussions are on GitHub, and any community chat we run is on Discord. Those
 platforms have their own terms, which apply to you when you use them. In project spaces we expect
 people to be respectful and constructive. We may remove content, or people, at our discretion to keep
 those spaces safe and useful.
@@ -162,4 +163,4 @@ using the website for business, the courts of England and Wales have exclusive j
 
 ## Contact
 
-Questions about these terms: [hello@flytower.example](mailto:hello@flytower.example).
+Questions about these terms: [hello@flytower.dev](mailto:hello@flytower.dev).

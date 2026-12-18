@@ -1,10 +1,10 @@
 ---
 title: Accessibility statement
 description: How accessible the Flytower website is, what we know does not work well yet, and how to tell us about a problem.
-lastUpdated: '2026-11-10'
+lastUpdated: '2026-12-18'
 ---
 
-We want as many people as possible to be able to use the Flytower website at `https://flytower.example`,
+We want as many people as possible to be able to use the Flytower website at `https://flytower.dev`,
 whatever their device, connection or ability. This statement says what we are aiming for, how far we
 have got, and how to tell us when something does not work for you.
 
@@ -26,35 +26,52 @@ level AA. In practice that means you should be able to:
 
 We also try to write in plain English, and to explain technical terms the first time they appear.
 
+We are not there yet on every point. The next section says where we fall short.
+
 ## How accessible the site is
 
-**[TODO: complete this section after the pre-launch accessibility check. Until then, the text below is
-a placeholder and must not be published as fact.]**
-
-This website is **[fully / partially]** compliant with WCAG 2.2 level AA.
+This website is **partially compliant** with WCAG 2.2 level AA. Most of it meets the standard, and the
+problems below are the ones we know about.
 
 Known problems:
 
-- **[List each known problem, where it occurs, and when we expect to fix it. If there are none, say
-  "We do not know of any problems at the moment."]**
+- **Low-contrast small text.** In the dark theme, some small grey captions and the comments inside code
+  samples do not have enough contrast against their background.
+- **Links shown by colour alone.** In the light theme, a few links inside paragraphs on the Sponsor and
+  Advertise pages are not underlined, so they can be hard to tell apart from the text around them.
+- **Sideways scrolling when zoomed.** At 400% zoom, or on a very narrow screen, the changelog and one
+  documentation page scroll sideways.
+- **A code box that needs a mouse.** The install command on the home page can only be scrolled with a
+  mouse or touch. The copy button beside it works from the keyboard.
+- **A small link.** The "Edit this page" link in the documentation is smaller than the recommended
+  minimum size for a tap target.
+- **No skip link.** There is no "skip to main content" link yet, so keyboard users tab through the
+  header on each page.
+
+We are tracking these in the project's
+[issue tracker](https://github.com/teamflytower/flytower/issues/335) and will remove each one from this
+list as it is fixed. We have not yet tested the site with a screen reader, so there may be problems we
+do not know about.
 
 Some content is outside our control and may not meet the same standard:
 
 - code samples and terminal output, which can be long and may need horizontal scrolling at high zoom;
 - sponsor logos and adverts supplied by other people. We ask for alternative text and reject anything
   that flashes or moves;
+- the check that keeps bots out of the mailing list form, which is provided by Cloudflare;
 - other websites we link to, such as GitHub, Ko-fi, Discord and hosting providers.
 
 ## How we test
 
-**[TODO: confirm once the checks are set up.]** We check the site in these ways:
+This statement is based on our own checks and not on an independent audit. On 18 December 2026 we:
 
-- automated checks for common accessibility errors on every page before changes are published;
-- manual checks with a keyboard only, at 400% zoom, and in both themes;
-- manual checks with a screen reader on the main pages when the design changes.
+- ran automated checks against the WCAG 2.2 level A and AA rules on 16 pages, in both the light and the
+  dark theme;
+- checked each of those pages at a width equal to 400% zoom;
+- checked the header and the legal pages with a keyboard alone.
 
-This statement was prepared on 10 November 2026. The site was last tested on **[TODO: date]** by
-**[TODO: who tested it]**.
+We repeat these checks when the design changes. This statement was first prepared on 10 November 2026
+and last updated on 18 December 2026.
 
 ## The Flytower software
 
@@ -67,7 +84,7 @@ report them in the same way.
 If you find something you cannot use, or you need information from this website in a different format,
 please tell us:
 
-- email [hello@flytower.example](mailto:hello@flytower.example);
+- email [hello@flytower.dev](mailto:hello@flytower.dev);
 - or open an issue in the [source repository](https://github.com/teamflytower/flytower/issues), if
   you are comfortable posting publicly.
 

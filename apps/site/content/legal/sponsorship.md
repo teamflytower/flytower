@@ -95,7 +95,7 @@ out of pocket by mistake, so:
 - after 14 days, tell us if something went wrong, such as a duplicate payment or the wrong amount, and
   we will do what we reasonably can to put it right.
 
-Email [hello@flytower.example](mailto:hello@flytower.example) with the platform, the date and the
+Email [hello@flytower.dev](mailto:hello@flytower.dev) with the platform, the date and the
 amount. Refunds are made through the platform you paid with, so they follow that platform's process and
 timing, and the platform may not return its own fees. Nothing here affects any legal right you have to
 cancel or to a refund.
@@ -140,4 +140,4 @@ where you live.
 
 ## Contact
 
-Questions about sponsorship or donations: [hello@flytower.example](mailto:hello@flytower.example).
+Questions about sponsorship or donations: [hello@flytower.dev](mailto:hello@flytower.dev).

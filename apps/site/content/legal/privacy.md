@@ -1,15 +1,17 @@
 ---
 title: Privacy Policy
 description: What personal data the Flytower website collects, why, who it is shared with, and the rights you have over it.
-lastUpdated: '2026-11-15'
+lastUpdated: '2026-12-18'
 ---
 
 This policy explains what personal data is collected when you use the Flytower website at
-`https://flytower.example`, sponsor the project, or get in touch, and what happens to that data.
+`https://flytower.dev`, join the mailing list, sponsor the project, or get in touch, and what happens
+to that data.
 
 The short version:
 
-- The website sets **no cookies** and has **no accounts, no advertising trackers and no mailing list**.
+- The website sets **no cookies** and has **no accounts and no advertising trackers**.
+- The mailing list is opt-in. We keep only your email address, and you can leave at any time.
 - It uses cookieless, aggregate analytics so we can see which pages are useful. You can opt out.
 - The Flytower software you install on your own server has **no telemetry**. Your server's data stays
   on your server.
@@ -21,16 +23,16 @@ Flytower is an open source project run by one person, Matt Adcock, who is based 
 policy, "we", "us" and "Flytower" mean Matt. He is the data controller for the personal data described
 here, under the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.
 
-- Email: [privacy@flytower.example](mailto:privacy@flytower.example)
-- Post: Flytower is run from a private home, so the postal address is not published here. Email
-  [privacy@flytower.example](mailto:privacy@flytower.example) and we will give it to you.
-- ICO registration: **[TODO: registration number, or remove this line if the ICO self-assessment says no fee is due]**
+- Email: [privacy@flytower.dev](mailto:privacy@flytower.dev)
+- Post: address available on request. Flytower is run from a private home, so the postal address is not
+  published here. Email [privacy@flytower.dev](mailto:privacy@flytower.dev) and we will give it
+  to you.
 
 Flytower is not a company and has no Data Protection Officer. Matt answers privacy questions himself.
 
 ## What this policy covers, and what it does not
 
-It covers this website, emails you send us, sponsorship and donations, advertising enquiries, and the
+It covers this website, the mailing list, emails you send us, sponsorship and donations, advertising enquiries, and the
 project's community spaces as far as we control them.
 
 It does **not** cover a Flytower panel that somebody else runs. Flytower is self-hosted software. The
@@ -69,7 +71,7 @@ automatically and the analytics script is never loaded.
 
 ### Cookies and similar technologies
 
-The website sets no cookies, so there is no cookie banner.
+The website sets no cookies of its own, so there is no cookie banner.
 
 It stores two small preferences in your browser's local storage, and only if you set them:
 
@@ -79,8 +81,36 @@ It stores two small preferences in your browser's local storage, and only if you
 Neither is sent to us, and neither is used to identify or track you. You can remove them by clearing
 site data in your browser. If you clear the analytics opt-out, you will need to set it again.
 
+The mailing list form has a bot check, described below. It loads only when you start to sign up, and
+while it runs it may store data in your browser that it needs to do that security job. It is not used
+for advertising or to follow you around the web.
+
 If you follow a link to another service, such as GitHub, Ko-fi, Discord or a hosting provider, that
 service may set its own cookies under its own policy.
+
+### When you join the mailing list
+
+The mailing list sends occasional news about Flytower releases. Joining is optional and nothing else
+on the website depends on it.
+
+- **What we collect.** Your email address, the date you signed up and confirmed, the wording you agreed
+  to, and how many emails we have sent you. We do not ask for your name.
+- **Confirming.** After you sign up we send one email asking you to confirm. You are only added to the
+  list once you follow the link in it. If you do not confirm within a week, your address is deleted.
+- **Lawful basis.** Your consent. You can withdraw it at any time.
+- **Leaving.** Every email has an unsubscribe link, and you can also email
+  [privacy@flytower.dev](mailto:privacy@flytower.dev). When you unsubscribe, your address is
+  deleted from the list.
+- **No tracking.** Our emails contain no tracking pixels and no tracked links, so we do not know
+  whether you opened one.
+- **Nothing else.** We do not use your address for anything other than this list, and we do not share
+  or sell it.
+
+To keep bots and abuse out, the sign-up form uses Cloudflare Turnstile, which checks signals from your
+browser to tell people from automated traffic, and we limit how many sign-up attempts one IP address
+can make in a minute. Turnstile does not see the email address you type. We rely on our legitimate
+interest in protecting the form. The list is stored in our own database on Cloudflare, and the emails
+are sent through Cloudflare.
 
 ### When you contact us
 
@@ -98,7 +128,7 @@ you automatically. Anthropic processes this data on our behalf under its commerc
 use it to train its models, and it deletes it after a short retention period, normally within 30 days.
 We rely on our legitimate interest in answering email efficiently. If you would prefer that your email
 is not processed in this way, say so in your message or email
-[privacy@flytower.example](mailto:privacy@flytower.example), and Matt will handle it by hand.
+[privacy@flytower.dev](mailto:privacy@flytower.dev), and Matt will handle it by hand.
 
 ### When you sponsor or donate
 
@@ -134,7 +164,8 @@ business records.
 
 ### Community spaces
 
-The project's source code, issues and discussions are on GitHub, and community chat is on Discord. Those
+The project's source code, issues and discussions are on GitHub, and any community chat we run is on
+Discord. Those
 services run under their own terms and privacy policies, and each is the controller of your account
 data. As maintainer and moderator, Matt can see what you post there and the public profile you post it
 under, and may moderate it. Anything you post in public issues, discussions or channels can be read by
@@ -163,14 +194,14 @@ it earned. They do not normally tell us who you are. See the
 We share personal data only with the service providers needed to run the project, and only as far as
 they need it.
 
-| Recipient                                   | What for                                                                                                 | Role                   |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Cloudflare                                  | Hosting, security and cookieless analytics for the website, and hosting, sending and receiving our email | Processor              |
-| Anthropic                                   | AI-assisted drafting of email replies                                                                    | Processor              |
-| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                     | Independent controller |
-| Ko-fi and its payment partners              | One-off donations                                                                                        | Independent controller |
-| Discord                                     | Community chat                                                                                           | Independent controller |
-| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                   | Independent controller |
+| Recipient                                   | What for                                                                                                                                          | Role                   |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list, and hosting, sending and receiving our email | Processor              |
+| Anthropic                                   | AI-assisted drafting of email replies                                                                                                             | Processor              |
+| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                              | Independent controller |
+| Ko-fi and its payment partners              | One-off donations                                                                                                                                 | Independent controller |
+| Discord                                     | Community chat                                                                                                                                    | Independent controller |
+| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                            | Independent controller |
 
 We may also disclose data if the law requires it, for example in response to a valid court order, or
 where it is needed to establish or defend a legal claim.
@@ -190,6 +221,7 @@ that applies to a particular provider.
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days. |
 | Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                               |
+| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
 | Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
 | Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
 | Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
@@ -198,8 +230,8 @@ When data is no longer needed, we delete it or make it anonymous.
 
 ## How we keep data safe
 
-The website has no accounts and no database of visitors, which is the best protection there is. For
-the data we do hold, we use reputable providers, strong unique passwords with two-factor authentication,
+The website has no accounts and keeps no record of who visits, which is the best protection there is.
+For the data we do hold, we use reputable providers, strong unique passwords with two-factor authentication,
 and we keep access to Matt alone. No system is perfectly secure. If a breach were likely to put your
 rights at risk, we would tell you and the Information Commissioner's Office as the law requires.
 
@@ -208,7 +240,7 @@ rights at risk, we would tell you and the Information Commissioner's Office as t
 The website is written for people who run Minecraft servers. It is not aimed at children, and we do not
 knowingly collect personal data from children under 13. Because younger people are interested in
 Minecraft, the site is designed to be safe for everyone by default: no accounts, no profiling, no
-behavioural advertising and no chat on the site itself. If you believe a child has sent us personal
+behavioural advertising and no chat on the site itself. The mailing list is for adults who run servers. If you believe a child has sent us personal
 data, email us and we will delete it.
 
 ## Your rights
@@ -226,7 +258,7 @@ Under UK data protection law you have the right to:
 - **withdraw consent** at any time where we rely on consent. Withdrawing it does not affect anything
   done before.
 
-To use any of these rights, email [privacy@flytower.example](mailto:privacy@flytower.example). There is
+To use any of these rights, email [privacy@flytower.dev](mailto:privacy@flytower.dev). There is
 no charge. We will reply within one month. We may need to check who you are before acting, and we will
 only ask for what we need to do that.
 
@@ -238,7 +270,7 @@ If you live in the European Economic Area, you have equivalent rights under the 
 ## Complaints
 
 If you are unhappy with how we have handled your data, please tell us first at
-[privacy@flytower.example](mailto:privacy@flytower.example). We will acknowledge your complaint within
+[privacy@flytower.dev](mailto:privacy@flytower.dev). We will acknowledge your complaint within
 30 days and tell you the outcome without undue delay.
 
 You also have the right to complain to the UK regulator at any time:
@@ -263,8 +295,8 @@ designed, so that you can make your own privacy decisions when you run it.
 - **It does make some outbound connections,** all to do the job you asked for. It checks GitHub for new
   Flytower releases. It downloads server software, mods, plugins, datapacks and Java from the sources
   you choose, such as Mojang, Fabric, PaperMC, Modrinth, Hangar, Vanilla Tweaks and Adoptium. It may
-  look up player names with Mojang's public API. It sends notifications and backups only to the
-  destinations you set up. Each of those services sees your server's IP address and handles it under its
+  look up player names and skins with Mojang's public services. It sends notifications and backups, and
+  connects to Discord, only if you set those up and only to the destinations you choose. Each of those services sees your server's IP address and handles it under its
   own privacy policy.
 - **You are the controller for your server.** If you run a server for other people, you decide what is
   collected about your players and staff, such as usernames, IP addresses in server logs and chat, and
@@ -273,11 +305,8 @@ designed, so that you can make your own privacy decisions when you run it.
 
 ## Things we might add later
 
-We have built the website so that these could be added. None of them exists today, and we will update
-this policy **before** any of them is switched on.
+Neither of these exists today, and we will update this policy **before** either is switched on.
 
-- **A mailing list.** It would be opt-in only. You would confirm your address by email before receiving
-  anything, every email would have an unsubscribe link, and your address would be used for nothing else.
 - **Opt-in telemetry in the software.** It would be off by default, switched on only by the server
   owner, limited to anonymous technical information such as version numbers, and documented field by
   field. It would never include player data.
@@ -293,4 +322,4 @@ source repository.
 
 ## Contact
 
-Questions about this policy or your data: [privacy@flytower.example](mailto:privacy@flytower.example).
+Questions about this policy or your data: [privacy@flytower.dev](mailto:privacy@flytower.dev).

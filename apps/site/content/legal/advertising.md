@@ -98,7 +98,7 @@ responsible for its advert, for the claims in it, and for holding the rights to 
 
 ### Information for advertisers
 
-To ask about advertising, email [hello@flytower.example](mailto:hello@flytower.example). In outline:
+To ask about advertising, email [hello@flytower.dev](mailto:hello@flytower.dev). In outline:
 
 - price, position, dates and the advert itself are agreed in writing by email before anything runs;
 - we report only what our cookieless analytics can show, which is aggregate figures such as page views
@@ -120,7 +120,7 @@ To ask about advertising, email [hello@flytower.example](mailto:hello@flytower.e
 ## Complaints
 
 If you think an advert or referral link on this website is misleading, is not labelled clearly, or
-breaks this policy, please email [hello@flytower.example](mailto:hello@flytower.example) and we will
+breaks this policy, please email [hello@flytower.dev](mailto:hello@flytower.dev) and we will
 look into it. You can also complain to the
 [Advertising Standards Authority](https://www.asa.org.uk/make-a-complaint.html).
 
