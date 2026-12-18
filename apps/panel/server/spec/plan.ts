@@ -189,7 +189,7 @@ function listOf(names: string[]) {
 }
 
 export async function makePlan(input: PlanInput): Promise<Plan> {
-  const { row, props, lock, spec } = input
+  const { row, spec } = input
   const changes: Change[] = []
   const problems: string[] = []
 
@@ -197,11 +197,56 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
     problems.push(`This spec is for "${spec.name}", not "${row.name}". Names can't change.`)
   }
   const server = await planServer(input, changes, problems)
-  const target = { loader: spec.loader.type, minecraft: spec.loader.minecraft }
-  const newGame = target.loader !== row.loader || target.minecraft !== row.mcVersion
-
-  // Settings.
   const settings: SettingsChange = { properties: {}, content: spec.content }
+  planBasics(input, settings, changes, problems)
+  planBackups(input, settings, changes, problems)
+  planFeatures(input, settings, changes)
+  planSchedules(input, settings, changes)
+  const content = await planContent(input, changes, problems)
+
+  const { downloads, removals, renames, nextLock, warnings } = content
+  const contentChanged = downloads.length > 0 || removals.length > 0
+  const renamesNeedRestart = renames.some((r) => r.kind !== 'datapack') || content.worldgenSwitched
+  const restart =
+    contentChanged ||
+    renamesNeedRestart ||
+    server !== undefined ||
+    settings.memoryMb !== undefined ||
+    settings.port !== undefined ||
+    Object.keys(settings.properties).length > 0
+  return {
+    server: row.name,
+    changes,
+    problems: [...new Set(problems)],
+    warnings: [...new Set(warnings)],
+    restart,
+    ...(!restart && renames.length ? { reload: true } : {}),
+    backup: contentChanged || server !== undefined,
+    downloadBytes: downloads.reduce((n, d) => n + (d.size ?? 0), 0),
+    unmanaged: input.unmanaged,
+    work: {
+      downloads,
+      ...(renames.length ? { renames } : {}),
+      removals: [...new Set(removals)],
+      lock: {
+        version: 1,
+        updatedAt: (input.now?.() ?? new Date()).toISOString(),
+        content: nextLock,
+      },
+      settings,
+      ...(server ? { server } : {}),
+    },
+  }
+}
+
+/** Display name, memory, port, address, server.properties and recovery. */
+function planBasics(
+  input: PlanInput,
+  settings: SettingsChange,
+  changes: Change[],
+  problems: string[],
+) {
+  const { row, props, spec } = input
   if (spec.displayName !== undefined && spec.displayName !== row.displayName) {
     settings.displayName = spec.displayName
     changes.push({
@@ -282,6 +327,16 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
       to: spec.recovery.restartWhenUnresponsive ? 'On' : 'Off',
     })
   }
+}
+
+/** The backup schedule, how many are kept, and where off-site copies go. */
+function planBackups(
+  input: PlanInput,
+  settings: SettingsChange,
+  changes: Change[],
+  problems: string[],
+) {
+  const { row, spec } = input
   if (spec.backups) {
     const b = spec.backups
     const same =
@@ -330,7 +385,11 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
       }
     }
   }
+}
 
+/** The public page, player stats, the web map and trim rules: each is changed whole. */
+function planFeatures(input: PlanInput, settings: SettingsChange, changes: Change[]) {
+  const { row, spec } = input
   if (spec.public) {
     const was = readPublicPage(row.publicPage)
     if (!samePublicPage(was, spec.public)) {
@@ -392,10 +451,73 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
       })
     }
   }
+}
 
-  planSchedules(input, settings, changes)
+/** The files a content change needs, and the lockfile once it's done. */
+interface ContentWork {
+  downloads: Download[]
+  removals: string[]
+  renames: Rename[]
+  nextLock: LockedItem[]
+  warnings: string[]
+  /** Datapacks switched off whose zip changes world generation. */
+  worldgenOff: string[]
+  /** Whether any datapack switched on or off changes world generation. */
+  worldgenSwitched: boolean
+}
 
-  // Content.
+/** Resolves the spec's content against the lockfile and works out the files to change. */
+async function planContent(
+  input: PlanInput,
+  changes: Change[],
+  problems: string[],
+): Promise<ContentWork> {
+  const resolved = await resolveContent(input, problems)
+  const work: ContentWork = {
+    downloads: [],
+    removals: [],
+    renames: [],
+    nextLock: [],
+    warnings: resolved.warnings,
+    worldgenOff: [],
+    worldgenSwitched: false,
+  }
+  const before = new Map(input.lock.content.map((l) => [lockedKey(l), l]))
+  await planResolved(input, resolved.items, before, work, changes, problems)
+  await keepSwitchedOff(input, resolved.items, before, work, changes)
+  for (const old of before.values()) {
+    work.removals.push(old.path)
+    changes.push({ area: 'content', action: 'remove', label: old.title, from: old.versionNumber })
+  }
+  warnAboutSwitchingOff(work)
+  return work
+}
+
+/** What switching mods and world generation datapacks off can do to a world. */
+function warnAboutSwitchingOff(work: ContentWork) {
+  const modsOff = work.renames
+    .filter((r) => !r.enable && r.kind === 'mod')
+    .map((r) => work.nextLock.find((l) => l.path === r.to)?.title ?? r.to)
+  if (modsOff.length) {
+    work.warnings.push(
+      `Switching off ${listOf(modsOff)} can lose any blocks, items or creatures ${modsOff.length === 1 ? 'it adds' : 'they add'}: Minecraft drops what it doesn't recognise when the world next loads. Take a backup first if you might switch ${modsOff.length === 1 ? 'it' : 'them'} back on.`,
+    )
+  }
+  for (const title of work.worldgenOff) {
+    work.warnings.push(
+      `${title} changes world generation. Land already made with it stays as it is, and new land may not line up at the edges.`,
+    )
+  }
+}
+
+/**
+ * Resolves the spec's content for the loader and Minecraft version it asks for, keeping the
+ * locked builds unless they're being upgraded.
+ */
+async function resolveContent(input: PlanInput, problems: string[]) {
+  const { row, lock, spec } = input
+  const target = { loader: spec.loader.type, minecraft: spec.loader.minecraft }
+  const newGame = target.loader !== row.loader || target.minecraft !== row.mcVersion
   const accepts: readonly string[] = ACCEPTS[target.loader]
   for (const item of spec.content) {
     const kind = item.kind
@@ -420,40 +542,50 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
     hangar: input.hangar,
   })
   problems.push(...resolved.problems)
-  const warnings = resolved.warnings
   for (const item of resolved.items) {
     if (!accepts.includes(item.kind)) {
       problems.push(`${item.title} is a ${item.kind}, which a ${target.loader} server can't run.`)
     }
   }
 
-  const before = new Map(lock.content.map((l) => [lockedKey(l), l]))
-  const downloads: Download[] = []
-  const removals: string[] = []
-  const renames: Rename[] = []
-  const nextLock: LockedItem[] = []
-  /** Datapacks switched off whose zip changes world generation. */
-  const worldgenOff: string[] = []
-  let worldgenSwitched = false
-  const rename = async (
-    from: LockedItem,
-    item: { title: string },
-    enable: boolean,
-    note?: string,
-  ) => {
-    renames.push({ from: from.path, to: pathWhen(from.path, enable), kind: from.kind, enable })
-    changes.push({
-      area: 'content',
-      action: enable ? 'enable' : 'disable',
-      label: item.title,
-      note,
-    })
-    if (from.kind === 'datapack' && (await input.isWorldgen?.(from.path))) {
-      worldgenSwitched = true
-      if (!enable) worldgenOff.push(item.title)
-    }
+  return resolved
+}
+
+type Resolved = Awaited<ReturnType<typeof resolveAll>>['items'][number]
+
+/** Switches a file on or off by renaming it. */
+async function switchFile(
+  input: PlanInput,
+  work: ContentWork,
+  changes: Change[],
+  from: LockedItem,
+  item: { title: string },
+  enable: boolean,
+  note?: string,
+) {
+  work.renames.push({ from: from.path, to: pathWhen(from.path, enable), kind: from.kind, enable })
+  changes.push({
+    area: 'content',
+    action: enable ? 'enable' : 'disable',
+    label: item.title,
+    note,
+  })
+  if (from.kind === 'datapack' && (await input.isWorldgen?.(from.path))) {
+    work.worldgenSwitched = true
+    if (!enable) work.worldgenOff.push(item.title)
   }
-  for (const item of resolved.items) {
+}
+
+/** Each resolved item: kept, switched, reinstalled, updated or added. Takes it out of `before`. */
+async function planResolved(
+  input: PlanInput,
+  items: Resolved[],
+  before: Map<string, LockedItem>,
+  work: ContentWork,
+  changes: Change[],
+  problems: string[],
+) {
+  for (const item of items) {
     const base = `${contentDir(item.kind, input.levelName)}/${item.filename}`
     if (!isContentPath(base)) {
       problems.push(
@@ -487,8 +619,17 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
     }
     if (old && old.versionId === item.versionId && pathWhen(old.path, true) === base) {
       if (await input.exists(old.path)) {
-        nextLock.push({ ...withState(old, item.enabled), requiredBy: item.requiredBy })
-        if (old.path !== path) await rename(old, item, item.enabled, item.asked ? undefined : note)
+        work.nextLock.push({ ...withState(old, item.enabled), requiredBy: item.requiredBy })
+        if (old.path !== path)
+          await switchFile(
+            input,
+            work,
+            changes,
+            old,
+            item,
+            item.enabled,
+            item.asked ? undefined : note,
+          )
         continue
       }
       changes.push({
@@ -499,7 +640,7 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
         note: item.enabled ? 'The file is missing' : 'The file is missing; it stays switched off',
       })
     } else if (old) {
-      removals.push(old.path)
+      work.removals.push(old.path)
       const switched = (old.enabled !== false) !== item.enabled
       changes.push({
         area: 'content',
@@ -527,14 +668,25 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
         `${byHand} is already there, added by hand. Remove it first, or leave ${item.title} out.`,
       )
     }
-    downloads.push({ ...item, path, requiredBy: item.requiredBy })
-    nextLock.push(locked)
+    work.downloads.push({ ...item, path, requiredBy: item.requiredBy })
+    work.nextLock.push(locked)
   }
+}
 
-  // A switched-off item with nothing to resolve to (say, no build for a new Minecraft yet)
-  // keeps its old file, and so do dependencies only it needs, until it's switched on or removed.
-  const failedOff = spec.content.filter(
-    (c) => !isEnabled(c) && !resolved.items.some((i) => i.asked && askedFor(c, i)),
+/**
+ * A switched-off item with nothing to resolve to (say, no build for a new Minecraft yet) keeps
+ * its old file, and so do dependencies only it needs, until it's switched on or removed. Takes
+ * them out of `before`.
+ */
+async function keepSwitchedOff(
+  input: PlanInput,
+  items: Resolved[],
+  before: Map<string, LockedItem>,
+  work: ContentWork,
+  changes: Change[],
+) {
+  const failedOff = input.spec.content.filter(
+    (c) => !isEnabled(c) && !items.some((i) => i.asked && askedFor(c, i)),
   )
   const kept = new Set<LockedItem>()
   for (const old of before.values()) if (failedOff.some((c) => askedFor(c, old))) kept.add(old)
@@ -551,62 +703,10 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
   }
   for (const old of kept) {
     before.delete(lockedKey(old))
-    nextLock.push(withState(old, false))
+    work.nextLock.push(withState(old, false))
     if (old.enabled !== false && (await input.exists(old.path))) {
-      await rename(old, old, false)
+      await switchFile(input, work, changes, old, old, false)
     }
-  }
-
-  for (const old of before.values()) {
-    removals.push(old.path)
-    changes.push({ area: 'content', action: 'remove', label: old.title, from: old.versionNumber })
-  }
-
-  const modsOff = renames
-    .filter((r) => !r.enable && r.kind === 'mod')
-    .map((r) => nextLock.find((l) => l.path === r.to)?.title ?? r.to)
-  if (modsOff.length) {
-    warnings.push(
-      `Switching off ${listOf(modsOff)} can lose any blocks, items or creatures ${modsOff.length === 1 ? 'it adds' : 'they add'}: Minecraft drops what it doesn't recognise when the world next loads. Take a backup first if you might switch ${modsOff.length === 1 ? 'it' : 'them'} back on.`,
-    )
-  }
-  for (const title of worldgenOff) {
-    warnings.push(
-      `${title} changes world generation. Land already made with it stays as it is, and new land may not line up at the edges.`,
-    )
-  }
-
-  const contentChanged = downloads.length > 0 || removals.length > 0
-  const renamesNeedRestart = renames.some((r) => r.kind !== 'datapack') || worldgenSwitched
-  const restart =
-    contentChanged ||
-    renamesNeedRestart ||
-    server !== undefined ||
-    settings.memoryMb !== undefined ||
-    settings.port !== undefined ||
-    Object.keys(settings.properties).length > 0
-  return {
-    server: row.name,
-    changes,
-    problems: [...new Set(problems)],
-    warnings: [...new Set(warnings)],
-    restart,
-    ...(!restart && renames.length ? { reload: true } : {}),
-    backup: contentChanged || server !== undefined,
-    downloadBytes: downloads.reduce((n, d) => n + (d.size ?? 0), 0),
-    unmanaged: input.unmanaged,
-    work: {
-      downloads,
-      ...(renames.length ? { renames } : {}),
-      removals: [...new Set(removals)],
-      lock: {
-        version: 1,
-        updatedAt: (input.now?.() ?? new Date()).toISOString(),
-        content: nextLock,
-      },
-      settings,
-      ...(server ? { server } : {}),
-    },
   }
 }
 
