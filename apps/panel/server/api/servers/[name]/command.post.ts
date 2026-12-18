@@ -19,7 +19,7 @@ const Body = z.object({
  */
 export default defineEventHandler(async (event) => {
   await requireServerPermission(event, 'console.command')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { name } = await getValidatedRouterParams(event, Params.parse)
   const { command } = await readValidatedBody(event, Body.parse)
   findServer(name)

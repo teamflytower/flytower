@@ -1,5 +1,8 @@
 import type { H3Event } from 'h3'
-import { mayManageAccess, PeopleError } from '../auth/people'
+import { eq } from 'drizzle-orm'
+import { schema } from '../db'
+import { can } from '../../shared/permissions'
+import { currentGrants, mayGrant, mayManageAccess, PeopleError } from '../auth/people'
 
 /** Runs a people change, turning PeopleError into the right HTTP answer. */
 export function peopleCall<T>(fn: () => T): T {
@@ -28,4 +31,47 @@ export function requireAccessManager(event: H3Event, server: string) {
       statusMessage: "You can't change who has access to this server.",
     })
   }
+}
+
+/**
+ * Whose keys this request may see and change: the person's own, or (with Manage people) a
+ * service account's or anyone's. Making keys for a service account also needs the standing
+ * to change what it can do, so nobody borrows access they couldn't hand out themselves.
+ */
+export async function requireKeyOwner(event: H3Event, ownerId: number | undefined, making = false) {
+  const { session, access } = await requireSignedIn(event)
+  const self = session.user.id
+  if (ownerId === undefined || ownerId === self) return { self, ownerId: self, access }
+  if (!can(access, 'people.manage')) {
+    throw createError({ statusCode: 403, statusMessage: "You can't manage other people's keys." })
+  }
+  const db = useDb()
+  const owner = db.select().from(schema.users).where(eq(schema.users.id, ownerId)).get()
+  if (!owner) throw createError({ statusCode: 404, statusMessage: 'No such person.' })
+  if (making) {
+    if (owner.kind !== 'service') {
+      throw createError({
+        statusCode: 403,
+        statusMessage: 'People make their own keys, under Your account.',
+      })
+    }
+    if (!currentGrants(db, ownerId).every((g) => mayGrant(db, access, g))) {
+      throw createError({
+        statusCode: 403,
+        statusMessage: "You can't make keys for a service account with more access than you.",
+      })
+    }
+  }
+  return { self, ownerId, access }
+}
+
+/** A member's name, for Activity. */
+export function ownerName(id: number): string | null {
+  return (
+    useDb()
+      .select({ name: schema.users.name })
+      .from(schema.users)
+      .where(eq(schema.users.id, id))
+      .get()?.name ?? null
+  )
 }
