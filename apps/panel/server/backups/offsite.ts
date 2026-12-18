@@ -430,25 +430,24 @@ export class OffsiteService {
     }
     let bytes: number
     try {
-      let body = await store.get(row.offsiteKey)
-      if (identity) {
-        try {
-          body = await decryptStream(body, identity)
-        } catch (err) {
-          throw new DecryptError(err)
-        }
-      }
-      bytes = await Bun.write(partial, new Response(body))
+      bytes = await download(store, row.offsiteKey, identity, partial)
     } catch (err) {
       await Bun.file(partial)
         .delete()
         .catch(() => {})
-      if (err instanceof DecryptError || (identity && !isNetworkError(err))) {
+      if (err instanceof DecryptError) {
         throw new OffsiteError(
           "The off-site copy couldn't be decrypted. It may have been changed or cut short in storage, or made with a different key.",
         )
       }
-      throw new OffsiteError(`Downloading the off-site copy failed: ${explain(err)}`)
+      if (err instanceof LocalError) {
+        throw new OffsiteError(
+          `Saving the downloaded copy on this machine failed: ${explain(err.cause)}`,
+        )
+      }
+      throw new OffsiteError(
+        `Downloading the off-site copy failed: ${explain(err instanceof SourceError ? err.cause : err)}`,
+      )
     }
     if (bytes !== row.bytes) {
       await Bun.file(partial)
@@ -460,17 +459,104 @@ export class OffsiteService {
   }
 }
 
+/** Errors from the bucket, the decryptor and this machine's disk, told apart by where they came from. */
+class SourceError extends Error {
+  constructor(cause: unknown) {
+    super('reading the copy failed', { cause })
+  }
+}
 class DecryptError extends Error {
   constructor(cause: unknown) {
     super('decryption failed', { cause })
   }
 }
+class LocalError extends Error {
+  constructor(cause: unknown) {
+    super('writing the copy failed', { cause })
+  }
+}
 
-function isNetworkError(err: unknown) {
-  const e = err as { code?: string; message?: string; name?: string }
-  return /AccessDenied|InvalidAccessKeyId|SignatureDoesNotMatch|Forbidden|NoSuch|NotFound|ECONN|ENOTFOUND|ConnectionRefused|Unable to connect|fetch failed|S3Error/i.test(
-    `${e.code ?? ''} ${e.name ?? ''} ${e.message ?? String(err)}`,
-  )
+/** The bucket's stream, with any error it raises tagged as the bucket's. */
+function tagSource(s: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = s.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull(c) {
+      try {
+        const { done, value } = await reader.read()
+        if (done) c.close()
+        else c.enqueue(value)
+      } catch (err) {
+        c.error(new SourceError(err))
+      }
+    },
+    cancel(reason) {
+      return reader.cancel(reason)
+    },
+  })
+}
+
+/**
+ * Streams an object to `path` (through the decryptor when there's an identity) and returns
+ * the bytes written. Throws a SourceError, DecryptError or LocalError.
+ */
+async function download(
+  store: ObjectStore,
+  key: string,
+  identity: string | null,
+  path: string,
+): Promise<number> {
+  let body: ReadableStream<Uint8Array>
+  try {
+    body = tagSource(await store.get(key))
+  } catch (err) {
+    throw new SourceError(err)
+  }
+  // Anything that isn't the bucket's own error, from here on, is the decryptor's.
+  const fromStream = (err: unknown) =>
+    err instanceof SourceError ? err : identity ? new DecryptError(err) : new SourceError(err)
+  if (identity) {
+    try {
+      body = await decryptStream(body, identity)
+    } catch (err) {
+      throw fromStream(err)
+    }
+  }
+  const reader = body.getReader()
+  let sink: Bun.FileSink
+  try {
+    sink = Bun.file(path).writer()
+  } catch (err) {
+    await reader.cancel().catch(() => {})
+    throw new LocalError(err)
+  }
+  let bytes = 0
+  try {
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try {
+        chunk = await reader.read()
+      } catch (err) {
+        throw fromStream(err)
+      }
+      if (chunk.done) break
+      try {
+        await sink.write(chunk.value)
+      } catch (err) {
+        throw new LocalError(err)
+      }
+      bytes += chunk.value.byteLength
+    }
+    try {
+      await sink.end()
+    } catch (err) {
+      throw new LocalError(err)
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => {})
+    await Promise.resolve(sink.end()).catch(() => {})
+    throw err
+  }
+  return bytes
 }
 
 /** A store backed by Bun's S3 client. */

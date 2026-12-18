@@ -206,6 +206,63 @@ describe('backup encryption', () => {
     expect(readFileSync(join(second.dir, 'survival', b.file), 'utf8')).toBe('precious world')
   })
 
+  it('keeps the first key when two requests make one at once', async () => {
+    const { keys } = panel()
+    const [a, b, c] = await Promise.all([keys.ensure(), keys.ensure(), keys.ensure()])
+    expect(new Set([a.publicKey, b.publicKey, c.publicKey]).size).toBe(1)
+    expect([a, b, c].filter((r) => r.made)).toHaveLength(1)
+    expect(keys.state()!.publicKey).toBe(a.publicKey)
+    // An import racing a made key doesn't replace it either.
+    const other = panel()
+    await other.keys.ensure()
+    const fresh = panel()
+    const [made, imported] = await Promise.allSettled([
+      fresh.keys.ensure(),
+      fresh.keys.import(await other.keys.kit('x')),
+    ])
+    const kept = fresh.keys.state()!.publicKey
+    if (imported.status === 'rejected') {
+      expect(made.status === 'fulfilled' && made.value.publicKey).toBe(kept)
+    } else {
+      expect(kept).toBe(other.keys.state()!.publicKey)
+    }
+  })
+
+  it('tells a failed download or a full disk apart from a bad copy', async () => {
+    const { offsite, backup, row, bucket, useTarget, dir } = panel()
+    const { id } = await offsite.addTarget({ ...input, encrypt: true })
+    useTarget(id)
+    const b = backup('survival-1.tar.zst', 'y'.repeat(200_000))
+    offsite.queue(b)
+    await offsite.kick()
+    const path = join(dir, 'survival', 'survival-1.tar.zst')
+    await Bun.file(path).delete()
+
+    // The connection drops part way through.
+    const get = bucket.store.get
+    bucket.store.get = async (key) => {
+      const all = new Uint8Array(await new Response(await get(key)).arrayBuffer())
+      let sent = false
+      return new ReadableStream<Uint8Array>({
+        pull(c) {
+          if (!sent) {
+            sent = true
+            c.enqueue(all.subarray(0, 100_000))
+          } else c.error(new Error('socket hang up'))
+        },
+      })
+    }
+    await expect(offsite.fetch(row(b.id))).rejects.toThrow(
+      'Downloading the off-site copy failed: socket hang up',
+    )
+    expect(existsSync(`${path}.download`)).toBe(false)
+    bucket.store.get = get
+
+    // This machine can't write the file.
+    mkdirSync(`${path}.download`)
+    await expect(offsite.fetch(row(b.id))).rejects.toThrow('Saving the downloaded copy')
+  })
+
   it('never replaces a key, and rejects text without one', async () => {
     const { keys } = panel()
     await expect(keys.import('hello')).rejects.toThrow("doesn't contain a backup key")

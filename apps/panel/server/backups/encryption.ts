@@ -6,7 +6,7 @@
  * the settings table and only used to restore a copy on this machine.
  */
 import { Decrypter, Encrypter, generateHybridIdentity, identityToRecipient } from 'age-encryption'
-import type { DbOrTx } from '../db'
+import { schema, type DbOrTx } from '../db'
 import { getSetting, setSetting } from '../settings'
 
 /** What's stored under the `backups.key` setting. */
@@ -84,13 +84,27 @@ export class BackupKeys {
     if (k) return { publicKey: k.publicKey, made: false }
     const secret = await generateHybridIdentity()
     const publicKey = await identityToRecipient(secret)
-    setSetting(this.deps.db, 'backups.key', {
+    const stored = this.storeOnce({
       publicKey,
       secretSealed: await this.deps.seal(secret),
       createdAt: this.now().toISOString(),
       kitAt: null,
     })
-    return { publicKey, made: true }
+    // Another call may have made one while this one awaited: the first key stays.
+    return { publicKey: stored.publicKey, made: stored.publicKey === publicKey }
+  }
+
+  /**
+   * Writes the key only if there is none, then returns whatever is stored. The key must never
+   * change once made, since copies may already be encrypted to it.
+   */
+  private storeOnce(value: StoredBackupKey): StoredBackupKey {
+    this.deps.db
+      .insert(schema.settings)
+      .values({ key: 'backups.key', value })
+      .onConflictDoNothing()
+      .run()
+    return this.stored()!
   }
 
   /** The recipient, or null if no key has been made yet. */
@@ -137,7 +151,7 @@ export class BackupKeys {
       )
     }
     const at = this.now().toISOString()
-    setSetting(this.deps.db, 'backups.key', {
+    const stored = this.storeOnce({
       publicKey,
       secretSealed: await this.deps.seal(secret),
       createdAt: at,
@@ -145,6 +159,11 @@ export class BackupKeys {
       kitAt: at,
       imported: true,
     })
+    if (stored.publicKey !== publicKey) {
+      throw new KeyError(
+        'This panel already has a backup key. Copies made with it would become unreadable, so it is never replaced.',
+      )
+    }
     return this.state()!
   }
 }
