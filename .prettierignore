@@ -7,3 +7,5 @@ bun.lock
 **/migrations.gen.ts
 **/.wrangler
 protocol/schema.json
+**/.agents/skills
+**/skills-lock.json
