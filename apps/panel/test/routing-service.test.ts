@@ -6,6 +6,7 @@ import type { RouteTable } from '@flytower/protocol'
 import { openDb, schema, type Db } from '../server/db'
 import { MOD_FILE } from '../server/routing/files'
 import { Routing, RoutingError } from '../server/routing/service'
+import { setSetting } from '../server/settings'
 import type { StatusMap } from '../server/jobs/status'
 
 let db: Db
@@ -179,6 +180,7 @@ describe('Routing', () => {
       expect(await routing.waiting(status(false))).toEqual({
         port: 25565,
         servers: [{ name: 'survival', displayName: 'Survival' }],
+        known: true,
       })
     })
 
@@ -186,12 +188,20 @@ describe('Routing', () => {
       statuses = { survival: 'active' }
       await routing.enable(25565)
       since = new Date(Date.now() + 1000)
-      expect(await routing.waiting(status(false))).toEqual({ port: 25565, servers: [] })
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: true,
+      })
     })
 
     test('a stopped server holds nothing', async () => {
       await routing.enable(25565)
-      expect(await routing.waiting(status(false))).toEqual({ port: 25565, servers: [] })
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: true,
+      })
     })
 
     test('nothing while listening, off, or talking to an older router', async () => {
@@ -200,6 +210,18 @@ describe('Routing', () => {
       expect(await routing.waiting(status(true))).toBeNull()
       expect(await routing.waiting(status())).toBeNull()
       expect(await routing.waiting(null)).toBeNull()
+    })
+
+    test('routing turned on before moved servers were recorded is not known', async () => {
+      await routing.enable(25565)
+      const older = { ...routing.settings() }
+      delete older.moved
+      setSetting(db, 'router', older)
+      expect(await routing.waiting(status(false))).toEqual({
+        port: 25565,
+        servers: [],
+        known: false,
+      })
     })
 
     test('turning routing off forgets the moved servers', async () => {

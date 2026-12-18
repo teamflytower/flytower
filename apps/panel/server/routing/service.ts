@@ -52,6 +52,11 @@ export interface RouterWaiting {
   port: number
   /** Servers moved off the port that haven't restarted since, so most likely still hold it. */
   servers: { name: string; displayName: string }[]
+  /**
+   * False when routing was turned on before the panel kept a record of moved servers, so an
+   * empty list doesn't rule out a server that hasn't restarted since.
+   */
+  known: boolean
 }
 
 /** A server moved off the router's port when routing was turned on. */
@@ -285,7 +290,7 @@ export class Routing {
       if (since && since.getTime() >= Date.parse(m.at)) continue
       servers.push({ name: m.name, displayName: names.get(m.name) ?? m.name })
     }
-    return { port: settings.port, servers }
+    return { port: settings.port, servers, known: settings.moved !== undefined }
   }
 
   /** The servers that read real addresses now, and those that will after a restart. */

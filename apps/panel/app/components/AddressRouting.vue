@@ -23,7 +23,11 @@ interface RouterState {
     listening?: boolean
   } | null
   /** Set while the router can't take its port yet (#323). */
-  waiting: { port: number; servers: { name: string; displayName: string }[] } | null
+  waiting: {
+    port: number
+    servers: { name: string; displayName: string }[]
+    known: boolean
+  } | null
   addresses: { name: string; real: boolean; afterRestart: boolean }[]
 }
 interface Moved {
@@ -83,7 +87,31 @@ watch(
     recheck = setTimeout(() => void refresh(), 3000)
   },
 )
-onBeforeUnmount(() => recheck && clearTimeout(recheck))
+// With no server to blame there's no event to wait for, so check every few seconds for up to
+// two minutes, then leave it to the Check again button.
+let checks = 0
+let poll: ReturnType<typeof setInterval> | null = null
+function stopPolling() {
+  if (poll) clearInterval(poll)
+  poll = null
+}
+watch(
+  () => !!data.value?.waiting && !data.value.waiting.servers.length,
+  (unexplained) => {
+    stopPolling()
+    if (!unexplained || !import.meta.client) return
+    checks = 0
+    poll = setInterval(() => {
+      if (++checks > 24) return stopPolling()
+      void refresh()
+    }, 5000)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => {
+  if (recheck) clearTimeout(recheck)
+  stopPolling()
+})
 
 function waitingTitle(w: NonNullable<RouterState['waiting']>) {
   const names = w.servers.map((s) => s.displayName)
@@ -96,6 +124,8 @@ function waitingDescription(w: NonNullable<RouterState['waiting']>) {
     return "It moves off at its next restart. Until then, players can't join through the router."
   if (w.servers.length)
     return "They move off at their next restart. Until then, players can't join through the router."
+  if (!w.known)
+    return "It may be a server that hasn't restarted since routing was turned on, or another program on this machine. Players can't join through the router until the port is free; the router takes it by itself as soon as it is."
   return "Something else on this machine is using the port. Players can't join through the router until it stops; the router takes the port by itself as soon as it is free."
 }
 
@@ -194,7 +224,15 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
             :title="waitingTitle(data.waiting)"
             :description="waitingDescription(data.waiting)"
           >
-            <template v-if="data.waiting.servers.some((s) => can('server.power', s.name))" #actions>
+            <template #actions>
+              <UButton
+                label="Check again"
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="refresh()"
+              />
               <UButton
                 v-for="s in data.waiting.servers.filter((x) => can('server.power', x.name))"
                 :key="s.name"
