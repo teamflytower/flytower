@@ -66,15 +66,14 @@ fn str(p: &Path) -> &str {
 }
 
 fn java_home(ctx: &Context, major: i64) -> Result<PathBuf, AgentError> {
-    let home = Path::new(&ctx.paths.runtimes).join(format!("temurin-{major}"));
-    if home.join("bin").join("java").exists() {
-        Ok(home)
-    } else {
-        Err(AgentError::new(
-            ErrorCode::Failed,
-            format!("Java {major} is not installed; run runtime.install first"),
-        ))
-    }
+    super::runtime::current(ctx, major)
+        .map(|b| b.home)
+        .ok_or_else(|| {
+            AgentError::new(
+                ErrorCode::Failed,
+                format!("Java {major} is not installed; run runtime.install first"),
+            )
+        })
 }
 
 /// Brings the systemd template up to date when the agent starts, so servers made by an older
@@ -388,9 +387,7 @@ mod tests {
     impl Setup {
         fn new(answers: Vec<(&str, crate::exec::ExecResult)>) -> Self {
             let root = TempRoot::new("server");
-            let java = Path::new(&root.paths.runtimes).join("temurin-25/bin");
-            fs::create_dir_all(&java).unwrap();
-            fs::write(java.join("java"), "").unwrap();
+            crate::handlers::testing::fake_java(&root.paths.runtimes, "temurin-25", "25.0.1+8");
             Self {
                 fake: Fake::new(answers),
                 root,
@@ -590,12 +587,13 @@ mod tests {
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
         let err = configure("survival", None, None, Some(21), &s.ctx()).unwrap_err();
         assert!(err.message.contains("Java 21 is not installed"));
-        let java = Path::new(&s.root.paths.runtimes).join("temurin-21/bin");
-        fs::create_dir_all(&java).unwrap();
-        fs::write(java.join("java"), "").unwrap();
+        // The newest build of a major is the one servers get.
+        let runtimes = &s.root.paths.runtimes;
+        crate::handlers::testing::fake_java(runtimes, "temurin-21", "21.0.5+11");
+        crate::handlers::testing::fake_java(runtimes, "temurin-21.0.6+7", "21.0.6+7");
         configure("survival", None, None, Some(21), &s.ctx()).unwrap();
         let env = fs::read_to_string(s.path("etc/servers/survival.env")).unwrap();
-        assert!(env.contains(&format!("JAVA_HOME={}/temurin-21", s.root.paths.runtimes)));
+        assert!(env.contains(&format!("JAVA_HOME={runtimes}/temurin-21.0.6+7\n")));
         assert!(env.contains("HEAP_MB=6144"));
     }
 
