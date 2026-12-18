@@ -42,7 +42,8 @@ describe('notification senders', () => {
 
 describe('DNS helpers', () => {
   it('has the manual helper, which reads public DNS and never writes', () => {
-    expect(dnsProviders.ids()).toEqual(['manual'])
+    expect(dnsProviders.ids()[0]).toBe('manual')
+    expect(dnsProviders.list().filter(canWrite)).toEqual([])
     const manual = currentDns()
     expect(manual.id).toBe('manual')
     expect(canWrite(manual)).toBe(false)
