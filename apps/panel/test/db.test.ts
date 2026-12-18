@@ -1,7 +1,9 @@
 import { Database } from 'bun:sqlite'
 import { describe, expect, it } from 'bun:test'
+import { readdir } from 'node:fs/promises'
 import { eq } from 'drizzle-orm'
 import { migrate, openDb, schema } from '../server/db'
+import { migrationTag } from '../server/db/migration-tags'
 import { migrations } from '../server/db/migrations.gen'
 
 const fresh = () => openDb(':memory:')
@@ -28,12 +30,27 @@ describe('database', () => {
   })
 
   it('bundled migrations match the SQL files on disk', async () => {
-    for (const m of migrations) {
-      const onDisk = await Bun.file(
-        new URL(`../server/db/migrations/${m.tag}.sql`, import.meta.url),
-      ).text()
+    const dir = new URL('../server/db/migrations/', import.meta.url)
+    const folders = (await readdir(dir, { withFileTypes: true }))
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()
+    expect(migrations.map((m) => m.tag)).toEqual(folders.map((_, i) => migrationTag(folders, i)))
+    for (const [i, m] of migrations.entries()) {
+      const onDisk = await Bun.file(new URL(`${folders[i]}/migration.sql`, dir)).text()
       expect(m.sql).toBe(onDisk)
     }
+  })
+
+  it('keeps the tags installs recorded before Drizzle v1', () => {
+    expect(migrations[0]!.tag).toBe('0000_init')
+    expect(migrations[27]!.tag).toBe('0027_api_keys')
+  })
+
+  it('records migrations made after Drizzle v1 under their folder name', () => {
+    const folders = ['20261218170003_api_keys', '20270101000000_later']
+    expect(migrationTag(['x', ...folders], 1)).toBe('0001_api_keys')
+    expect(migrationTag(folders, 1)).toBe('20270101000000_later')
   })
 
   it('cascades a user delete to passkeys and recovery codes', () => {
