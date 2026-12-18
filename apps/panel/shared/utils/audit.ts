@@ -305,6 +305,12 @@ export function describeAudit(
       return `Changed the notification channel ${str(d.name)}`
     case 'notify.channel.remove':
       return `Removed the notification channel ${str(d.name)}`
+    case 'notify.personal.add':
+      return `Added their own notification channel ${str(d.name)}`
+    case 'notify.personal.edit':
+      return `Changed their own notification channel ${str(d.name)}`
+    case 'notify.personal.remove':
+      return `Removed their own notification channel ${str(d.name)}`
     case 'discord.connect':
       return `Connected the Discord app ${str(d.name)}`
     case 'discord.disconnect':

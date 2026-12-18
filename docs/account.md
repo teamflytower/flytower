@@ -56,6 +56,7 @@ Click your name at the bottom of the sidebar to open **Your account**:
 - **Profile**: change your name (it shows in Activity and on Access) and pick **Appearance**: light, dark or system. Your choice is saved for you, so it follows you to every device. The sun and moon button in the sidebar switches too.
 - **Date and time**, also on Profile: choose a 24-hour or 12-hour **Clock**, a **Date order** (day first, month first, or year first like 2026-12-09) and a **Time zone**. Each starts as **Automatic**, which uses your browser's own settings. They change every date and time in the panel, from Activity to backups and schedules, and they're saved for you like Appearance. New schedules start in your chosen time zone.
 - **Your passkeys** and **recovery codes**, as above.
+- **Notifications**: your own alerts, to your Discord or your phone with ntfy, for the servers you can see. See [Notifications: just for you](notifications.md#just-for-you).
 - **Sign out everywhere else**: for a lost phone or a shared computer. Every other browser signed in as you is signed out on its next click; this one stays signed in. It asks for your passkey.
 
 ## This browser

@@ -284,6 +284,35 @@ export const notifyChannels = sqliteTable(
 )
 
 /**
+ * A person's own notification destinations (#141): a Discord webhook or an ntfy topic, sealed
+ * like `notify_channels`. Only events about servers the owner can see are sent to them.
+ */
+export const userNotifyChannels = sqliteTable(
+  'user_notify_channels',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    kind: text('kind', { enum: ['discord', 'ntfy'] }).notNull(),
+    urlSealed: text('url_sealed').notNull(),
+    /** ntfy access token. */
+    secretSealed: text('secret_sealed'),
+    target: text('target').notNull(),
+    events: text('events', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    /** Server names; empty means every server the owner can see. */
+    servers: text('servers', { mode: 'json' }).$type<string[]>().notNull().default([]),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+    lastSentAt: integer('last_sent_at', { mode: 'timestamp_ms' }),
+    lastError: text('last_error'),
+    lastErrorAt: integer('last_error_at', { mode: 'timestamp_ms' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('user_notify_channels_name').on(t.userId, t.name)],
+)
+
+/**
  * What has been sent, so the same alert isn't repeated within its quiet period and a "back to
  * normal" message follows a problem. Keyed by kind and server, e.g. `backup.failed:survival`.
  */

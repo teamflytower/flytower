@@ -201,6 +201,18 @@ export const docAnchors = {
     route: '/account',
     kind: 'button',
   },
+  'account.notifications': {
+    label: 'Notifications',
+    route: '/account',
+    kind: 'card',
+    icon: 'i-lucide-bell',
+  },
+  'account.notifications-add': {
+    label: 'Add channel',
+    route: '/account',
+    kind: 'button',
+    icon: 'i-lucide-plus',
+  },
 
   // Mods, plugins and datapacks
   'content.add': {
