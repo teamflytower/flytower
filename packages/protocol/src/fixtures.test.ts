@@ -69,6 +69,11 @@ describe('fixtures against the Zod schemas', () => {
     expect(mine.some((l) => l.kind === 'result')).toBe(true)
   })
 
+  // A result the agent sends is checked before it goes, so each verb shows one being refused.
+  it.each(verbNames.map((v) => [v]))('cover %s with a refused result line', (v) => {
+    expect(verbLines.some((l) => l.verb === v && l.kind === 'result' && !l.valid)).toBe(true)
+  })
+
   it.each(subscriptionNames.map((s) => [s]))(
     'cover %s with a valid params, result and event line',
     (s) => {

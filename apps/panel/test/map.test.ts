@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
@@ -356,6 +356,36 @@ describe('parseReport', () => {
       ms: 5,
       firstError: null,
     })
+  })
+})
+
+// The same run the Rust tests make with the real binary (crates/flytower-map/tests/render.rs).
+describe('the shared flytower-map fixture', () => {
+  const fixture = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../protocol/fixtures/map-render.json'), 'utf8'),
+  ) as {
+    args: string[]
+    stdout: string
+    stderr: string[]
+    report: Record<string, unknown>
+    progress: { done: number; total: number }[]
+  }
+
+  it('is the command line the panel runs for a full pass', async () => {
+    const { service, runs, root } = setup({ palette: 'fails' })
+    await service.sync('survival')
+    await service.draw('survival', { full: true })
+    const world = join(root, 'servers', 'survival', 'world')
+    const run = runs.at(-1)!
+    const out = run[run.indexOf('--out') + 1]!
+    expect(run.map((a) => (a === world ? '{world}' : a === out ? '{out}' : a))).toEqual(
+      fixture.args,
+    )
+  })
+
+  it('reads what flytower-map prints', () => {
+    expect(parseReport(fixture.stdout)).toMatchObject({ ...fixture.report, ms: 0 })
+    expect(fixture.stderr.map(parseProgress)).toEqual(fixture.progress)
   })
 })
 

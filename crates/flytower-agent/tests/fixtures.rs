@@ -54,6 +54,7 @@ fn envelope() {
 #[test]
 fn verbs() {
     let mut seen = BTreeSet::new();
+    let mut refused_results = BTreeSet::new();
     for f in fixtures("verbs.jsonl") {
         let verb = f["verb"].as_str().unwrap();
         let valid = f["valid"].as_bool().unwrap();
@@ -70,9 +71,15 @@ fn verbs() {
         assert_eq!(got, valid, "{}", label(&f));
         if valid {
             seen.insert((verb.to_string(), kind.to_string()));
+        } else if kind == "result" {
+            refused_results.insert(verb.to_string());
         }
     }
     for verb in VERBS {
+        assert!(
+            refused_results.contains(verb),
+            "no refused result line for {verb}"
+        );
         for kind in ["params", "result"] {
             assert!(
                 seen.contains(&(verb.to_string(), kind.to_string())),

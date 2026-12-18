@@ -34,12 +34,15 @@
 {"verb":"service.start","kind":"params","valid":true,"value":{"server":"survival"}}
 {"verb":"service.start","kind":"params","valid":false,"note":"server is required","value":{}}
 {"verb":"service.start","kind":"result","valid":true,"value":{}}
+{"verb":"service.start","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"service.stop","kind":"params","valid":true,"value":{"server":"survival"}}
 {"verb":"service.stop","kind":"params","valid":false,"note":"too short","value":{"server":"a"}}
 {"verb":"service.stop","kind":"result","valid":true,"value":{}}
+{"verb":"service.stop","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"service.restart","kind":"params","valid":true,"value":{"server":"survival"}}
 {"verb":"service.restart","kind":"params","valid":false,"note":"underscores are not allowed","value":{"server":"has_underscore"}}
 {"verb":"service.restart","kind":"result","valid":true,"value":{}}
+{"verb":"service.restart","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"runtime.install","kind":"params","valid":true,"value":{"vendor":"temurin","major":21}}
 {"verb":"runtime.install","kind":"params","valid":false,"note":"only Temurin","value":{"vendor":"zulu","major":21}}
 {"verb":"runtime.install","kind":"params","valid":false,"note":"Java 7 is too old","value":{"vendor":"temurin","major":7}}
@@ -61,14 +64,17 @@
 {"verb":"server.create","kind":"params","valid":false,"note":"under 512 MB","value":{"name":"survival","port":25565,"memoryMb":256,"javaMajor":21}}
 {"verb":"server.create","kind":"params","valid":false,"note":"memory must be an integer","value":{"name":"survival","port":25565,"memoryMb":4096.5,"javaMajor":21}}
 {"verb":"server.create","kind":"result","valid":true,"value":{"directory":"/srv/flytower/servers/survival","user":"mc-survival","unit":"flytower-mc@survival.service"}}
+{"verb":"server.create","kind":"result","valid":false,"note":"the unit is missing","value":{"directory":"/srv/flytower/servers/survival","user":"mc-survival"}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","memoryMb":6144}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","port":25566,"javaMajor":25}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"nothing to change (a refinement, not in schema.json)","value":{"name":"survival"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"unknown key","value":{"name":"survival","memoryMb":4096,"flags":"-XX:+Danger"}}
 {"verb":"server.configure","kind":"result","valid":true,"value":{}}
+{"verb":"server.configure","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"server.permissions","kind":"params","valid":true,"value":{"name":"survival"}}
 {"verb":"server.permissions","kind":"params","valid":false,"note":"name is required","value":{}}
 {"verb":"server.permissions","kind":"result","valid":true,"value":{}}
+{"verb":"server.permissions","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"ssh.status","kind":"params","valid":true,"value":{}}
 {"verb":"ssh.status","kind":"result","valid":true,"value":{"open":true,"ports":[22],"closesAt":"2026-11-10T13:00:00Z","firewall":true}}
 {"verb":"ssh.status","kind":"result","valid":true,"value":{"open":false,"ports":[],"closesAt":null,"firewall":false}}
@@ -79,6 +85,7 @@
 {"verb":"ssh.set","kind":"params","valid":false,"note":"minutes only applies when opening (a refinement, not in schema.json)","value":{"open":false,"minutes":10}}
 {"verb":"ssh.set","kind":"params","valid":false,"note":"over a day","value":{"open":true,"minutes":1441}}
 {"verb":"ssh.set","kind":"result","valid":true,"value":{"open":true,"ports":[22],"closesAt":"2026-11-10T13:00:00Z","firewall":true}}
+{"verb":"ssh.set","kind":"result","valid":false,"note":"ports must be numbers","value":{"open":true,"ports":["22"],"closesAt":null,"firewall":true}}
 {"verb":"update.status","kind":"params","valid":true,"value":{}}
 {"verb":"update.status","kind":"result","valid":true,"value":{"current":"1.2.0","releases":["1.1.0","1.2.0"],"last":null}}
 {"verb":"update.status","kind":"result","valid":true,"value":{"current":"1.2.0","releases":["1.2.0"],"last":{"state":"rolled-back","from":"1.1.0","to":"1.2.0","reason":"the panel didn't answer","at":"2026-11-10T12:00:00Z","manual":false}}}
@@ -93,6 +100,7 @@
 {"verb":"update.rollback","kind":"params","valid":true,"value":{"version":"1.1.0"}}
 {"verb":"update.rollback","kind":"params","valid":false,"note":"version is required","value":{}}
 {"verb":"update.rollback","kind":"result","valid":true,"value":{"started":true}}
+{"verb":"update.rollback","kind":"result","valid":false,"note":"started is always true","value":{"started":false}}
 {"verb":"update.status","kind":"result","valid":true,"note":"a pull request build running","value":{"current":"1.6.0-pr.360.3","releases":["1.5.2","1.6.0-pr.360.3"],"last":null,"experiment":{"build":"pr-360","version":"1.6.0-pr.360.3","from":"1.5.2","since":"2026-12-18T12:00:00Z"}}}
 {"verb":"update.status","kind":"result","valid":true,"note":"a build installed by hand has no copy","value":{"current":"1.6.0-pr.360.3","releases":["1.6.0-pr.360.3"],"last":null,"experiment":{"build":"pr-360","version":"1.6.0-pr.360.3","from":null,"since":null}}}
 {"verb":"update.try","kind":"params","valid":true,"value":{"build":"pr-360"}}
@@ -101,13 +109,16 @@
 {"verb":"update.try","kind":"params","valid":false,"note":"no path tricks","value":{"build":"pr-1/../../v1.0.0"}}
 {"verb":"update.try","kind":"params","valid":false,"note":"no leading zero","value":{"build":"pr-012"}}
 {"verb":"update.try","kind":"result","valid":true,"value":{"started":true}}
+{"verb":"update.try","kind":"result","valid":false,"note":"started must be there","value":{}}
 {"verb":"update.leave","kind":"params","valid":true,"value":{"version":"1.6.0-beta.2"}}
 {"verb":"update.leave","kind":"params","valid":false,"note":"version is required","value":{}}
 {"verb":"update.leave","kind":"result","valid":true,"value":{"started":true}}
+{"verb":"update.leave","kind":"result","valid":false,"note":"started is always true","value":{"started":false}}
 {"verb":"server.delete","kind":"params","valid":true,"value":{"name":"survival"}}
 {"verb":"server.delete","kind":"params","valid":false,"note":"unknown key","value":{"name":"survival","force":true}}
 {"verb":"server.delete","kind":"result","valid":true,"value":{"archivedTo":"/var/lib/flytower/archive/survival-2026-11-10.tar.zst"}}
 {"verb":"server.delete","kind":"result","valid":true,"value":{"archivedTo":null}}
+{"verb":"server.delete","kind":"result","valid":false,"note":"archivedTo must be there, even when null","value":{}}
 {"verb":"disk.usage","kind":"params","valid":true,"value":{"servers":["survival","creative"],"system":true}}
 {"verb":"disk.usage","kind":"params","valid":true,"note":"only servers","value":{"servers":["survival"],"system":false}}
 {"verb":"disk.usage","kind":"params","valid":false,"note":"a path, not a server name","value":{"servers":["../etc"],"system":false}}
@@ -126,6 +137,7 @@
 {"verb":"disk.clean-apt","kind":"params","valid":true,"value":{}}
 {"verb":"disk.clean-apt","kind":"params","valid":false,"note":"takes nothing","value":{"all":true}}
 {"verb":"disk.clean-apt","kind":"result","valid":true,"value":{"freedBytes":0}}
+{"verb":"disk.clean-apt","kind":"result","valid":false,"note":"freedBytes can't be negative","value":{"freedBytes":-1}}
 {"verb":"disk.prune-flytower","kind":"params","valid":true,"value":{}}
 {"verb":"disk.prune-flytower","kind":"params","valid":false,"note":"can't name releases","value":{"keep":["1.2.0"]}}
 {"verb":"disk.prune-flytower","kind":"result","valid":true,"value":{"freedBytes":45000000,"removed":["1.1.0"]}}
@@ -134,10 +146,13 @@
 {"verb":"server.expose","kind":"params","valid":false,"note":"public is required","value":{"name":"survival","port":25566}}
 {"verb":"server.expose","kind":"params","valid":false,"note":"ports below 1024 need root","value":{"name":"survival","port":80,"public":true}}
 {"verb":"server.expose","kind":"result","valid":true,"value":{}}
+{"verb":"server.expose","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"router.enable","kind":"params","valid":true,"value":{"port":25565}}
 {"verb":"router.enable","kind":"params","valid":false,"note":"the port is required","value":{}}
 {"verb":"router.enable","kind":"params","valid":false,"note":"unknown key","value":{"port":25565,"listen":"0.0.0.0"}}
 {"verb":"router.enable","kind":"result","valid":true,"value":{}}
+{"verb":"router.enable","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
 {"verb":"router.disable","kind":"params","valid":true,"value":{}}
 {"verb":"router.disable","kind":"params","valid":false,"note":"unknown key","value":{"port":25565}}
 {"verb":"router.disable","kind":"result","valid":true,"value":{}}
+{"verb":"router.disable","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}

@@ -458,3 +458,58 @@ fn the_command_prints_json() {
     assert_eq!(missing.status.code(), Some(1));
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The run pinned in `protocol/fixtures/map-render.json`, which the panel's tests read back:
+/// the arguments the panel passes, and exactly what comes out on stdout and stderr.
+#[test]
+fn the_command_matches_the_shared_fixture() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../protocol/fixtures/map-render.json");
+    let fixture: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+
+    let root = scratch("fixture");
+    let world_dir = root.join("world");
+    fs::create_dir_all(world_dir.join("region")).unwrap();
+    fs::write(
+        world_dir.join("region/r.0.0.mca"),
+        region_file(&[(0, 2, zlib(&overworld_chunk()))], 1),
+    )
+    .unwrap();
+    let out = root.join("out");
+    let args: Vec<std::ffi::OsString> = fixture["args"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| match a.as_str().unwrap() {
+            "{world}" => world_dir.clone().into_os_string(),
+            "{out}" => out.clone().into_os_string(),
+            other => other.into(),
+        })
+        .collect();
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_flytower-map"))
+        .args(&args)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    let stdout = String::from_utf8(run.stdout).unwrap();
+    let (before, after) = stdout.split_once("\"ms\":").expect("stdout has ms");
+    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+    let stdout = format!("{before}\"ms\":0{}", &after[digits..]);
+    assert_eq!(stdout, fixture["stdout"].as_str().unwrap());
+
+    let stderr = String::from_utf8(run.stderr).unwrap();
+    let wanted: Vec<&str> = fixture["stderr"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l.as_str().unwrap())
+        .collect();
+    assert_eq!(stderr.lines().collect::<Vec<_>>(), wanted);
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,0 +1,18 @@
+{
+  "note": "One `flytower-map render` run as the panel makes it (server/map/service.ts): a world with one region holding one chunk, drawn in full. `{world}` and `{out}` stand for the folders; `ms` in stdout is set to 0. The Rust tests run the real binary and compare its output; the panel's tests read stdout with parseReport and stderr with parseProgress.",
+  "args": ["render", "--world", "{world}", "--out", "{out}", "--progress", "--full"],
+  "stdout": "{\"version\":1,\"dimensions\":[{\"id\":\"minecraft:overworld\",\"regions\":1,\"drawn\":1,\"unchanged\":0,\"removed\":0,\"chunks\":1,\"errors\":0,\"firstError\":null}],\"ms\":0}\n",
+  "stderr": ["progress 0 1", "progress 1 1"],
+  "report": {
+    "drawn": 1,
+    "unchanged": 0,
+    "removed": 0,
+    "chunks": 1,
+    "errors": 0,
+    "firstError": null
+  },
+  "progress": [
+    { "done": 0, "total": 1 },
+    { "done": 1, "total": 1 }
+  ]
+}
