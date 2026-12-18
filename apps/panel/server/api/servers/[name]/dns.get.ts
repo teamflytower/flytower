@@ -1,4 +1,5 @@
-import { checkRecords, expectedRecords, machineAddresses, publicLookup } from '../../../dns'
+import { checkRecords, expectedRecords, machineAddresses } from '../../../dns'
+import { currentDns } from '../../../dns-providers'
 import { isRouted } from '../../../routing/table'
 
 /** The DNS records this server's hostname needs, and whether public DNS has them. */
@@ -13,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const routed = isRouted(router, server)
   const port = routed ? router.port : server.port
   const expected = expectedRecords(server.hostname, port, machine)
-  const lookup = publicLookup()
+  const lookup = currentDns().lookup()
   try {
     const records = await checkRecords(expected, lookup)
     // An SRV record left from before sends players to a port that's now closed.
