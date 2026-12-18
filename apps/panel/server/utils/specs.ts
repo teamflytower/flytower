@@ -55,6 +55,8 @@ export function useSpecs(): SpecService {
     offsiteTargets: () => useOffsite().targets(),
     offsiteChanged: (name) => useOffsite().queueServer(name),
     stopped: (name) => useConsole().forget(name),
+    command: (name, command) =>
+      useConsole().command(name, command, { echo: false, timeoutMs: 30_000 }),
   })
   return service
 }

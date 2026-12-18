@@ -12,7 +12,15 @@ export default defineEventHandler(async (event) => {
   const { planId } = await readValidatedBody(event, Body.parse)
   const needs = specs.planNeeds(name, planId)
   if (needs) requireSpecChange(event, name, needs)
-  const { jobId } = await specHttp(() => specs.apply(name, planId))
-  audit(user.id, 'server.apply', name, { planId, jobId })
+  const { jobId, changes } = await specHttp(() => specs.apply(name, planId))
+  // What was switched on or off, so the audit log says who did it without the plan.
+  const switched = changes
+    .filter((c) => c.action === 'disable' || c.action === 'enable')
+    .map((c) => `${c.action === 'enable' ? 'switched on' : 'switched off'} ${c.label}`)
+  audit(user.id, 'server.apply', name, {
+    planId,
+    jobId,
+    ...(switched.length ? { switched } : {}),
+  })
   return { jobId }
 })

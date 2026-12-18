@@ -269,8 +269,14 @@ export function describeAudit(
       ].filter(Boolean)
       return bits.length ? `Changed ${t}: ${bits.join(', ')}` : `Changed ${t}'s resources`
     }
-    case 'server.apply':
-      return `Applied a plan to ${t}`
+    case 'server.apply': {
+      const switched = Array.isArray(d.switched) ? d.switched.map(str).filter(Boolean) : []
+      if (!switched.length) return `Applied a plan to ${t}`
+      const shown =
+        switched.length > 3 ? [...switched.slice(0, 3), `${switched.length - 3} more`] : switched
+      const text = listText(shown)
+      return `${text.charAt(0).toUpperCase()}${text.slice(1)} on ${t}`
+    }
     case 'backup.create':
       return `Backed up ${t}${d.note ? ` (${str(d.note)})` : ''}`
     case 'backup.delete':

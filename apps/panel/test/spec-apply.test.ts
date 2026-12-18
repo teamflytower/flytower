@@ -238,6 +238,7 @@ function setup(
   const calls: string[] = []
   const statsChanges: { name: string; before: unknown }[] = []
   const mapSyncs: string[] = []
+  const commands: string[] = []
   const agent = (async (verb: Verb, params: unknown) => {
     calls.push(verb === 'server.configure' ? `${verb} ${JSON.stringify(params)}` : verb)
     if (verb === 'service.status') return { active: state, since: null }
@@ -304,6 +305,10 @@ function setup(
       },
     },
     sleep: async () => {},
+    command: async (_n, command) => {
+      commands.push(command)
+      return ''
+    },
   })
   const spec = (extra: Partial<ServerSpecInput> = {}) =>
     ServerSpec.parse({
@@ -311,7 +316,7 @@ function setup(
       loader: { type: opts.loader ?? 'fabric', minecraft: '26.3' },
       ...extra,
     })
-  return { db, dir, service, calls, snapshots, spec, scheduled, statsChanges, mapSyncs }
+  return { db, dir, service, calls, snapshots, spec, scheduled, statsChanges, mapSyncs, commands }
 }
 
 describe('plan', () => {
@@ -736,6 +741,289 @@ describe('apply', () => {
   })
 })
 
+describe('switching content off and on', () => {
+  /** Installs content, then returns a helper that plans and applies a new list. */
+  async function installed(
+    content: ServerSpecInput['content'],
+    opts: { running?: boolean; loader?: 'fabric' | 'paper' } = {},
+  ) {
+    const t = setup(opts)
+    const first = await t.service.plan('survival', t.spec({ content }))
+    expect(await (await t.service.apply('survival', first.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    t.calls.length = 0
+    t.snapshots.length = 0
+    return t
+  }
+
+  it('keeps enabled: false and drops enabled: true', () => {
+    const s = ServerSpec.parse({
+      name: 'survival',
+      loader: { type: 'fabric', minecraft: '26.3' },
+      content: [
+        { modrinth: 'lithium', enabled: true },
+        { modrinth: 'chunky', enabled: false },
+      ],
+    })
+    expect(s.content).toEqual([{ modrinth: 'lithium' }, { modrinth: 'chunky', enabled: false }])
+  })
+
+  it('switches a mod off by renaming it, with no download or backup, then a restart', async () => {
+    const { service, spec, dir, calls, snapshots } = await installed([{ modrinth: 'lithium' }], {
+      running: true,
+    })
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'lithium', enabled: false }] }),
+    )
+    expect(plan.problems).toEqual([])
+    expect(plan.changes).toEqual([
+      { area: 'content', action: 'disable', label: 'Lithium', note: undefined },
+    ])
+    expect(plan.warnings[0]).toContain('Switching off Lithium can lose any blocks')
+    expect(plan).toMatchObject({ backup: false, restart: true, downloadBytes: 0 })
+    expect(plan.reload).toBeUndefined()
+    expect(await (await service.apply('survival', plan.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(existsSync(join(dir, 'mods', 'lithium-0.19.jar'))).toBe(false)
+    expect(readFileSync(join(dir, 'mods', 'lithium-0.19.jar.disabled'), 'utf8')).toBe(
+      'lithium@0.19',
+    )
+    expect(snapshots).toEqual([])
+    expect(calls).toContain('service.stop')
+    const lock = await readLock(dir)
+    expect(lock.content).toMatchObject([
+      { slug: 'lithium', path: 'mods/lithium-0.19.jar.disabled', enabled: false },
+    ])
+
+    // Not hand-added, and nothing more to do.
+    expect((await service.content('survival')).unmanaged).toEqual([])
+    expect((await service.content('survival')).items).toMatchObject([{ enabled: false }])
+    const same = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'lithium', enabled: false }] }),
+    )
+    expect(same.changes).toEqual([])
+
+    // And back on.
+    const back = await service.plan('survival', spec({ content: [{ modrinth: 'lithium' }] }))
+    expect(back.changes).toEqual([
+      { area: 'content', action: 'enable', label: 'Lithium', note: undefined },
+    ])
+    expect(back.warnings).toEqual([])
+    await (
+      await service.apply('survival', back.id)
+    ).done
+    expect(existsSync(join(dir, 'mods', 'lithium-0.19.jar'))).toBe(true)
+    expect((await readLock(dir)).content[0]).not.toHaveProperty('enabled')
+  })
+
+  it('switches dependencies off with what needs them', async () => {
+    const { service, spec, dir } = await installed([{ modrinth: 'chunky' }])
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'chunky', enabled: false }] }),
+    )
+    expect(plan.problems).toEqual([])
+    expect(plan.changes.map((c) => [c.action, c.label, c.note])).toEqual([
+      ['disable', 'Chunky', undefined],
+      ['disable', 'Fabric API', 'Switched off with Chunky'],
+    ])
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(existsSync(join(dir, 'mods', 'fabric-api-0.100.jar.disabled'))).toBe(true)
+  })
+
+  it("won't switch off something a switched-on item needs", async () => {
+    const { service, spec } = await installed([{ modrinth: 'chunky' }, { modrinth: 'fabric-api' }])
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'chunky' }, { modrinth: 'fabric-api', enabled: false }] }),
+    )
+    expect(plan.problems).toEqual([
+      'Fabric API is switched off, but Chunky needs it. Switch Chunky off too, or keep Fabric API on.',
+    ])
+  })
+
+  it('adds an item switched off, and leaves out client-only warnings for it', async () => {
+    const { service, spec, dir } = setup()
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'voxy', enabled: false }] }),
+    )
+    expect(plan.warnings).toEqual([])
+    expect(plan.changes).toMatchObject([{ action: 'add', label: 'Voxy', note: 'Switched off' }])
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(existsSync(join(dir, 'mods', 'voxy-0.2.jar.disabled'))).toBe(true)
+    // Switching it on brings the warning back.
+    const on = await service.plan('survival', spec({ content: [{ modrinth: 'voxy' }] }))
+    expect(on.warnings[0]).toContain('client-only')
+  })
+
+  it('reloads datapacks on a running server instead of restarting', async () => {
+    const { service, spec, dir, calls, commands } = await installed([{ modrinth: 'terralith' }], {
+      running: true,
+    })
+    const off = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    expect(off).toMatchObject({ restart: false, reload: true, backup: false })
+    expect(await (await service.apply('survival', off.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(existsSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip.disabled'))).toBe(true)
+    expect(calls).not.toContain('service.stop')
+    expect(commands).toEqual(['reload'])
+
+    commands.length = 0
+    const on = await service.plan('survival', spec({ content: [{ modrinth: 'terralith' }] }))
+    await (
+      await service.apply('survival', on.id)
+    ).done
+    expect(commands).toEqual(['reload', 'datapack enable "file/terralith-2.5.zip"'])
+  })
+
+  it('off while running, on while stopped: nothing is left switched off by name', async () => {
+    const { service, spec, dir, commands, calls } = await installed([{ modrinth: 'terralith' }], {
+      running: true,
+    })
+    const off = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    await (
+      await service.apply('survival', off.id)
+    ).done
+    // Renamed, then reloaded: never `datapack disable`, which level.dat would remember.
+    expect(commands).toEqual(['reload'])
+    // Stop it, as someone would from the Overview.
+    await service['deps'].agent('service.stop', { server: 'survival' })
+    commands.length = 0
+    calls.length = 0
+    const on = await service.plan('survival', spec({ content: [{ modrinth: 'terralith' }] }))
+    expect(await (await service.apply('survival', on.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(commands).toEqual([])
+    expect(calls).not.toContain('service.start')
+    expect(existsSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip'))).toBe(true)
+  })
+
+  it('a rename that fails changes nothing on disk or on the running server', async () => {
+    const { service, spec, dir, commands } = await installed([{ modrinth: 'terralith' }], {
+      running: true,
+    })
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    // Something appears under the switched-off name after the plan was made.
+    writeFileSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip.disabled'), 'by hand')
+    const final = await (await service.apply('survival', plan.id)).done
+    expect(final).toMatchObject({ state: 'failed' })
+    expect(final.message).toContain('is already there')
+    expect(readFileSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip'), 'utf8')).toBe(
+      'terralith@2.5',
+    )
+    expect((await readLock(dir)).content[0]).not.toHaveProperty('enabled')
+    expect(commands).toEqual([])
+  })
+
+  it('restarts for a datapack that changes world generation, and says why', async () => {
+    const { service, spec, dir } = await installed([{ modrinth: 'terralith' }])
+    // Make the installed file a real pack with world generation.
+    const src = mkdtempSync(join(tmpdir(), 'ft-wg-'))
+    writeFileSync(join(src, 'noise.json'), '{}')
+    await writeZip(
+      [entry('data/terralith/worldgen/noise.json', join(src, 'noise.json'))],
+      join(dir, 'world', 'datapacks', 'terralith-2.5.zip'),
+    )
+    const plan = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    expect(plan.restart).toBe(true)
+    expect(plan.reload).toBeUndefined()
+    expect(plan.warnings).toEqual([
+      'Terralith changes world generation. Land already made with it stays as it is, and new land may not line up at the edges.',
+    ])
+  })
+
+  it('a running Paper server reloads with minecraft:reload, never Bukkit reload', async () => {
+    const { service, spec, commands } = await installed(
+      [{ modrinth: 'terralith', enabled: false }],
+      { running: true, loader: 'paper' },
+    )
+    const on = await service.plan('survival', spec({ content: [{ modrinth: 'terralith' }] }))
+    await (
+      await service.apply('survival', on.id)
+    ).done
+    expect(commands[0]).toBe('minecraft:reload')
+  })
+
+  it('updates switched-off items for a new Minecraft, and keeps them when there is no build', async () => {
+    const { service, dir } = await installed([
+      { modrinth: 'lithium', enabled: false },
+      { modrinth: 'chunky', enabled: false },
+    ])
+    writeFileSync(join(dir, 'server.jar'), 'old')
+    const plan = await service.plan(
+      'survival',
+      ServerSpec.parse({
+        name: 'survival',
+        loader: { type: 'fabric', minecraft: '26.4' },
+        content: [
+          { modrinth: 'lithium', enabled: false },
+          { modrinth: 'chunky', enabled: false },
+        ],
+      }),
+    )
+    // Chunky has no build for 26.4: a warning, and its files stay.
+    expect(plan.problems).toEqual([])
+    expect(plan.warnings).toEqual([
+      "Chunky has no version for Minecraft 26.4 (it's switched off, so it's kept as it is).",
+    ])
+    expect(plan.changes.filter((c) => c.area === 'content')).toEqual([
+      {
+        area: 'content',
+        action: 'update',
+        label: 'Lithium',
+        from: '0.19',
+        to: '0.20',
+        note: 'Stays switched off',
+      },
+    ])
+    expect(await (await service.apply('survival', plan.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(existsSync(join(dir, 'mods', 'lithium-0.20.jar.disabled'))).toBe(true)
+    expect(existsSync(join(dir, 'mods', 'chunky-1.4.jar.disabled'))).toBe(true)
+    expect(existsSync(join(dir, 'mods', 'fabric-api-0.100.jar.disabled'))).toBe(true)
+    expect((await readLock(dir)).content.map((l) => l.path)).toEqual([
+      'mods/chunky-1.4.jar.disabled',
+      'mods/fabric-api-0.100.jar.disabled',
+      'mods/lithium-0.20.jar.disabled',
+    ])
+  })
+
+  it('refuses an item whose file is there by hand under either name', async () => {
+    const { service, spec, dir } = setup()
+    mkdirSync(join(dir, 'mods'), { recursive: true })
+    writeFileSync(join(dir, 'mods', 'lithium-0.19.jar.disabled'), 'by hand')
+    expect((await service.content('survival')).unmanaged).toEqual([
+      { path: 'mods/lithium-0.19.jar.disabled', kind: 'mod', disabled: true },
+    ])
+    const plan = await service.plan('survival', spec({ content: [{ modrinth: 'lithium' }] }))
+    expect(plan.problems[0]).toContain('mods/lithium-0.19.jar.disabled is already there')
+  })
+})
+
 describe('version and loader changes', () => {
   const on = (minecraft: string, type: 'vanilla' | 'fabric' = 'fabric', version?: string) =>
     ServerSpec.parse({
@@ -1071,6 +1359,18 @@ describe('background update check', () => {
     expect(await service.problemsAt('survival', '26.4')).toEqual([])
     expect(modrinthCalls[0]).toBe('bulk 26.4 any')
     expect(modrinthCalls).toContain('resolve carpet')
+  })
+
+  it('a switched-off item with no build does not make a newer Minecraft not ready', async () => {
+    const { service, spec } = setup()
+    await install(
+      service,
+      spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky', enabled: false }] }),
+    )
+    expect(await service.problemsAt('survival', '26.4')).toEqual([])
+    // The bulk check leaves it out, so the plan decides (and only warns).
+    expect(modrinthCalls[0]).toBe('bulk 26.4 any')
+    expect(modrinthCalls).toContain('resolve chunky')
   })
 
   it('lets the plan confirm a Minecraft version every item has a build for', async () => {
