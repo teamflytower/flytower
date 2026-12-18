@@ -7,6 +7,7 @@ import type {
   ContentRef,
   ContentTarget,
   ContentVersion,
+  LatestVersion,
   ResolvedContent,
 } from './content.ts'
 import { ACCEPTS } from './content.ts'
@@ -63,8 +64,18 @@ interface Version {
 const CHANNEL_RANK = { release: 0, beta: 1, alpha: 2 } as const
 
 /** Loaders to ask Modrinth for. Datapacks are their own "loader" there. */
-const loadersFor = (kind: ContentKind, target: ContentTarget) =>
+export const loadersFor = (kind: ContentKind, target: Pick<ContentTarget, 'loader'>) =>
   kind === 'datapack' ? ['datapack'] : kind === 'plugin' ? PLUGIN_LOADERS : [target.loader]
+
+/** Most hashes sent in one bulk update request. */
+const HASHES_PER_REQUEST = 500
+/** Most ids asked for in one bulk project or version request, to keep URLs short. */
+const IDS_PER_REQUEST = 100
+
+const chunks = <T>(list: T[], size: number) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
+    list.slice(i * size, (i + 1) * size),
+  )
 
 /** Plugin platforms whose plugins run on Paper. */
 export const PLUGIN_LOADERS = ['paper', 'bukkit', 'spigot', 'purpur']
@@ -87,24 +98,33 @@ export function modrinthProvider(
 ): ContentProvider {
   const cache = cached<unknown>(10 * 60_000)
 
-  async function get<T>(path: string): Promise<T | null> {
-    return cache(path, async () => {
-      let res: Response
-      try {
-        res = await fetchImpl(`${api}${path}`, {
-          headers: { 'user-agent': USER_AGENT, accept: 'application/json' },
-          signal: AbortSignal.timeout(20_000),
-        })
-      } catch {
-        throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
-      }
-      if (res.status === 404) return null
-      if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
-      if (!res.ok)
-        throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
-      return res.json()
-    }) as Promise<T | null>
+  async function request<T>(path: string, body?: unknown): Promise<T | null> {
+    let res: Response
+    try {
+      res = await fetchImpl(`${api}${path}`, {
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: 'application/json',
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(20_000),
+      })
+    } catch {
+      throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
+    }
+    if (res.status === 404) return null
+    if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
+    if (!res.ok) throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
+    return res.json() as Promise<T>
   }
+
+  function get<T>(path: string): Promise<T | null> {
+    return cache(path, () => request<T>(path)) as Promise<T | null>
+  }
+
+  /** Puts an answer in the cache, as if `path` had just been fetched. */
+  const seed = (path: string, value: unknown) => void cache(path, () => Promise.resolve(value))
 
   async function project(idOrSlug: string): Promise<Project> {
     if (!/^[\w.-]{1,64}$/.test(idOrSlug))
@@ -234,6 +254,55 @@ export function modrinthProvider(
         published: v.date_published,
         minecraft: v.game_versions,
       }))
+    },
+
+    async latestByHashes(hashes, { loaders, minecraft, channels }) {
+      const out = new Map<string, LatestVersion>()
+      const unique = [...new Set(hashes)].filter((h) => /^[0-9a-f]{128}$/.test(h))
+      for (const batch of chunks(unique, HASHES_PER_REQUEST)) {
+        const res = await request<Record<string, Version>>('/version_files/update', {
+          hashes: batch,
+          algorithm: 'sha512',
+          loaders,
+          game_versions: [minecraft],
+          ...(channels ? { version_types: channels } : {}),
+        })
+        for (const hash of batch) {
+          const v = res?.[hash]
+          if (!v) continue
+          // Keep the version too, so a plan that picks it fetches nothing more.
+          seed(`/version/${v.id}`, v)
+          out.set(hash, {
+            projectId: v.project_id,
+            versionId: v.id,
+            versionNumber: v.version_number,
+            channel: v.version_type,
+          })
+        }
+      }
+      return out
+    },
+
+    async prime({ projects, versions }) {
+      const ok = (id: string) => /^[\w.-]{1,64}$/.test(id)
+      try {
+        for (const batch of chunks([...new Set(projects)].filter(ok), IDS_PER_REQUEST)) {
+          const q = new URLSearchParams({ ids: JSON.stringify(batch) })
+          for (const p of (await request<Project[]>(`/projects?${q}`)) ?? []) {
+            seed(`/project/${p.id}`, p)
+            seed(`/project/${p.slug}`, p)
+          }
+        }
+        for (const batch of chunks([...new Set(versions)].filter(ok), IDS_PER_REQUEST)) {
+          const q = new URLSearchParams({ ids: JSON.stringify(batch) })
+          for (const v of (await request<Version[]>(`/versions?${q}`)) ?? []) {
+            seed(`/version/${v.id}`, v)
+          }
+        }
+      } catch (err) {
+        // Only an optimisation: the plan fetches what's missing one by one.
+        if (!(err instanceof ProviderError)) throw err
+      }
     },
 
     async resolve(ref: ContentRef, target: ContentTarget): Promise<ResolvedContent> {
