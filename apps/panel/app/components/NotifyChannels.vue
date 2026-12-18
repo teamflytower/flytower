@@ -190,8 +190,49 @@ async function remove() {
   }
 }
 
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+async function setPaused(c: ChannelView, paused: boolean) {
+  try {
+    await withElevation(() =>
+      $fetch<unknown>(`/api/system/notify/${c.id}` as string, {
+        method: 'PUT',
+        body: {
+          name: c.name,
+          kind: c.kind,
+          events: c.events,
+          servers: c.servers,
+          enabled: !paused,
+        },
+      }),
+    )
+    toast.add({ title: paused ? `Paused ${c.name}` : `Resumed ${c.name}`, color: 'success' })
+    refresh()
+  } catch (err) {
+    toast.add({ title: "Couldn't change it", description: errorMessage(err), color: 'error' })
+  }
+}
+
+/** A channel's actions, for right-click (#106); the row's buttons do the same. */
+function rowMenu(c: ChannelView) {
+  return [
+    [
+      { label: 'Send a test', icon: 'i-lucide-send', onSelect: () => void sendTest(c) },
+      { label: 'Edit', icon: 'i-lucide-pencil', onSelect: () => edit(c) },
+      c.enabled
+        ? { label: 'Pause', icon: 'i-lucide-pause', onSelect: () => void setPaused(c, true) }
+        : { label: 'Resume', icon: 'i-lucide-play', onSelect: () => void setPaused(c, false) },
+    ],
+    [
+      {
+        label: 'Remove…',
+        icon: 'i-lucide-trash-2',
+        color: 'error' as const,
+        onSelect: () => (removing.value = c),
+      },
+    ],
+  ]
+}
+
+const when = (iso: string) => formatDateTime(iso)
 
 function summary(c: ChannelView) {
   const n = c.events.length
@@ -202,22 +243,35 @@ function summary(c: ChannelView) {
 </script>
 
 <template>
-  <UCard class="max-w-3xl" data-e2e="notify-channels">
+  <UCard data-e2e="notify-channels" data-doc="system.notifications">
     <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 class="font-medium">Notifications</h2>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <h2 class="text-base font-semibold">Notifications</h2>
           <p class="mt-1 text-sm text-muted">
             Hear about failed backups, a filling disk and new versions without watching the panel.
             Send them to Discord, to your phone with ntfy, or anywhere as JSON.
           </p>
         </div>
-        <UButton icon="i-lucide-plus" label="Add channel" @click="add" />
+        <UButton
+          icon="i-lucide-plus"
+          label="Add channel"
+          class="shrink-0 self-start"
+          data-doc="notifications.add"
+          @click="add"
+        />
       </div>
     </template>
 
     <ul v-if="channels?.length" class="divide-y divide-default">
-      <li v-for="c in channels" :key="c.id" class="flex items-center justify-between gap-4 py-2">
+      <ActionTarget
+        v-for="c in channels"
+        :key="c.id"
+        as="li"
+        :items="rowMenu(c)"
+        :label="c.name"
+        class="flex items-center justify-between gap-4 py-2"
+      >
         <div class="min-w-0">
           <p class="flex flex-wrap items-center gap-2 font-medium">
             {{ c.name }}
@@ -258,7 +312,7 @@ function summary(c: ChannelView) {
             @click="removing = c"
           />
         </div>
-      </li>
+      </ActionTarget>
     </ul>
     <p v-else class="text-sm text-muted">
       None yet. A Discord webhook is the quickest start: it takes a minute to make one.

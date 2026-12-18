@@ -1,18 +1,36 @@
+---
+section: Running servers
+order: 11
+panelRoute:
+  - '/servers/:name/world'
+  - '/system/storage#off-site-copies'
+---
+
 # Backups
 
-Everything here is on a server's **Backups** tab.
+Everything here is on a server's **World** tab, which opens on :ui{anchor="world.backups"}.
+
+::screenshot{name="backups" anchor="world.backups" labels="backups.back-up-now, backups.schedule, backups.keep"}
+The Backups section of a server's World tab.
+::
 
 ## Taking backups
 
-- **Back up now**, with a note if you like. If the server is running, it pauses saving for a moment so the world on disk is consistent. Players stay connected.
-- **Schedule**: every 6 or 12 hours, daily, weekly, or your own cron expression, in your time zone.
+- :ui{anchor="backups.back-up-now" do}, with a note if you like. If the server is running, it pauses saving for a moment so the world on disk is consistent. Players stay connected.
+- :ui{anchor="backups.schedule"}: every 6 or 12 hours, daily, weekly, or your own cron expression, in your time zone.
 - Flytower also takes a **safety** backup before anything risky: applying a plan that touches mods or the world, restoring, resetting the world, or copying another world in.
 
 Backups are `.tar.zst` archives of the whole server folder. They live in `/var/lib/flytower/backups/<server>`, and you can download them.
 
+Some things are left out because they're never worth restoring: `logs`, `crash-reports`, spark's scratch folder `config/spark/tmp`, and any file ending in `.tmp`. If a file can't be read, for example because a mod made it private to the server, the backup leaves that file out rather than failing, and the backup's job says which files it skipped.
+
 ## How many are kept
 
-Scheduled backups are thinned out by the **keep** settings. By default Flytower keeps the newest 6, plus the newest from each of the last 7 days and the last 4 weeks. The three newest safety backups are kept. Backups you take yourself are never deleted automatically.
+Scheduled backups are thinned out by the :ui[keep]{anchor="backups.keep"} settings. By default Flytower keeps the newest 6, plus the newest from each of the last 7 days and the last 4 weeks. The three newest safety backups are kept. Backups you take yourself are never deleted automatically.
+
+To keep any backup forever, choose **Keep forever** on it. It gets a **Kept** badge, retention never deletes it, and it doesn't count towards the numbers above. **Stop keeping forever** hands it back to retention.
+
+When the disk is 95% full, scheduled backups are skipped rather than risk filling it, and **Back up now** asks first. See [Disk space](disk.md).
 
 ## Restoring
 
@@ -24,7 +42,7 @@ A backup on the same machine won't help if the machine is lost. Flytower can cop
 
 1. Create a bucket with your provider, and an access key that can read, write and delete in it. With R2 and B2, a key limited to that one bucket is best.
 2. **System**, **Off-site storage**, **Add storage**. Enter the endpoint (for example `https://s3.eu-central-003.backblazeb2.com`), region, bucket, an optional folder prefix, and the key. **Test** writes, reads back and deletes a small file.
-3. On each server's Backups tab, choose the storage under **Off-site copies**, or set `backups.offsite` in its [YAML](spec.md#backups). Existing backups are copied, and new ones follow within a minute or two.
+3. On each server's **World**, **Backups**, choose the storage under **Off-site copies**, or set `backups.offsite` in its [YAML](spec.md#backups). Existing backups are copied, and new ones follow within a minute or two.
 
 Each backup shows a cloud icon once its copy is safe. Failed uploads retry by themselves (after 1, 5 and 30 minutes), and **Retry off-site copy** tries again straight away. Deleting a backup, or retention removing it, deletes its copy too. Copies are stored under `<prefix>/<server>/<file>`.
 
@@ -34,4 +52,15 @@ The secret key is encrypted with the panel's app secret (in `/etc/flytower/panel
 
 ## Sharing a world
 
-**World exports** makes a zip of just the world, ready for single player. **Share** gives a link anyone can download it from, without signing in, for as long as you choose. Revoke a link to stop it working.
+**World**, **Past worlds**, **Export world** makes a zip of just the world, ready for single player. **Share** gives a link anyone can download it from, without signing in, for as long as you choose. Revoke a link to stop it working.
+
+## Past worlds
+
+Resetting a world (**World**, **Tools**, **Reset the world**) can end a season rather than throw it away. The reset dialog offers to:
+
+- **Keep the old world as a past world**, under a name you choose (for example "2025–26 world"). Flytower zips the old world, datapacks included, after the server has stopped and before anything is cleared, so it opens in single player exactly as it was. If there isn't room on the disk, the reset stops and nothing changes.
+- **Keep the final backup forever**: the safety backup taken first is marked as kept. It holds the whole server (mods, settings and world), not just the world.
+
+Past worlds are listed under **World**, **Past worlds**, and are kept until you delete them. Each one can be downloaded, shared with a link like an export, renamed, or turned into a new server with **Start a server from it**, which opens **Import** with that world chosen. **Import**, **A past world** lists every server's past worlds too.
+
+Deleting a server leaves its past worlds and backups in place.

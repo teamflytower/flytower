@@ -72,6 +72,40 @@ try {
   }
 
   {
+    // Branding: a name and colour saved on System reach the theme, the title and sign-in page.
+    await view.navigate(`${base}/system/branding`)
+    await waitForText(view, 'Name, colour and font', 30_000)
+    await fill(
+      view,
+      '[data-e2e=branding-name] input, input[data-e2e=branding-name]',
+      'Smoke Theatre',
+    )
+    await fill(view, '[data-e2e=branding-accent] input, input[data-e2e=branding-accent]', '#2f6fd0')
+    await clickButton(view, 'Save')
+    await until(
+      'the branding saved',
+      async () =>
+        (await api<{ name: string }>(view, '/api/branding')).body?.name === 'Smoke Theatre',
+      30_000,
+      500,
+    )
+    const css = await (await fetch(`${base}/branding/theme.css`)).text()
+    if (!css.includes('--ui-color-primary-500')) throw new Error(`theme not applied: ${css}`)
+    await until('the title to follow the name', () =>
+      view.evaluate<boolean>(`document.title.endsWith('Smoke Theatre')`),
+    )
+    await shot('branding')
+    const reset = await api<{ isDefault: boolean }>(view, '/api/system/branding', {
+      method: 'DELETE',
+    })
+    if (!reset.body?.isDefault) throw new Error(`branding not reset: ${reset.status}`)
+    if ((await (await fetch(`${base}/branding/theme.css`)).text()) !== '') {
+      throw new Error('theme left behind after a reset')
+    }
+    step('branding saved through the UI, applied to the theme and title, and reset')
+  }
+
+  {
     // Notifications: a JSON webhook channel added through the form gets one signed test POST.
     const got: { signature: string | null; body: string }[] = []
     using receiver = Bun.serve({
@@ -82,7 +116,7 @@ try {
         return new Response('ok')
       },
     })
-    await view.navigate(`${base}/system`)
+    await view.navigate(`${base}/system/notifications`)
     await waitForText(view, 'Notifications')
     await clickButton(view, 'Add channel')
     await waitForText(view, 'Add a notification channel')
@@ -145,6 +179,54 @@ try {
     await shot('2-console')
     step('server started and console streaming')
 
+    // Right-click menus (#106): the card's menu follows the live state; Shift leaves it alone.
+    await view.navigate(`${base}/`)
+    const rightClick = (shift: boolean) =>
+      view.evaluate(`document.querySelector('[data-e2e=server-card]').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true, shiftKey: ${shift}, clientX: 200, clientY: 200 }))`)
+    await until('the server card', () =>
+      view.evaluate<boolean>(`!!document.querySelector('[data-e2e=server-card]')`),
+    )
+    await rightClick(true)
+    await Bun.sleep(300)
+    if (await view.evaluate<boolean>(`!!document.querySelector('[role=menu]')`)) {
+      throw new Error('Shift + right-click opened the Flytower menu')
+    }
+    await rightClick(false)
+    await until('the card menu with Restart and Stop', () =>
+      view.evaluate<boolean>(
+        `(() => { const m = document.querySelector('[role=menu]')?.innerText ?? ''; return m.includes('Restart') && m.includes('Stop') && !m.includes('Start') })()`,
+      ),
+    )
+    await view.evaluate(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    )
+    step('right-click menu on a running server card')
+
+    // Help (#270): a docs chip's Show me goes to the control and lights it up.
+    await view.navigate(`${base}/servers/smoke/world`)
+    await waitForText(view, 'Back up now', 30_000)
+    await view.evaluate(`document.querySelector('[data-e2e=help-button]').click()`)
+    await until('the Back up now chip in Help', () =>
+      view.evaluate<boolean>(`!!document.querySelector('[data-doc-chip="backups.back-up-now"]')`),
+    )
+    await view.evaluate(`document.querySelector('[data-doc-chip="backups.back-up-now"]').click()`)
+    await until('the spotlight round Back up now', () =>
+      view.evaluate<boolean>(`(() => {
+        const ring = document.querySelector('[data-e2e=doc-spotlight]')?.getBoundingClientRect()
+        const button = document.querySelector('[data-doc="backups.back-up-now"]')?.getBoundingClientRect()
+        return !!ring && !!button && ring.left < button.left && ring.right > button.right
+          && ring.top < button.top && ring.bottom > button.bottom
+      })()`),
+    )
+    await shot('help-show-me')
+    await view.evaluate(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    )
+    step('Show me in Help lit up Back up now')
+    // Back to the console, where the crash banner below shows.
+    await view.navigate(`${base}/servers/smoke`)
+
     const reply = await until(
       'RCON',
       async () => {
@@ -158,6 +240,133 @@ try {
     )
     if (!/players online/.test(reply)) throw new Error(`unexpected RCON reply: ${reply}`)
     step(`RCON answered: ${reply}`)
+
+    // Console completion: the game's own reports, run with the server's Java, list every
+    // vanilla command; help over RCON adds the commands only Fabric API has.
+    type Commands = {
+      vanilla: string
+      extra: string
+      root: { literals?: Record<string, { usage?: string }> }
+      registries: Record<string, string[]>
+    }
+    const commands = await api<Commands>(view, '/api/servers/smoke/commands?wait=1')
+    const commandNames = Object.keys(commands.body.root?.literals ?? {})
+    if (
+      commands.status !== 200 ||
+      commands.body.vanilla !== 'ready' ||
+      !commandNames.includes('give')
+    ) {
+      throw new Error(
+        `command catalogue: ${commands.status} ${JSON.stringify(commands.body).slice(0, 300)}`,
+      )
+    }
+    if (commands.body.extra !== 'ready') throw new Error('help over RCON gave no commands')
+    if (!commands.body.registries.item?.includes('diamond_sword')) {
+      throw new Error('the catalogue has no item ids')
+    }
+    step(
+      `console completion knows ${commandNames.length} commands and ${commands.body.registries.item.length} items`,
+    )
+
+    // Crash detection: kill Java outright. systemd restarts it after 15 seconds; Flytower
+    // records the crash, shows the banner, and the console answers again afterwards.
+    const killed = Bun.spawnSync(['docker', 'exec', 'vps', 'pkill', '-KILL', '-u', 'mc-smoke'])
+    if (killed.exitCode !== 0) throw new Error(`couldn't kill the server: ${killed.stderr}`)
+    type Health = { condition: string | null; crash: { id: number; cause: string } | null }
+    const crash = await until(
+      'the crash to be recorded',
+      async () => {
+        const r = await api<{ health: Health }>(view, '/api/servers/smoke')
+        return r.body.health.crash
+      },
+      60_000,
+      2000,
+    )
+    if (!/SIGKILL/.test(crash.cause)) throw new Error(`unexpected crash cause: ${crash.cause}`)
+    await waitForText(view, 'Crashed at', 30_000)
+    await shot('2b-crash-banner')
+    await until(
+      'systemd to restart it',
+      async () => {
+        const r = await api<{ reply: string }>(view, '/api/servers/smoke/command', {
+          body: { command: 'list' },
+        })
+        return r.status === 200 && /players online/.test(r.body.reply) ? true : null
+      },
+      5 * 60_000,
+      3000,
+    )
+    const after = await api<{ status: string; health: Health }>(view, '/api/servers/smoke')
+    if (after.body.status !== 'active' || after.body.health.condition !== null) {
+      throw new Error(`not back to normal after the crash: ${JSON.stringify(after.body)}`)
+    }
+    const dismissed = await api(view, `/api/servers/smoke/events/${crash.id}/dismiss`, { body: {} })
+    if (dismissed.status !== 200)
+      throw new Error(`dismiss failed: ${JSON.stringify(dismissed.body)}`)
+    step(`a killed server was noticed (${crash.cause}) and restarted by systemd`)
+
+    // Scheduled tasks: a restart with one 10-second warning, run with Run now. It warns,
+    // restarts the normal way (not a crash), and the console answers again afterwards.
+    {
+      type Task = { id: number; running: boolean; lastOk: boolean | null; lastResult: string }
+      const saved = await api<{ tasks: Task[] }>(view, '/api/servers/smoke/schedules', {
+        method: 'PUT',
+        body: {
+          timezone: 'Europe/London',
+          schedules: [
+            { restart: '0 5 * * *', warn: ['10s'], skipWarningsWhenEmpty: false },
+            { command: 'seed', cron: '0 4 * * *' },
+          ],
+        },
+      })
+      if (saved.status !== 200) throw new Error(`saving schedules: ${JSON.stringify(saved.body)}`)
+      const [restartTask, seedTask] = saved.body.tasks
+      const seedRun = await api(view, `/api/servers/smoke/schedules/${seedTask!.id}/run`, {
+        body: {},
+      })
+      if (seedRun.status !== 200) throw new Error(`run now: ${JSON.stringify(seedRun.body)}`)
+      const ran = await api(view, `/api/servers/smoke/schedules/${restartTask!.id}/run`, {
+        body: {},
+      })
+      if (ran.status !== 200) throw new Error(`run now: ${JSON.stringify(ran.body)}`)
+      const done = await until(
+        'the scheduled restart to finish',
+        async () => {
+          const r = await api<{ tasks: Task[] }>(view, '/api/servers/smoke/schedules')
+          const t = r.body.tasks.find((x) => x.id === restartTask!.id)
+          return t && !t.running && t.lastResult ? t : null
+        },
+        4 * 60_000,
+        2000,
+      )
+      if (done.lastOk !== true) throw new Error(`scheduled restart: ${done.lastResult}`)
+      const seed = (
+        await api<{ tasks: (Task & { lastReply: string })[] }>(view, '/api/servers/smoke/schedules')
+      ).body.tasks.find((x) => x.id === seedTask!.id)
+      if (!/Seed/.test(seed?.lastReply ?? '')) {
+        throw new Error(`the command's reply wasn't kept: ${JSON.stringify(seed)}`)
+      }
+      await until(
+        'the console to answer after the scheduled restart',
+        async () => {
+          const r = await api<{ reply: string }>(view, '/api/servers/smoke/command', {
+            body: { command: 'list' },
+          })
+          return r.status === 200 && /players online/.test(r.body.reply) ? true : null
+        },
+        5 * 60_000,
+        3000,
+      )
+      const health = await api<{ health: Health }>(view, '/api/servers/smoke')
+      if (health.body.health.crash) {
+        throw new Error(`the scheduled restart counted as a crash: ${JSON.stringify(health.body)}`)
+      }
+      await api(view, '/api/servers/smoke/schedules', {
+        method: 'PUT',
+        body: { timezone: 'Europe/London', schedules: [] },
+      })
+      step(`scheduled restart with a 10-second warning: ${done.lastResult}`)
+    }
 
     // Backups: a block placed before the backup survives a change and a restore.
     const rcon = async (command: string) => {
@@ -180,12 +389,31 @@ try {
     await waitForJob(backup.body.jobId, 'the backup job', 5 * 60_000)
     step('backed up a running server')
 
+    {
+      // Disk use: the finished backup has the server measured again, backups and all.
+      const disk = await until('the server to be measured', async () => {
+        const r = await api<{
+          percent: number | null
+          servers: { server: string; bytes: number; groups: { world: number; backups: number } }[]
+        }>(view, '/api/system/disk')
+        const s = r.body.servers.find((x) => x.server === 'smoke')
+        return s && s.groups.world > 0 && s.groups.backups > 0 ? { ...r.body, s } : null
+      })
+      await view.navigate(`${base}/system`)
+      await waitForText(view, 'Largest part')
+      await waitForText(view, 'Smoke')
+      await shot('2c-disk-use')
+      step(
+        `disk ${disk.percent}% full; smoke measured at ${Math.round(disk.s.bytes / 1024 / 1024)} MB`,
+      )
+    }
+
     await rcon('setblock 0 100 0 minecraft:air')
     if (await goldIsThere()) throw new Error('the gold block should be gone before restoring')
 
     /** Restores the newest backup through the UI, which also answers the passkey check. */
     const restoreNewest = async (waitFor: string) => {
-      await view.navigate(`${base}/servers/smoke/backups`)
+      await view.navigate(`${base}/servers/smoke/world`)
       await waitForText(view, waitFor, 30_000)
       // Menus open on a real pointer press, so use native clicks here.
       await view.click('[aria-label^="Actions for backup"]')
@@ -255,7 +483,7 @@ try {
       if (!id) throw new Error(`no field labelled ${text}`)
       return `[id="${id}"]`
     }
-    await view.navigate(`${base}/system`)
+    await view.navigate(`${base}/system/storage`)
     await waitForText(view, 'Off-site backups', 30_000)
     await clickButton(view, 'Add storage')
     await waitForText(view, 'Secret access key')
@@ -359,6 +587,85 @@ try {
       `exported the world and downloaded it through a share link (${zipRes.headers.get('content-length')} bytes)`,
     )
 
+    // Trim unused chunks through the UI: keep only a protected area round the gold block, so
+    // the rest of the spawn area goes, then check the block survived and the server is back.
+    const rules = await api(view, '/api/servers/smoke/world/trim-rules', {
+      method: 'PATCH',
+      body: {
+        spawnRadius: 0,
+        playerRadius: 0,
+        buffer: 0,
+        protect: [{ name: 'Gold', dimension: 'overworld', from: [-16, -16], to: [15, 15] }],
+      },
+    })
+    if (rules.status !== 200) throw new Error(`trim rules: ${JSON.stringify(rules.body)}`)
+    // The page may already be the World tab, and a change of #hash alone never finishes
+    // loading, so start from a blank page.
+    await view.navigate('about:blank')
+    await view.navigate(`${base}/servers/smoke/world#tools`)
+    await until(
+      'the Preview and trim button',
+      () =>
+        view.evaluate<boolean>(`(() => {
+          const b = document.querySelector('[data-e2e=trim-open]')
+          if (b && b.getClientRects().length) return b.click(), true
+          // Open the Tools section if the address didn't.
+          const t = document.querySelector('[data-e2e=section-tools] button')
+          if (t && !b) t.click()
+          return false
+        })()`),
+      30_000,
+      500,
+    )
+    const preview = await until(
+      'the trim preview',
+      () =>
+        view.evaluate<string | null>(`(() => {
+          const s = document.querySelector('[data-e2e=trim-summary]')
+          if (s) return s.innerText.trim()
+          const a = document.querySelector('[role=dialog] [role=alert]')
+          return a ? 'failed: ' + a.innerText : null
+        })()`),
+      3 * 60_000,
+      1000,
+    )
+    if (!/would remove/.test(preview)) throw new Error(`trim preview: ${preview}`)
+    await shot('3a-trim-preview')
+    await until(
+      'the Trim button',
+      () =>
+        view.evaluate<boolean>(`(() => {
+          const b = document.querySelector('[data-e2e=trim-confirm]')
+          return b && !b.disabled ? (b.click(), true) : false
+        })()`),
+      30_000,
+      500,
+    )
+    const trimmed = await until(
+      'the trim to finish',
+      () =>
+        view.evaluate<string | null>(`(() => {
+          const t = document.body.innerText
+          const i = t.indexOf('World trimmed')
+          if (i >= 0) return 'ok: ' + t.slice(i, i + 200)
+          const f = t.indexOf("That didn't work")
+          return f >= 0 ? t.slice(f, f + 300) : null
+        })()`),
+      5 * 60_000,
+      1000,
+    )
+    if (!trimmed.startsWith('ok')) throw new Error(`trim failed: ${trimmed}`)
+    await until(
+      'RCON after the trim',
+      async () =>
+        (await api(view, '/api/servers/smoke/command', { body: { command: 'list' } })).status ===
+        200,
+      5 * 60_000,
+      2000,
+    )
+    if (!(await goldIsThere())) throw new Error('trimming removed the protected gold block')
+    step(`previewed and trimmed unused chunks: ${preview.slice(0, 120)}`)
+
     const stopped = await api(view, '/api/servers/smoke/stop', { body: {} })
     if (stopped.status !== 200) throw new Error(`stop failed: ${JSON.stringify(stopped.body)}`)
     step('server stopped')
@@ -460,6 +767,24 @@ try {
       2000,
     )
     step(`added Lithium from Modrinth through plan and apply: ${loaded.slice(0, 120)}`)
+
+    // Lithium came from the panel, so the server reads the panel's files through its extra
+    // group. Inside the server's own view of the disk, the agent's socket, the panel's data
+    // and its secrets must be hidden.
+    const hidden = Bun.spawnSync([
+      'docker',
+      'exec',
+      'vps',
+      'sh',
+      '-c',
+      'pid="$(systemctl show -p MainPID --value flytower-mc@smoke)" && ' +
+        'nsenter -t "$pid" -m sh -c \'test ! -e /run/flytower/agent.sock && ' +
+        'test ! -s /etc/flytower/panel.env && test -z "$(ls -A /var/lib/flytower)"\'',
+    ])
+    if (hidden.exitCode !== 0) {
+      throw new Error(`the server can see the agent or the panel's data: ${hidden.stderr}`)
+    }
+    step("the server can't see the agent's socket or the panel's data")
 
     // Vanilla Tweaks has no official API, so a change on their side is reported, not fatal.
     try {
@@ -634,7 +959,7 @@ try {
     )
 
     // Update channel: choose Beta on the System page, and it sticks after a reload.
-    await view.navigate(`${base}/system`)
+    await view.navigate(`${base}/system/updates`)
     await waitForText(view, 'Update channel', 30_000)
     await view.evaluate(`(() => {
       const group = document.querySelector('[data-e2e=update-channel]')
@@ -648,7 +973,7 @@ try {
       30_000,
       500,
     )
-    await view.navigate(`${base}/system`)
+    await view.navigate(`${base}/system/updates`)
     await waitForText(view, 'Update channel', 30_000)
     const checked = await view.evaluate<string | null>(`(() => {
       const r = document.querySelector('[data-e2e=update-channel] [role=radio][aria-checked=true]')

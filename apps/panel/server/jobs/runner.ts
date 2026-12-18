@@ -2,7 +2,7 @@ import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
-import type { ServerSpec } from '../../shared/spec'
+import { isSecretProperty, type ServerSpec } from '../../shared/spec'
 import { ServerName, type Params, type Result, type Verb } from '@flytower/protocol'
 import {
   downloadVerified,
@@ -21,9 +21,9 @@ import {
   type JobEvent,
 } from '../../shared/utils/jobs'
 import { moveBack, moveIn, type ImportSource } from '../imports/move'
-import { parseProperties, setProperties, stringifyProperties } from '../properties'
+import { parseProperties, setProperties, stringifyProperties, toRecord } from '../properties'
 import { Bus } from './bus'
-import { defaultProperties, EULA, randomPassword } from './properties'
+import { defaultProperties, EULA, randomPassword, randomSecret } from './properties'
 
 export type AgentCall = <V extends Verb>(
   verb: V,
@@ -55,6 +55,10 @@ export interface SpecExtras {
   backups?: ServerSpec['backups']
   content?: ServerSpec['content']
   hostname?: string | null
+  recovery?: ServerSpec['recovery']
+  publicPage?: ServerSpec['public']
+  stats?: ServerSpec['stats']
+  map?: ServerSpec['map']
 }
 
 export interface RunnerDeps {
@@ -69,6 +73,8 @@ export interface RunnerDeps {
   startTimeoutMs?: number
   /** The machine's memory, for the budget. */
   totalMemoryMb?: () => number
+  /** The hostname router (#76): its port is never given to a server, and new servers join it. */
+  routing?: { reservedPorts(): number[]; serverChanged(name: string): Promise<void> }
 }
 
 export const STEPS = CREATE_SERVER_STEPS
@@ -211,7 +217,11 @@ export class JobRunner {
     }
     const tooBig = budgetProblem(this.totalMemoryMb(), this.memoryUsers(), { name, memoryMb })
     if (tooBig) throw new JobError(tooBig)
-    const used = new Set([...this.reservedPorts, ...rows.flatMap((r) => [r.port, r.rcon])])
+    const used = new Set([
+      ...this.reservedPorts,
+      ...(this.deps.routing?.reservedPorts() ?? []),
+      ...rows.flatMap((r) => [r.port, r.rcon]),
+    ])
     if (requested !== undefined && used.has(requested)) {
       throw new JobError(`Port ${requested} is already used by another server.`)
     }
@@ -234,6 +244,10 @@ export class JobRunner {
       .get()
     const event = toEvent(row!)
     this.bus.publish(`job:${id}`, event)
+    // Every finished job, for things that follow up on any of them (like disk use).
+    if (finished) {
+      this.bus.publish('jobs:finished', { ...event, kind: row!.kind, server: row!.server })
+    }
     return event
   }
 
@@ -320,10 +334,18 @@ export class JobRunner {
       const existing = source
         ? await readFile(join(dir, 'server.properties'), 'utf8').catch(() => null)
         : null
-      let properties =
-        existing !== null
-          ? stringifyProperties(setProperties(parseProperties(existing), managed))
-          : defaultProperties({ port, rconPort, rconPassword, motd: input.displayName })
+      // A clone gets its own secrets (such as the management server's), never a copy of the
+      // original's. An import keeps them, since it's the same server moving in.
+      const doc = existing !== null ? parseProperties(existing) : null
+      const fresh: Record<string, string> = {}
+      if (doc && prepared) {
+        for (const key of Object.keys(toRecord(doc))) {
+          if (isSecretProperty(key) && !(key in managed)) fresh[key] = randomSecret()
+        }
+      }
+      let properties = doc
+        ? stringifyProperties(setProperties(doc, { ...managed, ...fresh }))
+        : defaultProperties({ port, rconPort, rconPassword, motd: input.displayName })
       if (extras.properties && Object.keys(extras.properties).length) {
         properties = stringifyProperties(
           setProperties(parseProperties(properties), extras.properties),
@@ -362,8 +384,14 @@ export class JobRunner {
             : {}),
           content: extras.content ?? [],
           hostname: extras.hostname ?? null,
+          restartWhenUnresponsive: extras.recovery?.restartWhenUnresponsive ?? false,
+          publicPage: extras.publicPage ?? null,
+          stats: extras.stats ?? null,
+          map: extras.map ?? null,
         })
         .run()
+      // With routing on, a server with a hostname listens on 127.0.0.1 behind the router.
+      await this.deps.routing?.serverChanged(input.name)
 
       step('Starting the server')
       await agent('service.start', { server: input.name })

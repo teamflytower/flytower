@@ -83,7 +83,16 @@ export const SPEC_STEPS = [
 export const WORLD_RESET_STEPS = [
   'Backing up',
   'Stopping the server',
+  'Keeping the old world',
   'Clearing the world',
   'Setting the seed',
+  'Starting the server',
+] as const
+
+export const WORLD_TRIM_STEPS = [
+  'Checking free space',
+  'Backing up',
+  'Stopping the server',
+  'Trimming',
   'Starting the server',
 ] as const

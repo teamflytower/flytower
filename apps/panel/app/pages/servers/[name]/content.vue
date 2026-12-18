@@ -32,6 +32,7 @@ interface Hit {
   iconUrl: string | null
   downloads: number
   kind: Kind
+  serverSide: 'required' | 'optional' | 'unsupported' | 'unknown'
   installed: boolean
 }
 interface Update {
@@ -49,11 +50,30 @@ const {
   data: updates,
   refresh: refreshUpdates,
   status: updatesStatus,
+  error: updatesError,
 } = await useFetch<{ updates: Update[] }>(() => `/api/servers/${name.value}/content/updates`, {
   server: false,
   lazy: true,
 })
-const updateFor = (title: string) => updates.value?.updates.find((u) => u.label === title)
+// The background check's last result, shown until (or if) the fresh check above answers.
+const live = useLiveUpdates()
+const stored = computed(() => live.value?.servers[name.value])
+const updateList = computed<Update[]>(
+  () => updates.value?.updates ?? stored.value?.content?.summary?.updates ?? [],
+)
+const updateFor = (title: string) => updateList.value.find((u) => u.label === title)
+const checkFailed = computed(() => {
+  if (updatesStatus.value === 'pending' || updates.value) return null
+  const e = updatesError.value ? errorMessage(updatesError.value) : stored.value?.content?.error
+  return e ? e.replace(/\.$/, '') : null
+})
+const lastChecked = computed(() => stored.value?.content?.checkedAt ?? null)
+/** A newer Minecraft, mentioned only: changing version stays a choice in Settings. */
+const minecraft = computed(() => {
+  const m = stored.value?.minecraft?.summary
+  return m?.newest && m.current === server.value?.mcVersion ? m : null
+})
+const missingOpen = ref(false)
 
 const KIND_LABEL: Record<Kind, string> = { mod: 'Mod', plugin: 'Plugin', datapack: 'Datapack' }
 
@@ -61,6 +81,15 @@ const KIND_LABEL: Record<Kind, string> = { mod: 'Mod', plugin: 'Plugin', datapac
 const change = ref<{
   propose: (spec: unknown, o: { title: string; upgrade?: true | string[] }) => Promise<void>
 } | null>(null)
+
+/** Runs a change, saying so when it can't even get as far as a plan. */
+async function changing(what: string, fn: () => Promise<void>) {
+  try {
+    await fn()
+  } catch (err) {
+    toast.add({ title: `Couldn't ${what}`, description: errorMessage(err), color: 'error' })
+  }
+}
 
 async function currentSpec() {
   return (
@@ -70,17 +99,19 @@ async function currentSpec() {
   ).spec
 }
 
-async function add(hit: Hit) {
-  const spec = await currentSpec()
-  spec.content = [
-    ...spec.content,
-    hit.source === 'hangar' ? { hangar: hit.slug } : { modrinth: hit.slug, kind: hit.kind },
-  ]
-  addOpen.value = false
-  await change.value?.propose(spec, { title: `Add ${hit.title}` })
-}
+const add = (hit: Hit) =>
+  changing(`add ${hit.title}`, async () => {
+    const spec = await currentSpec()
+    spec.content = [
+      ...spec.content,
+      hit.source === 'hangar' ? { hangar: hit.slug } : { modrinth: hit.slug, kind: hit.kind },
+    ]
+    addOpen.value = false
+    await change.value?.propose(spec, { title: `Add ${hit.title}` })
+  })
 
-async function remove(item: Item) {
+const remove = (item: Item) => changing(`remove ${item.title}`, () => removeItem(item))
+async function removeItem(item: Item) {
   const spec = await currentSpec()
   spec.content = spec.content.filter((c) => {
     if ('modrinth' in c) return c.modrinth !== item.slug && c.modrinth !== item.projectId
@@ -98,12 +129,25 @@ async function remove(item: Item) {
   await change.value?.propose(spec, { title: `Remove ${item.title}` })
 }
 
-function update(item?: Item) {
-  return change.value?.propose(null, {
-    title: item ? `Update ${item.title}` : 'Update everything',
-    upgrade: item ? [item.projectId] : true,
+const update = (item?: Item) =>
+  changing(item ? `update ${item.title}` : 'update everything', async () => {
+    await change.value?.propose(null, {
+      title: item ? `Update ${item.title}` : 'Update everything',
+      upgrade: item ? [item.projectId] : true,
+    })
   })
-}
+
+const copy = useCopy()
+/** An item's actions, for its ⋯ button and its right-click menu (#106). */
+const itemMenu = (item: Item) =>
+  contentActions({
+    item,
+    updateTo: updateFor(item.title)?.to ?? null,
+    update: () => void update(item),
+    remove: () => void remove(item),
+    copy: (text, what) => void copy(text, what),
+    openInNewTab: (url) => void window.open(url, '_blank', 'noopener'),
+  })
 
 function applied() {
   refresh()
@@ -121,6 +165,11 @@ const searchError = ref('')
 let timer: ReturnType<typeof setTimeout> | undefined
 
 const source = ref<'modrinth' | 'hangar'>('modrinth')
+/** Client-only mods usually do nothing on a server, but some server mods need one. */
+const clientOnly = ref(false)
+const canShowClientOnly = computed(
+  () => kind.value !== 'datapack' && sourceName.value === 'Modrinth',
+)
 const sourceItems = [
   { label: 'Modrinth', value: 'modrinth' },
   { label: 'Hangar', value: 'hangar' },
@@ -136,7 +185,10 @@ const kindTabs = computed(() =>
   })),
 )
 
+/** Counts searches, so a slow answer to an older one can't replace newer results. */
+let searchId = 0
 async function search() {
+  const mine = ++searchId
   searching.value = true
   searchError.value = ''
   try {
@@ -147,19 +199,22 @@ async function search() {
           kind: kind.value,
           q: query.value,
           source: kind.value === 'plugin' ? source.value : 'modrinth',
+          clientOnly: canShowClientOnly.value && clientOnly.value ? 'true' : 'false',
         },
       },
     )
+    if (mine !== searchId) return
     hits.value = r.hits
     total.value = r.total
   } catch (err) {
+    if (mine !== searchId) return
     searchError.value = errorMessage(err)
     hits.value = []
   } finally {
-    searching.value = false
+    if (mine === searchId) searching.value = false
   }
 }
-watch([query, kind, source], () => {
+watch([query, kind, source, clientOnly], () => {
   clearTimeout(timer)
   timer = setTimeout(search, 350)
 })
@@ -210,12 +265,14 @@ const vtKey = (tweak: string, category: string, pack: string) => `${tweak}:${cat
 watch(vtOpen, async (o) => {
   if (!o) return
   if (!vt.value) loadVt()
-  const spec = await currentSpec()
-  vtPicked.value = new Set(
-    spec.content.flatMap((c) =>
-      'vanillatweaks' in c ? [`${c.tweak ?? 'datapack'}:${c.vanillatweaks}`] : [],
-    ),
-  )
+  await changing('read which packs are installed', async () => {
+    const spec = await currentSpec()
+    vtPicked.value = new Set(
+      spec.content.flatMap((c) =>
+        'vanillatweaks' in c ? [`${c.tweak ?? 'datapack'}:${c.vanillatweaks}`] : [],
+      ),
+    )
+  })
 })
 const vtCategories = computed(() => {
   const list = (vtTab.value === 'crafting' ? vt.value?.crafting : vt.value?.datapacks) ?? []
@@ -237,7 +294,8 @@ function toggleVt(key: string, on: boolean) {
   else next.delete(key)
   vtPicked.value = next
 }
-async function reviewVt() {
+const reviewVt = () => changing('review the Vanilla Tweaks', reviewVtPacks)
+async function reviewVtPacks() {
   const spec = await currentSpec()
   const others = spec.content.filter((c) => !('vanillatweaks' in c))
   const picked: Wanted[] = [...vtPicked.value].map((key) => {
@@ -250,10 +308,22 @@ async function reviewVt() {
   vtOpen.value = false
   await change.value?.propose(spec, { title: 'Vanilla Tweaks' })
 }
+
+/** "a", "a and b", "a, b and c". */
+const andList = (xs: string[]) =>
+  xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`
+const pendingTitle = computed(() => {
+  const n = data.value?.pending.length ?? 0
+  return n === 1 ? "1 item isn't installed yet" : `${n} items aren't installed yet`
+})
+const pendingText = computed(() => {
+  const names = (data.value?.pending ?? []).map(pendingLabel)
+  return `The spec lists ${andList(names)}, but ${names.length === 1 ? "it hasn't" : "they haven't"} been installed. Review the plan to install ${names.length === 1 ? 'it' : 'them'}.`
+})
 </script>
 
 <template>
-  <div v-if="server" class="mx-auto w-full max-w-4xl space-y-6">
+  <div v-if="server" class="mx-auto w-full max-w-5xl space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-sm text-muted">
         {{
@@ -266,8 +336,8 @@ async function reviewVt() {
       </p>
       <div class="flex gap-2">
         <UButton
-          v-if="updates?.updates.length"
-          :label="`Update ${updates.updates.length}`"
+          v-if="updateList.length"
+          :label="`Update ${updateList.length}`"
           icon="i-lucide-arrow-up-circle"
           color="neutral"
           variant="outline"
@@ -276,25 +346,30 @@ async function reviewVt() {
         <UButton
           label="Vanilla Tweaks"
           icon="i-lucide-sparkles"
+          data-doc="content.vanilla-tweaks"
           color="neutral"
           variant="outline"
           @click="vtOpen = true"
         />
-        <UButton label="Add content" icon="i-lucide-plus" @click="addOpen = true" />
+        <UButton
+          label="Add content"
+          icon="i-lucide-plus"
+          data-doc="content.add"
+          @click="addOpen = true"
+        />
       </div>
     </div>
 
     <UAlert
       v-if="data?.pending.length"
-      color="info"
+      color="primary"
       variant="subtle"
       icon="i-lucide-package"
-      title="Not installed yet"
-      :description="`The spec lists ${data.pending.map(pendingLabel).join(', ')}, which hasn't been installed. Review the plan to install it.`"
+      :title="pendingTitle"
+      :description="pendingText"
       :actions="[
         {
-          label: 'Review',
-          color: 'info',
+          label: 'Review and install',
           variant: 'outline',
           onClick: () => change?.propose(null, { title: 'Install content' }),
         },
@@ -312,7 +387,13 @@ async function reviewVt() {
           </tr>
         </thead>
         <tbody class="divide-y divide-default">
-          <tr v-for="item in data.items" :key="item.path">
+          <ActionTarget
+            v-for="item in data.items"
+            :key="item.path"
+            as="tr"
+            :items="itemMenu(item)"
+            :label="item.title"
+          >
             <td class="px-3 py-2">
               <p class="font-medium">{{ item.title }}</p>
               <p v-if="!item.asked" class="text-xs text-dimmed">
@@ -343,17 +424,9 @@ async function reviewVt() {
                 :aria-label="`Update ${item.title}`"
                 @click="update(item)"
               />
-              <UButton
-                v-if="item.asked"
-                size="xs"
-                color="error"
-                variant="ghost"
-                icon="i-lucide-trash-2"
-                :aria-label="`Remove ${item.title}`"
-                @click="remove(item)"
-              />
+              <ActionMenuButton :items="itemMenu(item)" :label="item.title" />
             </td>
-          </tr>
+          </ActionTarget>
         </tbody>
       </table>
     </div>
@@ -370,6 +443,53 @@ async function reviewVt() {
       "
     />
     <p v-if="updatesStatus === 'pending'" class="text-xs text-dimmed">Checking for updates…</p>
+    <p v-else-if="checkFailed" class="text-xs text-dimmed" data-e2e="content-check-failed">
+      Couldn't check for updates: {{ checkFailed }}.
+      <template v-if="lastChecked"
+        >Showing what was found {{ formatDateTime(lastChecked) }}.</template
+      >
+    </p>
+
+    <div
+      v-if="minecraft"
+      class="rounded-md border border-default px-4 py-3 text-sm"
+      data-e2e="minecraft-update"
+    >
+      <p v-if="minecraft.ready === minecraft.newest">
+        <UIcon name="i-lucide-info" class="mr-1 size-4 align-text-bottom text-info" />
+        Minecraft {{ minecraft.newest }} is out, and everything installed has a build for it.
+        <NuxtLink :to="`/servers/${name}/settings`" class="text-primary underline">
+          Change the version in Settings</NuxtLink
+        >
+        when you're ready.
+      </p>
+      <template v-else>
+        <p>
+          <UIcon name="i-lucide-info" class="mr-1 size-4 align-text-bottom text-info" />
+          Minecraft {{ minecraft.newest }} is out, but not everything installed has a build for it
+          yet.
+          <template v-if="minecraft.ready">
+            Minecraft {{ minecraft.ready }} is ready, from
+            <NuxtLink :to="`/servers/${name}/settings`" class="text-primary underline">
+              Settings</NuxtLink
+            >.
+          </template>
+        </p>
+        <UButton
+          v-if="minecraft.missing.length"
+          class="mt-1 -ml-2.5"
+          size="xs"
+          color="neutral"
+          variant="link"
+          :trailing-icon="missingOpen ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          :label="missingOpen ? 'Hide what is missing' : 'What is missing'"
+          @click="missingOpen = !missingOpen"
+        />
+        <ul v-if="missingOpen" class="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted">
+          <li v-for="m in minecraft.missing" :key="m">{{ m }}</li>
+        </ul>
+      </template>
+    </div>
 
     <section v-if="data?.unmanaged.length" class="space-y-2">
       <h2 class="text-sm font-semibold">Added by hand</h2>
@@ -409,6 +529,13 @@ async function reviewVt() {
             :loading="searching"
             autofocus
           />
+          <USwitch
+            v-if="canShowClientOnly"
+            v-model="clientOnly"
+            size="sm"
+            label="Show client-only"
+            description="Modrinth marks these as running only on players' computers. Add one only if a server mod needs it."
+          />
           <UAlert v-if="searchError" color="error" variant="subtle" :title="searchError" />
           <ul class="divide-y divide-default">
             <li v-for="h in hits" :key="h.projectId" class="flex items-start gap-3 py-3">
@@ -424,6 +551,14 @@ async function reviewVt() {
                 <p class="font-medium">
                   {{ h.title }}
                   <span class="text-xs font-normal text-dimmed">by {{ h.author }}</span>
+                  <UBadge
+                    v-if="h.serverSide === 'unsupported'"
+                    color="warning"
+                    variant="subtle"
+                    size="sm"
+                    label="Client-only"
+                    class="ml-1 align-middle"
+                  />
                 </p>
                 <p class="line-clamp-2 text-sm text-muted">{{ h.description }}</p>
                 <p class="text-xs text-dimmed">{{ count(h.downloads) }} downloads</p>

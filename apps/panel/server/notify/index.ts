@@ -41,6 +41,11 @@ export const SENDERS: Record<ChannelKind, Sender> = {
 export const QUIET_MS: Partial<Record<EventKind, number>> = {
   'backup.failed': 30 * 60_000,
   'offsite.failed': 30 * 60_000,
+  // Quiet only while it's still down; once it's back up, the next crash is sent.
+  'server.crashed': 10 * 60_000,
+  'server.crash_loop': 30 * 60_000,
+  'server.unresponsive': 30 * 60_000,
+  'schedule.failed': 30 * 60_000,
 }
 
 /** Disk warnings: at 85% and 95%, and back to normal below 80%. */
@@ -58,6 +63,8 @@ export interface NotifyDeps {
   origin: () => string | null
   /** A server's display name, or null if there's no such server. */
   displayName: (server: string) => string | null
+  /** The install's name and logo (a PNG path, if any), from its branding. */
+  brand?: () => { name: string; pngLogo: string | null }
   now?: () => Date
   /** Delays between delivery attempts; tests shorten them. */
   retryMs?: number[]
@@ -284,7 +291,16 @@ export class NotifyService {
       checkUrl(input.kind, input.url)
       to = { url: input.url, secret: input.secret || null }
       if (id !== undefined && input.secret === undefined) {
-        to.secret = (await this.destination(this.row(id))).secret
+        // A saved secret only goes back where it came from: the same kind of channel at the
+        // same site. Anything else has to be typed in again.
+        const row = this.row(id)
+        const saved = await this.destination(row)
+        if (saved.secret) {
+          if (row.kind !== input.kind || !sameOrigin(saved.url, input.url)) {
+            throw new NotifyError('Enter the secret again when sending to a new address.')
+          }
+          to.secret = saved.secret
+        }
       }
     } else if (id !== undefined) {
       const row = this.row(id)
@@ -304,7 +320,7 @@ export class NotifyService {
       title: 'Test message from Flytower',
       detail: `If you can read this, “${input.name}” is set up. You'll hear about the events you ticked.`,
       severity: 'info',
-      link: '/system',
+      link: '/system/notifications',
     })
     try {
       await SENDERS[input.kind](msg, to, this.fetch)
@@ -371,12 +387,15 @@ export class NotifyService {
     }
   }
 
-  /** Warns at 85% and 95% full, once each, and says when it's back below 80%. */
-  disk(usedMb: number, totalMb: number) {
+  /**
+   * Warns at 85% and 95% full, once each, and says when it's back below 80%. Kept per
+   * machine; this machine's state was once kept under `disk.full:*`, which still counts.
+   */
+  disk(usedMb: number, totalMb: number, machine = 'local') {
     if (!(totalMb > 0)) return
     const pct = (usedMb / totalMb) * 100
-    const key = 'disk.full:*'
-    const state = this.state(key)
+    const key = `disk.full:${machine}`
+    const state = this.state(key) ?? (machine === 'local' ? this.state('disk.full:*') : null)
     const warned = state?.open ? Number(state.value) || 0 : 0
     const level = [...DISK_LEVELS].reverse().find((l) => pct >= l) ?? 0
     const free = formatMb(totalMb - usedMb)
@@ -413,13 +432,20 @@ export class NotifyService {
   // ---------------------------------------------------------------- delivery
 
   private message(e: NotifyEvent): Message {
-    const origin = this.deps.origin()
+    const origin = this.deps.origin()?.replace(/\/$/, '') ?? null
+    const brand = this.deps.brand?.()
     return {
       ...e,
       id: crypto.randomUUID(),
       at: this.now(),
       serverDisplayName: e.server ? (this.deps.displayName(e.server) ?? e.server) : null,
-      url: origin && e.link ? `${origin.replace(/\/$/, '')}${e.link}` : null,
+      url: origin && e.link ? `${origin}${e.link}` : null,
+      ...(brand && {
+        from: {
+          name: brand.name,
+          avatarUrl: origin && brand.pngLogo ? `${origin}${brand.pngLogo}` : null,
+        },
+      }),
     }
   }
 
@@ -511,4 +537,12 @@ export function stateKey(kind: EventKind, server?: string | null) {
 
 function formatMb(mb: number) {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
+}
+
+function sameOrigin(a: string, b: string): boolean {
+  try {
+    return new URL(a).origin === new URL(b).origin
+  } catch {
+    return false
+  }
 }

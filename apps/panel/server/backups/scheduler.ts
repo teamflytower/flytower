@@ -1,5 +1,10 @@
-/** Runs each server's backup schedule in-process with Bun.cron. */
+/** Runs each server's backup schedule in-process, on the shared cron timers. */
+import { BUSY_WAIT_MS } from '../../shared/schedules'
+import type { Notifier } from '../notify/types'
+import { CronTimers, nextRun } from '../schedules/timers'
 import type { BackupService } from './service'
+
+export { nextRun }
 
 export interface Schedule {
   name: string
@@ -7,62 +12,76 @@ export interface Schedule {
   backupTz: string
 }
 
-/** Throws a readable error for a bad expression or zone; returns the next run otherwise. */
-export function nextRun(expr: string, tz: string, from = new Date()): Date | null {
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: tz })
-  } catch {
-    throw new Error(`Unknown time zone ${tz}.`)
-  }
-  try {
-    return Bun.cron.parse(expr, from)
-  } catch (err) {
-    throw new Error(`That schedule isn't valid: ${(err as Error).message}`, { cause: err })
-  }
+export interface SchedulerOptions {
+  /** Told when a scheduled backup can't start because the server stayed busy. */
+  notify?: Pick<Notifier, 'notify'>
+  now?: () => number
+  sleep?: (ms: number) => Promise<void>
+  /** How long to wait for a restart, restore or change to finish. Ten minutes by default. */
+  busyWaitMs?: number
 }
 
 export class BackupScheduler {
-  private jobs = new Map<string, { key: string; job: Bun.CronJob }>()
+  private now: () => number
+  private sleep: (ms: number) => Promise<void>
 
-  constructor(private service: Pick<BackupService, 'backup' | 'isBusy'>) {}
+  constructor(
+    private service: Pick<BackupService, 'backup' | 'isBusy' | 'whenFree'>,
+    private timers = new CronTimers(),
+    private opts: SchedulerOptions = {},
+  ) {
+    this.now = opts.now ?? Date.now
+    this.sleep = opts.sleep ?? ((ms) => Bun.sleep(ms))
+  }
 
   /** Makes the running jobs match these schedules. Safe to call as often as you like. */
   sync(servers: Schedule[]) {
-    const wanted = new Map(servers.filter((s) => s.backupSchedule).map((s) => [s.name, s] as const))
-    for (const [name, entry] of this.jobs) {
-      const s = wanted.get(name)
-      if (!s || `${s.backupSchedule}|${s.backupTz}` !== entry.key) {
-        entry.job.stop()
-        this.jobs.delete(name)
-      }
-    }
-    for (const [name, s] of wanted) {
-      if (this.jobs.has(name)) continue
-      try {
-        const job = Bun.cron(s.backupSchedule!, () => this.fire(name), { tz: s.backupTz })
-        job.unref()
-        this.jobs.set(name, { key: `${s.backupSchedule}|${s.backupTz}`, job })
-      } catch (err) {
-        console.error(`[flytower] bad backup schedule for ${name}`, err)
-      }
-    }
+    this.timers.sync(
+      servers
+        .filter((s) => s.backupSchedule)
+        .map((s) => ({
+          key: s.name,
+          cron: s.backupSchedule!,
+          tz: s.backupTz,
+          fire: () => void this.fire(s.name),
+        })),
+    )
   }
 
   scheduled() {
-    return [...this.jobs.keys()]
+    return this.timers.keys()
   }
 
-  private fire(name: string) {
-    if (this.service.isBusy(name)) {
-      console.log(`[flytower] skipped the scheduled backup of ${name}: it's busy`)
-      return
+  /**
+   * Backs the server up, first waiting for anything else holding its lock (a scheduled
+   * restart, say) to finish. Says so if it never does.
+   */
+  async fire(name: string) {
+    const waitMs = this.opts.busyWaitMs ?? BUSY_WAIT_MS
+    const deadline = this.now() + waitMs
+    while (this.service.isBusy(name)) {
+      const left = deadline - this.now()
+      if (left <= 0) {
+        const minutes = Math.round(waitMs / 60_000)
+        console.log(`[flytower] skipped the scheduled backup of ${name}: busy for ${minutes}m`)
+        this.opts.notify?.notify({
+          kind: 'backup.failed',
+          server: name,
+          title: 'A scheduled backup was skipped',
+          detail: `A restart, restore or change was still running after ${minutes} minutes.`,
+          severity: 'critical',
+          link: `/servers/${name}/world#backups`,
+        })
+        return
+      }
+      await Promise.race([this.service.whenFree(name), this.sleep(left)])
     }
     try {
-      void this.service.backup(name, 'scheduled').done.then((job) => {
-        if (job.state === 'failed') {
-          console.error(`[flytower] scheduled backup of ${name} failed: ${job.message}`)
-        }
-      })
+      // Nothing awaits between the busy check and this, so the lock is still free.
+      const job = await this.service.backup(name, 'scheduled').done
+      if (job.state === 'failed') {
+        console.error(`[flytower] scheduled backup of ${name} failed: ${job.message}`)
+      }
     } catch (err) {
       console.error(`[flytower] scheduled backup of ${name} didn't start`, err)
     }

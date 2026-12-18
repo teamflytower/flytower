@@ -3,6 +3,7 @@
 interface Status {
   current: string
   channel: 'stable' | 'beta'
+  nativeRetired?: boolean
   installed: string[]
   last: {
     state: 'running' | 'succeeded' | 'rolled-back' | 'failed'
@@ -31,6 +32,8 @@ const working = ref<string | null>(null)
 async function check() {
   checking.value = true
   try {
+    // Everything else (content, Minecraft, Java) is checked again in the background too.
+    void $fetch('/api/updates/check', { method: 'POST' }).catch(() => {})
     data.value = await $fetch<Status>('/api/system/updates', { query: { check: true } })
   } finally {
     checking.value = false
@@ -48,7 +51,8 @@ const channels = [
 const savingChannel = ref(false)
 
 async function setChannel(channel: Status['channel']) {
-  if (!data.value || channel === data.value.channel) return
+  // While the Native notice shows, choosing the channel already picked confirms it.
+  if (!data.value || (channel === data.value.channel && !data.value.nativeRetired)) return
   savingChannel.value = true
   try {
     await $fetch('/api/system/updates/channel', { method: 'PUT', body: { channel } })
@@ -66,7 +70,10 @@ async function setChannel(channel: Status['channel']) {
 
 /** Running a beta with Stable chosen: nothing is offered until a newer stable release. */
 const onBetaStable = computed(
-  () => data.value?.channel === 'stable' && data.value.current.includes('-'),
+  () =>
+    data.value?.channel === 'stable' &&
+    // A native build from 1.4 counts as the release it went with.
+    data.value.current.replace(/[-.]native\.\d+$/, '').includes('-'),
 )
 
 const previous = computed(() =>
@@ -114,12 +121,11 @@ async function install(version: string, rollback = false) {
   }
 }
 
-const when = (at: string) =>
-  new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+const when = (at: string) => formatDateTime(at)
 </script>
 
 <template>
-  <UCard v-if="data" class="max-w-xl" data-e2e="updates">
+  <UCard v-if="data" data-e2e="updates">
     <div class="space-y-4 text-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -138,7 +144,7 @@ const when = (at: string) =>
           @click="check"
         />
       </div>
-      <p v-if="data.checkError" class="text-warning">{{ data.checkError }}</p>
+      <p v-if="data.checkError" class="text-xs text-muted">{{ data.checkError }}</p>
 
       <URadioGroup
         :model-value="data.channel"
@@ -146,9 +152,28 @@ const when = (at: string) =>
         legend="Update channel"
         orientation="horizontal"
         variant="card"
+        :ui="{ fieldset: 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col', item: 'w-full' }"
         :disabled="savingChannel || !!working"
         data-e2e="update-channel"
         @update:model-value="(v) => setChannel(v as Status['channel'])"
+      />
+      <UAlert
+        v-if="data.nativeRetired"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-info"
+        title="The Native channel has ended"
+        :description="`Since 1.5.0 every release has the Rust system helper that native builds were for, so there are no more native builds. You're now offered ${data.channel === 'beta' ? 'betas and stable releases' : 'stable releases'}, like the release you're running. Choose a channel above to keep it and hide this.`"
+        :actions="[
+          {
+            label: `Keep ${data.channel === 'beta' ? 'Beta' : 'Stable'}`,
+            color: 'neutral',
+            variant: 'outline',
+            disabled: savingChannel,
+            onClick: () => setChannel(data!.channel),
+          },
+        ]"
+        data-e2e="native-retired"
       />
       <p v-if="onBetaStable" class="text-xs text-muted">
         You're running a beta. Flytower will offer the next stable release that's newer than it; to
@@ -171,9 +196,7 @@ const when = (at: string) =>
             @click="install(data.latest.version)"
           />
         </div>
-        <pre class="max-h-48 overflow-auto whitespace-pre-wrap text-xs text-muted">{{
-          data.latest.notes
-        }}</pre>
+        <MarkdownNotes :source="data.latest.notes" class="max-h-64 overflow-auto" />
         <p v-if="data.latest.prerelease" class="text-xs text-warning">
           This is a beta, for trying new features before they're released. Take a backup of anything
           you care about first; you can go back afterwards.

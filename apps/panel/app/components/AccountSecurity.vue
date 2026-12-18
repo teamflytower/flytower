@@ -64,12 +64,11 @@ function downloadCodes() {
   URL.revokeObjectURL(url)
 }
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (iso: string) => formatDate(iso)
 </script>
 
 <template>
-  <UCard class="max-w-xl" data-e2e="account-security">
+  <UCard data-e2e="account-security" data-doc="account.passkeys">
     <template #header>
       <h2 class="font-semibold">Your passkeys</h2>
     </template>
@@ -108,6 +107,7 @@ const day = (iso: string) =>
         icon="i-lucide-plus"
         label="Add a passkey"
         variant="outline"
+        data-doc="account.add-passkey"
         :loading="busy"
         @click="add"
       />
@@ -125,6 +125,7 @@ const day = (iso: string) =>
           label="Make new codes"
           variant="outline"
           color="neutral"
+          data-doc="account.recovery-codes"
           :loading="busy"
           @click="confirmingCodes = true"
         />
@@ -151,7 +152,7 @@ const day = (iso: string) =>
     <UModal
       :open="!!removing"
       :title="`Remove ${removingName}?`"
-      description="That device won't be able to sign in any more."
+      description="That device won't be able to sign in any more. Your other devices are signed out too, so sign in again on the ones you still use."
       @update:open="(v) => !v && (removing = null)"
     >
       <template #footer>

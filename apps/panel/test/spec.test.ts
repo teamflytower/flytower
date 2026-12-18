@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { compactSpec, memoryToMb, ServerSpec } from '../shared/spec'
+import { compactSpec, isSecretProperty, memoryToMb, ServerSpec } from '../shared/spec'
 import { specFromServer, typedValue } from '../server/spec/from-server'
 import { lineOf, parseSpec, toYaml } from '../server/spec/yaml'
 
@@ -65,6 +65,94 @@ describe('spec', () => {
     if (back.ok) expect(back.spec).toEqual(spec)
   })
 
+  test('a two-line MOTD with § codes reads back the same', () => {
+    const motd = '§6§lNew Theatre §r§7Survival\n§bOpen to members'
+    const spec = specFromServer(row as never, { ...props, motd })
+    const yaml = toYaml(spec)
+    expect(yaml).toContain('motd: "§6§lNew Theatre §r§7Survival\\n§bOpen to members"')
+    const back = parseSpec(yaml)
+    expect(back.ok && back.spec.properties['motd']).toBe(motd)
+  })
+
+  test('secrets never go into a spec', () => {
+    const spec = specFromServer(row as never, {
+      ...props,
+      'management-server-enabled': 'true',
+      'management-server-secret': 'hunter2hunter2',
+      'future-thing.password': 'pw',
+    })
+    expect(spec.properties['management-server-enabled']).toBe(true)
+    expect(Object.keys(spec.properties).filter(isSecretProperty)).toEqual([])
+    expect(toYaml(spec, 'https://panel.example/schema/server-v1.json')).not.toContain('hunter2')
+  })
+
+  test('secret keys are known by name and by pattern', () => {
+    for (const k of [
+      'rcon.password',
+      'management-server-secret',
+      'some-new-secret',
+      'proxy.password',
+      'secret',
+    ]) {
+      expect(isSecretProperty(k)).toBe(true)
+    }
+    for (const k of [
+      'management-server-enabled',
+      'management-server-port',
+      'secret-santa',
+      'passwordless-login',
+      'motd',
+      'rcon.port',
+    ]) {
+      expect(isSecretProperty(k)).toBe(false)
+    }
+  })
+
+  test('restarting when not responding reads back, and is left out when off', () => {
+    const on = specFromServer({ ...row, restartWhenUnresponsive: true } as never, props)
+    const yaml = toYaml(on, 'https://panel.example/schema/server-v1.json')
+    expect(yaml).toContain('restartWhenUnresponsive: true')
+    const back = parseSpec(yaml)
+    expect(back.ok && back.spec.recovery).toEqual({ restartWhenUnresponsive: true })
+    expect(specFromServer(row as never, props).recovery).toBeUndefined()
+  })
+
+  test('player stats settings read back, and are left out when on with nobody left out', () => {
+    const stats = {
+      enabled: false,
+      leaveOut: [{ uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Steve' }],
+    }
+    const yaml = toYaml(
+      specFromServer({ ...row, stats } as never, props),
+      'https://panel.example/schema/server-v1.json',
+    )
+    expect(yaml).toContain('leaveOut:')
+    const back = parseSpec(yaml)
+    expect(back.ok && back.spec.stats).toEqual(stats)
+    expect(specFromServer(row as never, props).stats).toBeUndefined()
+    expect(
+      specFromServer({ ...row, stats: { enabled: true, leaveOut: [] } } as never, props).stats,
+    ).toBeUndefined()
+  })
+
+  test('map settings read back, and are left out at their defaults', () => {
+    const map = { enabled: true, public: true, players: false }
+    const yaml = toYaml(
+      specFromServer({ ...row, map } as never, props),
+      'https://panel.example/schema/server-v1.json',
+    )
+    expect(yaml).toContain('map:')
+    const back = parseSpec(yaml)
+    expect(back.ok && back.spec.map).toEqual(map)
+    expect(specFromServer(row as never, props).map).toBeUndefined()
+    expect(
+      specFromServer(
+        { ...row, map: { enabled: false, public: false, players: true } } as never,
+        props,
+      ).map,
+    ).toBeUndefined()
+  })
+
   test('compact specs leave defaults out', () => {
     const spec = ServerSpec.parse({ name: 'ab', loader: { type: 'vanilla', minecraft: '26.3' } })
     expect(compactSpec(spec)).toEqual({
@@ -124,6 +212,15 @@ describe('spec', () => {
     )
     expect(i!.path).toBe('properties.server-port')
     expect(i!.message).toContain('"port"')
+    expect(i!.line).toBe(5)
+  })
+
+  test('secret properties are refused on their own line', () => {
+    const [i] = issues(
+      'name: ab\nloader: { type: vanilla, minecraft: "26.3" }\nproperties:\n  motd: hi\n  management-server-secret: abc\n',
+    )
+    expect(i!.path).toBe('properties.management-server-secret')
+    expect(i!.message).toContain('managed by Flytower')
     expect(i!.line).toBe(5)
   })
 

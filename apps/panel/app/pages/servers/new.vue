@@ -158,6 +158,7 @@ function startOver() {
         <template #leading>
           <UButton icon="i-lucide-arrow-left" variant="ghost" color="neutral" to="/" />
         </template>
+        <template #right><HelpButton /></template>
       </UDashboardNavbar>
     </template>
 
@@ -207,7 +208,12 @@ function startOver() {
               },
             ]"
           />
-          <UFormField label="Name" description="What players and you will call it." required>
+          <UFormField
+            label="Name"
+            description="What players and you will call it."
+            required
+            data-doc="new-server.name"
+          >
             <UInput
               v-model="form.displayName"
               placeholder="Survival"
@@ -231,28 +237,29 @@ function startOver() {
             />
           </UFormField>
 
-          <UFormField label="Loader">
+          <UFormField label="Loader" data-doc="new-server.loader">
             <URadioGroup
               v-model="form.loader"
               :items="loaderItems"
               orientation="horizontal"
               variant="card"
+              :ui="{ fieldset: 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col', item: 'w-full' }"
             />
           </UFormField>
 
           <div class="grid gap-6 sm:grid-cols-2">
-            <UFormField label="Minecraft version" :error="mcErrorText">
-              <USelectMenu
-                v-model="form.mcVersion"
-                :items="mcItems"
-                value-key="value"
-                :loading="mcStatus === 'pending'"
-                class="w-full"
-              />
-              <template #hint>
-                <UCheckbox v-model="snapshots" label="Snapshots" size="xs" />
-              </template>
-            </UFormField>
+            <div class="space-y-3">
+              <UFormField label="Minecraft version" :error="mcErrorText">
+                <USelectMenu
+                  v-model="form.mcVersion"
+                  :items="mcItems"
+                  value-key="value"
+                  :loading="mcStatus === 'pending'"
+                  class="w-full"
+                />
+              </UFormField>
+              <USwitch v-model="snapshots" label="Show snapshots" size="sm" />
+            </div>
 
             <UFormField
               v-if="LOADERS[form.loader].versionLabel"
@@ -264,6 +271,7 @@ function startOver() {
 
           <UFormField
             label="Memory"
+            data-doc="new-server.memory"
             :description="`${(form.memoryMb / 1024).toFixed(1)} GB of heap. This machine has ${((defaults?.totalMemoryMb ?? 0) / 1024).toFixed(1)} GB.`"
           >
             <USlider
@@ -277,6 +285,7 @@ function startOver() {
           <UFormField
             label="Port"
             description="Players connect to this. Firewall is opened for it."
+            data-doc="new-server.port"
           >
             <UInputNumber
               v-model="form.port"
@@ -300,6 +309,7 @@ function startOver() {
             type="submit"
             label="Create server"
             icon="i-lucide-hammer"
+            data-doc="new-server.create"
             size="lg"
             :loading="submitting"
             :disabled="!canSubmit"

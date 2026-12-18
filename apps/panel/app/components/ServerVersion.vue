@@ -69,10 +69,10 @@ async function review() {
 
 <template>
   <section v-if="server" class="rounded-lg border border-default p-5">
-    <h2 class="font-display text-lg tracking-wide uppercase">Version</h2>
+    <h2 class="text-base font-semibold">Version</h2>
     <p class="mt-1 text-sm text-muted">
       Upgrading takes a backup first. The world is upgraded when the server starts, and can only go
-      back by restoring that backup.
+      back by restoring that backup. <HelpLink to="content#updates" />
     </p>
     <div class="mt-4 grid gap-4 sm:grid-cols-2">
       <UFormField label="Loader">

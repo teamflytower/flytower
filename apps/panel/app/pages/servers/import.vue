@@ -24,15 +24,24 @@ interface Archive {
   bytes: number
   deletedAt: string
 }
+interface PastWorld {
+  id: number
+  name: string
+  server: string
+  serverName: string
+  bytes: number
+  createdAt: string
+}
 
 const toast = useToast()
 const CHUNK = 32 * 1024 * 1024
 
-const source = ref<'upload' | 'link' | 'deleted'>('upload')
+const source = ref<'upload' | 'link' | 'deleted' | 'past'>('upload')
 const sources = [
   { label: 'Upload a file', value: 'upload', icon: 'i-lucide-upload' },
   { label: 'From a link', value: 'link', icon: 'i-lucide-link' },
   { label: 'A deleted server', value: 'deleted', icon: 'i-lucide-archive-restore' },
+  { label: 'A past world', value: 'past', icon: 'i-lucide-archive' },
 ]
 
 const meta = ref<ImportMeta | null>(null)
@@ -51,14 +60,20 @@ function drop(e: DragEvent) {
   dragging.value = false
   file.value = e.dataTransfer?.files?.[0] ?? null
 }
+/** The upload under way, so leaving the page can stop it and clear up. */
+let uploading: { id: string | null; abort: AbortController } | null = null
 async function upload() {
   const f = file.value
   if (!f) return
+  const current = { id: null as string | null, abort: new AbortController() }
+  uploading = current
   try {
     const m = await $fetch<ImportMeta>('/api/imports', {
       method: 'POST',
       body: { label: f.name, size: f.size },
+      signal: current.abort.signal,
     })
+    current.id = m.id
     progress.value = 0
     for (let offset = 0; offset < f.size; offset += CHUNK) {
       const chunk = f.slice(offset, offset + CHUNK)
@@ -67,6 +82,7 @@ async function upload() {
         const res = await fetch(`/api/imports/${m.id}/chunk?offset=${offset}`, {
           method: 'PUT',
           body: chunk,
+          signal: current.abort.signal,
         })
         if (res.ok) break
         const msg = (await res.json().catch(() => null))?.statusMessage ?? `HTTP ${res.status}`
@@ -75,12 +91,29 @@ async function upload() {
       }
       progress.value = Math.round(((offset + chunk.size) / f.size) * 100)
     }
+    uploading = null
     await unpack(m, {})
   } catch (err) {
+    if (current.abort.signal.aborted) return
+    uploading = null
     progress.value = null
     toast.add({ title: "Couldn't upload it", description: errorMessage(err), color: 'error' })
   }
 }
+// Leaving mid-upload asks first, then stops sending and deletes the half-uploaded import.
+onBeforeRouteLeave(() => !uploading || confirm('Leave and stop the upload?'))
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (uploading) e.preventDefault()
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  if (!uploading) return
+  uploading.abort.abort()
+  if (uploading.id)
+    void $fetch(`/api/imports/${uploading.id}` as string, { method: 'DELETE' }).catch(() => {})
+  uploading = null
+})
 
 // Link
 const url = ref('')
@@ -118,6 +151,36 @@ async function fromArchive(a: Archive) {
     })
   }
 }
+
+// Past worlds, kept when a world was reset
+const { data: pastWorlds } = await useFetch<PastWorld[]>('/api/imports/past-worlds', {
+  default: () => [],
+})
+async function fromPastWorld(w: PastWorld) {
+  try {
+    const m = await $fetch<ImportMeta>('/api/imports', {
+      method: 'POST',
+      body: { label: w.name, size: null },
+    })
+    form.displayName = w.name
+    await unpack(m, { pastWorld: w.id })
+  } catch (err) {
+    toast.add({
+      title: "Couldn't start the import",
+      description: errorMessage(err),
+      color: 'error',
+    })
+  }
+}
+// Linked from a past world on the World tab: start straight away.
+const route = useRoute()
+onMounted(() => {
+  const id = Number(route.query.pastWorld)
+  if (!id) return
+  source.value = 'past'
+  const w = pastWorlds.value.find((p) => p.id === id)
+  if (w) void fromPastWorld(w)
+})
 
 async function unpack(m: ImportMeta, body: object) {
   meta.value = m
@@ -230,6 +293,7 @@ function size(n: number) {
         <template #leading>
           <UButton icon="i-lucide-arrow-left" variant="ghost" color="neutral" to="/servers/new" />
         </template>
+        <template #right><HelpButton /></template>
       </UDashboardNavbar>
     </template>
 
@@ -364,7 +428,13 @@ function size(n: number) {
             Bring a server from another host or a singleplayer world. Zip, .tar.gz and .tar.zst
             files work. Vanilla, Fabric, Paper and Spigot servers can be imported.
           </p>
-          <URadioGroup v-model="source" :items="sources" variant="card" orientation="horizontal" />
+          <URadioGroup
+            v-model="source"
+            :items="sources"
+            variant="card"
+            orientation="horizontal"
+            :ui="{ fieldset: 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col', item: 'w-full' }"
+          />
 
           <div v-if="source === 'upload'" class="space-y-4">
             <label
@@ -408,6 +478,28 @@ function size(n: number) {
             />
           </form>
 
+          <div v-else-if="source === 'past'" class="space-y-2">
+            <p v-if="!pastWorlds.length" class="text-sm text-muted">
+              No past worlds yet. They're kept when you reset a server's world.
+            </p>
+            <button
+              v-for="w in pastWorlds"
+              :key="w.id"
+              type="button"
+              class="flex w-full items-center justify-between rounded-lg border border-default px-4 py-3 text-left hover:bg-elevated"
+              @click="fromPastWorld(w)"
+            >
+              <span>
+                <span class="font-medium">{{ w.name }}</span>
+                <span class="block text-xs text-muted">
+                  From {{ w.serverName }} · kept {{ formatDateTime(w.createdAt) }} ·
+                  {{ size(w.bytes) }}
+                </span>
+              </span>
+              <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" />
+            </button>
+          </div>
+
           <div v-else class="space-y-2">
             <p v-if="!archives.length" class="text-sm text-muted">
               No deleted servers to bring back.
@@ -422,7 +514,7 @@ function size(n: number) {
               <span>
                 <span class="font-medium">{{ a.name }}</span>
                 <span class="block text-xs text-muted">
-                  Deleted {{ new Date(a.deletedAt).toLocaleString() }} · {{ size(a.bytes) }}
+                  Deleted {{ formatDateTime(a.deletedAt) }} · {{ size(a.bytes) }}
                 </span>
               </span>
               <UIcon name="i-lucide-chevron-right" class="size-4 text-muted" />

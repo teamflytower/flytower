@@ -92,9 +92,11 @@ const input = {
 
 describe('sealer', () => {
   it('round-trips, and refuses under another key', async () => {
-    const sealed = await seal.seal('shh')
-    expect(sealed).not.toContain('shh')
-    expect(await seal.unseal(sealed)).toBe('shh')
+    // Spaces and "!" never appear in base64, so random ciphertext can't contain this by chance
+    // the way it occasionally contained a bare "shh".
+    const sealed = await seal.seal('shh secret!')
+    expect(sealed).not.toContain('shh secret!')
+    expect(await seal.unseal(sealed)).toBe('shh secret!')
     await expect(sealer(async () => 'cd'.repeat(32)).unseal(sealed)).rejects.toThrow(
       'app secret may have changed',
     )
@@ -183,7 +185,23 @@ describe('OffsiteService', () => {
     expect(existsSync(path)).toBe(false)
   })
 
-  it('removing a target stops copying but keeps finished copies on record', async () => {
+  it('removes a copy whose backup was deleted while it uploaded', async () => {
+    const { offsite, db, backup, bucket } = setup()
+    const { id: target } = await offsite.addTarget(input)
+    db.update(schema.servers).set({ offsiteTarget: target }).run()
+    const b = backup('a.tar.zst')
+    const put = bucket.store.put
+    bucket.store.put = async (key, path) => {
+      await put(key, path)
+      // Deleted (or pruned) mid-upload, when there was no finished copy to remove yet.
+      db.delete(schema.backups).where(eq(schema.backups.id, b.id)).run()
+    }
+    offsite.queue(b)
+    await offsite.kick()
+    expect([...bucket.objects.keys()]).toEqual([])
+  })
+
+  it('removing a target stops copying and forgets the copies it can no longer reach', async () => {
     const { offsite, db, backup, row } = setup()
     const { id: target } = await offsite.addTarget(input)
     db.update(schema.servers).set({ offsiteTarget: target }).run()
@@ -192,6 +210,10 @@ describe('OffsiteService', () => {
     await offsite.kick()
     offsite.removeTarget(target)
     expect(db.select().from(schema.servers).get()!.offsiteTarget).toBeNull()
-    expect(row(done.id).offsiteState).toBe('done')
+    expect(row(done.id)).toMatchObject({
+      offsiteState: null,
+      offsiteTarget: null,
+      offsiteKey: null,
+    })
   })
 })

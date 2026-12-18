@@ -1,6 +1,7 @@
 {
   "name": "flytower",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "bun@1.4.4",
   "engines": {
@@ -9,11 +10,13 @@
   "scripts": {
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "bun run --filter '*' typecheck",
+    "typecheck": "bun run --filter '*' typecheck && tsc -p tsconfig.scripts.json",
     "test": "bun test",
-    "build": "bun run --filter '*' build",
+    "build": "bun run --filter '*' --filter '!@flytower/site' build",
+    "build:site": "bun run --filter @flytower/site build",
     "package": "bun scripts/package.ts",
-    "release-notes": "bun scripts/release-notes.ts"
+    "release-notes": "bun scripts/release-notes.ts",
+    "docs:screens": "bun scripts/docs-screens.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

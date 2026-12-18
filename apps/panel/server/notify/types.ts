@@ -8,7 +8,7 @@ export interface NotifyEvent {
   title: string
   detail?: string
   severity: Severity
-  /** A panel path to open, like `/servers/survival/backups`. */
+  /** A panel path to open, like `/servers/survival/world`. */
   link?: string | null
 }
 
@@ -18,6 +18,8 @@ export interface Message extends NotifyEvent {
   at: Date
   serverDisplayName: string | null
   url: string | null
+  /** Who it's from: the install's name, and its logo's address if Discord can show it. */
+  from?: { name: string; avatarUrl: string | null }
 }
 
 export interface Destination {

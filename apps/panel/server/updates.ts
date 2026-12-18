@@ -1,4 +1,5 @@
 /** Finding newer Flytower releases on GitHub. Installing them is the agent's job. */
+import { compareVersions } from '@flytower/protocol'
 import type { UpdateChannel } from './settings'
 
 export interface Release {
@@ -12,47 +13,22 @@ export interface Release {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
-const API = 'https://api.github.com/repos/MattA-Official/mc-panel/releases?per_page=30'
+const API = 'https://api.github.com/repos/teamflytower/flytower/releases?per_page=30'
 
 const isPre = (version: string) => version.replace(/^v/, '').includes('-')
 
+const NATIVE = /[-.]native\.\d+$/
+
 /**
- * Compares x.y.z[-pre] versions: negative if a is older. A pre-release sorts before its
- * release, and pre-release parts compare as semver does (beta.9 before beta.10).
+ * The release a version goes with. From 1.2 to 1.4, native builds (the Rust agent, before
+ * every release had it) added a counter to the release they were built alongside:
+ * 1.2.0-beta.2.native.1 went with 1.2.0-beta.2, and 1.2.0-native.1 with 1.2.0. Since 1.5.0
+ * every release has the Rust agent, and there are no more native builds.
  */
-export function compareVersions(a: string, b: string): number {
-  const parse = (v: string) => {
-    const s = v.replace(/^v/, '')
-    const dash = s.indexOf('-')
-    const main = dash < 0 ? s : s.slice(0, dash)
-    return { nums: main.split('.').map(Number), pre: dash < 0 ? null : s.slice(dash + 1) }
-  }
-  const x = parse(a)
-  const y = parse(b)
-  for (let i = 0; i < 3; i++) {
-    const d = (x.nums[i] ?? 0) - (y.nums[i] ?? 0)
-    if (d) return d
-  }
-  if (x.pre === y.pre) return 0
-  if (x.pre === null) return 1
-  if (y.pre === null) return -1
-  const xp = x.pre.split('.')
-  const yp = y.pre.split('.')
-  for (let i = 0; i < Math.max(xp.length, yp.length); i++) {
-    const p = xp[i]
-    const q = yp[i]
-    if (p === undefined) return -1
-    if (q === undefined) return 1
-    if (p === q) continue
-    const pn = /^\d+$/.test(p)
-    const qn = /^\d+$/.test(q)
-    if (pn && qn) return Number(p) - Number(q)
-    if (pn) return -1
-    if (qn) return 1
-    return p < q ? -1 : 1
-  }
-  return 0
-}
+export const releaseOf = (version: string) =>
+  /-(.+\.)?native\.\d+$/.test(version) ? version.replace(NATIVE, '') : version
+
+export { compareVersions }
 
 /** Signed releases, newest first. Releases from before signing can't be installed. */
 export async function listReleases(fetchImpl: Fetch = fetch): Promise<Release[]> {
@@ -70,30 +46,52 @@ export async function listReleases(fetchImpl: Fetch = fetch): Promise<Release[]>
     prerelease?: boolean
     assets: { name: string }[]
   }[]
-  return body
-    .filter((r) => !r.draft && /^v\d+\.\d+\.\d+/.test(r.tag_name))
-    .filter((r) => r.assets.some((a) => a.name === 'SHA256SUMS.sig'))
-    .map((r) => ({
-      version: r.tag_name.slice(1),
-      notes: r.body ?? '',
-      url: r.html_url,
-      publishedAt: r.published_at,
-      prerelease: !!r.prerelease || isPre(r.tag_name),
-    }))
-    .sort((a, b) => compareVersions(b.version, a.version))
+  return (
+    body
+      // Only v tags: the native- tags of 1.2 to 1.4 are retired.
+      .filter((r) => !r.draft && /^v\d+\.\d+\.\d+/.test(r.tag_name))
+      .filter((r) => r.assets.some((a) => a.name === 'SHA256SUMS.sig'))
+      .map((r) => {
+        const version = r.tag_name.replace(/^v/, '')
+        return {
+          version,
+          notes: r.body ?? '',
+          url: r.html_url,
+          publishedAt: r.published_at,
+          prerelease: !!r.prerelease || isPre(version),
+        }
+      })
+      // A native-looking version under a v tag is a mistake: skip it.
+      .filter((r) => releaseOf(r.version) === r.version)
+      .sort((a, b) => compareVersions(b.version, a.version))
+  )
 }
 
-/** Releases offered on a channel: Stable skips betas, Beta offers everything. */
+/** Releases offered on a channel. Stable skips betas; Beta offers both. */
 export function onChannel(releases: Release[], channel: UpdateChannel): Release[] {
-  return channel === 'beta' ? releases : releases.filter((r) => !r.prerelease)
+  if (channel === 'beta') return releases
+  return releases.filter((r) => !r.prerelease)
 }
 
 /**
  * The channel to use when nobody has chosen one: Beta if this install is already running a
- * beta (someone chose to install it), otherwise Stable.
+ * beta (someone chose to install it), otherwise Stable. A native build counts as the release
+ * it went with.
  */
 export function defaultChannel(current: string): UpdateChannel {
-  return isPre(current) ? 'beta' : 'stable'
+  return isPre(releaseOf(current)) ? 'beta' : 'stable'
+}
+
+/**
+ * The chosen channel, or the default. `retired` is set while the choice is still the Native
+ * channel from before 1.5.0, so the System page can say it ended and what replaced it.
+ */
+export function updateChannel(
+  chosen: UpdateChannel | 'native' | undefined,
+  current: string,
+): { channel: UpdateChannel; retired: boolean } {
+  if (chosen === 'native') return { channel: defaultChannel(current), retired: true }
+  return { channel: chosen ?? defaultChannel(current), retired: false }
 }
 
 let cache: { at: number; releases: Release[] } | null = null

@@ -20,6 +20,7 @@ import { SpecService } from '../server/spec/apply'
 import { writeZip } from '../server/zip'
 import { LOCK_FILE, readLock } from '../server/spec/lock'
 import { parseProperties, stringifyProperties, setProperties, toRecord } from '../server/properties'
+import type { TaskSpec } from '../shared/schedules'
 
 const sha512 = (s: string) => new Bun.CryptoHasher('sha512').update(s).digest('hex')
 
@@ -33,6 +34,7 @@ const CATALOGUE: Record<
     kind?: 'mod' | 'plugin' | 'datapack'
     /** Versions for Minecraft other than 26.3. */
     other?: Record<string, string[]>
+    clientOnly?: boolean
   }
 > = {
   lithium: {
@@ -44,6 +46,7 @@ const CATALOGUE: Record<
   'fabric-api': { title: 'Fabric API', versions: ['0.100'] },
   terralith: { title: 'Terralith', versions: ['2.5'], kind: 'datapack' },
   essentials: { title: 'EssentialsX', versions: ['2.21'], kind: 'plugin' },
+  voxy: { title: 'Voxy', versions: ['0.2'], clientOnly: true },
 }
 
 function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
@@ -67,6 +70,7 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
       size: 100,
       dependencies: (p.deps ?? []).map((d) => ({ projectId: `id-${d}`, versionId: null })),
       incompatible: [],
+      ...(p.clientOnly ? { clientOnly: true } : {}),
     }
   }
   return {
@@ -192,6 +196,8 @@ function setup(
 
   let state = opts.running ? 'active' : 'inactive'
   const calls: string[] = []
+  const statsChanges: { name: string; before: unknown }[] = []
+  const mapSyncs: string[] = []
   const agent = (async (verb: Verb, params: unknown) => {
     calls.push(verb === 'server.configure' ? `${verb} ${JSON.stringify(params)}` : verb)
     if (verb === 'service.status') return { active: state, since: null }
@@ -209,6 +215,7 @@ function setup(
   })
   let locked = false
   const snapshots: string[] = []
+  const scheduled: { tasks: TaskSpec[]; timezone: string } = { tasks: [], timezone: 'UTC' }
   const propsPath = join(dir, 'server.properties')
   const service = new SpecService({
     db,
@@ -247,6 +254,15 @@ function setup(
       { id: 2, name: 'R2' },
     ],
     offsiteChanged: (n) => calls.push(`offsite ${n}`),
+    statsChanged: (name, before) => statsChanges.push({ name, before }),
+    mapChanged: async (name) => void mapSyncs.push(name),
+    tasks: {
+      tasks: () => scheduled.tasks,
+      replace: (_n, tasks, timezone) => {
+        scheduled.tasks = tasks
+        if (timezone) scheduled.timezone = timezone
+      },
+    },
     sleep: async () => {},
   })
   const spec = (extra: Partial<ServerSpecInput> = {}) =>
@@ -255,7 +271,7 @@ function setup(
       loader: { type: opts.loader ?? 'fabric', minecraft: '26.3' },
       ...extra,
     })
-  return { db, dir, service, calls, snapshots, spec }
+  return { db, dir, service, calls, snapshots, spec, scheduled, statsChanges, mapSyncs }
 }
 
 describe('plan', () => {
@@ -312,6 +328,133 @@ describe('plan', () => {
     ])
     expect(plan.restart).toBe(true)
     expect(plan.backup).toBe(false)
+  })
+
+  it('turns restarting when not responding on without a restart', async () => {
+    const { service, spec, db } = setup()
+    const plan = await service.plan(
+      'survival',
+      spec({ recovery: { restartWhenUnresponsive: true } }),
+    )
+    expect(plan.changes).toEqual([
+      {
+        area: 'settings',
+        action: 'set',
+        label: 'Restart when not responding',
+        from: 'Off',
+        to: 'On',
+      },
+    ])
+    expect(plan.restart).toBe(false)
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(
+      db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get(),
+    ).toMatchObject({ restartWhenUnresponsive: true })
+    expect((await service.currentSpec('survival')).recovery).toEqual({
+      restartWhenUnresponsive: true,
+    })
+    // Left out, it stays.
+    expect((await service.plan('survival', spec())).changes).toEqual([])
+  })
+
+  it('changes player stats settings and says what was there before', async () => {
+    const { service, spec, db, statsChanges } = setup()
+    const leaveOut = [{ uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Steve' }]
+    const plan = await service.plan('survival', spec({ stats: { leaveOut } }))
+    expect(plan.changes).toEqual([
+      {
+        area: 'settings',
+        action: 'set',
+        label: 'Player stats',
+        from: 'On',
+        to: 'On, 1 player left out',
+      },
+    ])
+    expect(plan.restart).toBe(false)
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(
+      db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get()?.stats,
+    ).toEqual({ enabled: true, leaveOut })
+    expect(statsChanges).toEqual([{ name: 'survival', before: null }])
+    expect((await service.currentSpec('survival')).stats).toEqual({ enabled: true, leaveOut })
+    // Left out, it stays.
+    expect((await service.plan('survival', spec())).changes).toEqual([])
+  })
+
+  it('changes map settings and tells the map service', async () => {
+    const { service, spec, db, mapSyncs } = setup()
+    const plan = await service.plan('survival', spec({ map: { enabled: true, public: true } }))
+    expect(plan.changes).toEqual([
+      {
+        area: 'settings',
+        action: 'set',
+        label: 'Web map',
+        from: 'Off',
+        to: 'On: anyone, with players',
+      },
+    ])
+    expect(plan.restart).toBe(false)
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(
+      db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get()?.map,
+    ).toEqual({ enabled: true, public: true, players: true })
+    expect(mapSyncs).toEqual(['survival'])
+    expect((await service.currentSpec('survival')).map).toEqual({
+      enabled: true,
+      public: true,
+      players: true,
+    })
+    expect((await service.plan('survival', spec())).changes).toEqual([])
+  })
+
+  it('saves trim rules without a restart, and shows them in the spec', async () => {
+    const { service, spec, db, calls } = setup()
+    const town: { name: string; from: [number, number]; to: [number, number] } = {
+      name: 'Town',
+      from: [-400, -300],
+      to: [350, 420],
+    }
+    const plan = await service.plan(
+      'survival',
+      spec({ world: { trim: { buffer: 4, protect: [town] } } }),
+    )
+    expect(plan.problems).toEqual([])
+    expect(plan.changes).toEqual([
+      {
+        area: 'settings',
+        action: 'set',
+        label: 'Trim rules',
+        from: 'Default rules',
+        to: '1 rule changed, 1 protected area',
+      },
+    ])
+    expect(plan.restart).toBe(false)
+    const before = calls.length
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    // Nothing is stopped, started or reconfigured.
+    expect(
+      calls
+        .slice(before)
+        .filter((c) => /^(service\.(stop|start|restart)|server\.configure)/.test(c)),
+    ).toEqual([])
+    const row = db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get()
+    expect(row?.trim?.buffer).toBe(4)
+    expect(row?.trim?.protect).toEqual([{ ...town, dimension: 'overworld' }])
+    expect((await service.currentSpec('survival')).world?.trim?.protect).toHaveLength(1)
+    // Left out, the rules stay; the same rules are no change.
+    expect((await service.plan('survival', spec())).changes).toEqual([])
+    expect(
+      (await service.plan('survival', spec({ world: { trim: { buffer: 4, protect: [town] } } })))
+        .changes,
+    ).toEqual([])
   })
 
   it('sets off-site storage by name, and refuses one that does not exist', async () => {
@@ -382,9 +525,26 @@ describe('plan', () => {
     mkdirSync(join(dir, 'mods'))
     writeFileSync(join(dir, 'mods', 'lithium-0.19.jar'), 'by hand')
     writeFileSync(join(dir, 'mods', 'other.jar'), 'by hand')
+    // The hostname router's mod is the panel's own, not content.
+    writeFileSync(join(dir, 'mods', 'flytower-proxy.jar'), 'from the release')
     const plan = await service.plan('survival', spec({ content: [{ modrinth: 'lithium' }] }))
     expect(plan.unmanaged).toEqual(['mods/lithium-0.19.jar', 'mods/other.jar'])
     expect(plan.problems[0]).toContain('added by hand')
+  })
+})
+
+describe('client-only content', () => {
+  it('plans and installs a client-only mod with a warning, and locks it', async () => {
+    const { service, spec, dir } = setup()
+    const plan = await service.plan('survival', spec({ content: [{ modrinth: 'voxy' }] }))
+    expect(plan.problems).toEqual([])
+    expect(plan.warnings).toEqual([
+      "Modrinth marks Voxy as client-only. It's installed because you asked for it; remove it if the server won't start.",
+    ])
+    const { done } = await service.apply('survival', plan.id)
+    expect(await done).toMatchObject({ state: 'succeeded' })
+    expect(existsSync(join(dir, 'mods', 'voxy-0.2.jar'))).toBe(true)
+    expect((await readLock(dir)).content.map((l) => l.slug)).toEqual(['voxy'])
   })
 })
 
@@ -491,6 +651,38 @@ describe('apply', () => {
     expect(props).toContain('motd=Hi')
     const row = db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get()!
     expect(row).toMatchObject({ memoryMb: 6144, port: 25570 })
+  })
+
+  it('plans and applies scheduled tasks without a restart', async () => {
+    const { service, spec, calls, scheduled } = setup({ running: true })
+    scheduled.tasks = [
+      { kind: 'command', cron: '*/30 * * * *', text: 'save-all', warn: [], skipWhenEmpty: false },
+    ]
+    const plan = await service.plan(
+      'survival',
+      spec({ timezone: 'Europe/London', schedules: [{ restart: '0 5 * * *', warn: ['1m'] }] }),
+    )
+    expect(plan.changes.filter((c) => c.area === 'schedules')).toEqual([
+      { area: 'schedules', action: 'set', label: 'Time zone', from: 'UTC', to: 'Europe/London' },
+      { area: 'schedules', action: 'add', label: 'Restart (0 5 * * *), warning 1m' },
+      { area: 'schedules', action: 'remove', label: 'Run "save-all" (*/30 * * * *)' },
+    ])
+    expect(plan.restart).toBe(false)
+    expect(await (await service.apply('survival', plan.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(calls).not.toContain('service.stop')
+    expect(scheduled).toEqual({
+      timezone: 'Europe/London',
+      tasks: [{ kind: 'restart', cron: '0 5 * * *', text: null, warn: [60], skipWhenEmpty: true }],
+    })
+    // The YAML tab shows them, and leaving them out changes nothing.
+    const current = await service.currentSpec('survival')
+    expect(current.schedules).toEqual([
+      { restart: '0 5 * * *', warn: ['1m'], skipWarningsWhenEmpty: true },
+    ])
+    const same = await service.plan('survival', spec({ properties: {} }))
+    expect(same.changes).toEqual([])
   })
 
   it('refuses a stale, unknown or blocked plan', async () => {
@@ -722,5 +914,38 @@ describe('vanilla tweaks', () => {
       spec({ content: [{ vanillatweaks: 'Survival/graves' }] }),
     )
     expect(again.changes).toEqual([])
+  })
+})
+
+describe('which permissions a spec change needs', () => {
+  it('needs nothing for the spec as it stands', async () => {
+    const { service } = setup()
+    const current = await service.currentSpec('survival')
+    expect(await service.needs('survival', current)).toEqual([])
+    // A form that sends the current spec back through ServerSpec changes nothing either.
+    expect(await service.needs('survival', ServerSpec.parse(current))).toEqual([])
+  })
+
+  it('needs the permission for each part that changes', async () => {
+    const { service } = setup()
+    const current = await service.currentSpec('survival')
+    const needs = (extra: Partial<ServerSpecInput>) =>
+      service.needs('survival', ServerSpec.parse({ ...current, ...extra }))
+    expect(await needs({ properties: { motd: 'Hi' } })).toEqual(['settings.edit'])
+    expect(await needs({ content: [{ modrinth: 'lithium' }] })).toEqual(['content.manage'])
+    expect(await needs({ schedules: [{ restart: '0 5 * * *' }] })).toEqual(['schedules.manage'])
+    expect(await needs({ timezone: 'Europe/London', content: [{ modrinth: 'lithium' }] })).toEqual([
+      'settings.edit',
+      'content.manage',
+    ])
+    expect(await service.needs('survival', current, true)).toEqual(['content.manage'])
+  })
+
+  it('keeps what a plan needs until it is applied', async () => {
+    const { service, spec } = setup()
+    const plan = await service.plan('survival', spec({ properties: { motd: 'Hi' } }))
+    expect(service.planNeeds('survival', plan.id)).toContain('settings.edit')
+    expect(service.planNeeds('creative', plan.id)).toBeNull()
+    expect(service.planNeeds('survival', 'nope')).toBeNull()
   })
 })

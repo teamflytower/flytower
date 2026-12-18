@@ -4,7 +4,7 @@ const { server } = useServerContext()
 const toast = useToast()
 
 type Field =
-  | { key: string; label: string; type: 'text'; help?: string }
+  | { key: string; label: string; type: 'motd'; help?: string }
   | { key: string; label: string; type: 'number'; min: number; max: number; help?: string }
   | { key: string; label: string; type: 'bool'; help?: string }
   | { key: string; label: string; type: 'select'; options: string[]; help?: string }
@@ -13,8 +13,8 @@ const FIELDS: Field[] = [
   {
     key: 'motd',
     label: 'Message of the day',
-    type: 'text',
-    help: 'Shown in the multiplayer list.',
+    type: 'motd',
+    help: 'Shown under the server in the multiplayer list. Select text and pick a colour or style, or turn on Show codes to type § codes.',
   },
   {
     key: 'difficulty',
@@ -28,7 +28,14 @@ const FIELDS: Field[] = [
     type: 'select',
     options: ['survival', 'creative', 'adventure', 'spectator'],
   },
-  { key: 'max-players', label: 'Max players', type: 'number', min: 1, max: 1000 },
+  {
+    key: 'max-players',
+    label: 'Max players',
+    type: 'number',
+    min: 1,
+    max: 1000,
+    help: 'How many can be on at once.',
+  },
   {
     key: 'view-distance',
     label: 'View distance',
@@ -53,26 +60,31 @@ const FIELDS: Field[] = [
     max: 1000,
     help: 'Radius only operators can build in.',
   },
-  { key: 'pvp', label: 'PvP', type: 'bool' },
+  { key: 'pvp', label: 'PvP', type: 'bool', help: 'Players can hurt each other.' },
+  {
+    key: 'hardcore',
+    label: 'Hardcore',
+    type: 'bool',
+    help: 'Hardest difficulty, and dying bans you from the server.',
+  },
   {
     key: 'allow-flight',
     label: 'Allow flight',
     type: 'bool',
     help: 'Needed by some mods; stops "kicked for flying".',
   },
-  { key: 'hardcore', label: 'Hardcore', type: 'bool' },
+  {
+    key: 'online-mode',
+    label: 'Online mode',
+    type: 'bool',
+    help: 'Checks accounts with Mojang. Turning this off lets anyone join as anyone.',
+  },
   { key: 'white-list', label: 'Whitelist', type: 'bool', help: 'Only listed players can join.' },
   {
     key: 'enforce-whitelist',
     label: 'Enforce whitelist',
     type: 'bool',
     help: 'Kick players removed from the whitelist.',
-  },
-  {
-    key: 'online-mode',
-    label: 'Online mode',
-    type: 'bool',
-    help: 'Checks accounts with Mojang. Turning this off lets anyone join as anyone.',
   },
 ]
 const FIELD_KEYS = new Set(FIELDS.map((f) => f.key))
@@ -156,24 +168,38 @@ async function save() {
 }
 
 const showAll = ref(false)
+const discard = () => (draft.value = { ...base.value })
+
+// Ctrl/⌘ + S saves, from a field too (#108).
+defineShortcuts({
+  meta_s: { usingInput: true, handler: () => dirty.value && !saving.value && void save() },
+})
 </script>
 
 <template>
   <section class="rounded-lg border border-default p-5">
-    <div class="flex items-center justify-between gap-4">
-      <h2 class="font-display text-lg tracking-wide uppercase">Game settings</h2>
-      <UButton label="Save" :disabled="!dirty" :loading="saving" @click="save" />
-    </div>
+    <h2 class="text-base font-semibold">Game settings</h2>
     <p v-if="!data" class="mt-4 text-sm text-muted">Loading…</p>
-    <div v-else class="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+    <ServerIcon
+      v-if="data"
+      class="mt-4 border-b border-default pb-5"
+      :motd="draft.motd ?? ''"
+      :max-players="numbers['max-players']!.value"
+    />
+    <div v-if="data" class="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">
       <template v-for="f in FIELDS" :key="f.key">
         <UFormField
-          v-if="f.type === 'text'"
+          v-if="f.type === 'motd'"
           :label="f.label"
           :description="f.help"
           class="sm:col-span-2"
         >
-          <UInput v-model="draft[f.key]" class="w-full" />
+          <MotdEditor
+            v-model="draft[f.key]!"
+            :name="server?.displayName ?? server?.name ?? 'Minecraft Server'"
+            :max-players="numbers['max-players']!.value"
+            :icon="server?.icon"
+          />
         </UFormField>
         <UFormField v-else-if="f.type === 'select'" :label="f.label" :description="f.help">
           <USelect v-model="draft[f.key]" :items="f.options" class="w-full capitalize" />
@@ -216,6 +242,30 @@ const showAll = ref(false)
             :title="managed.has(key) ? 'Managed by Flytower' : undefined"
           />
         </div>
+      </div>
+    </div>
+
+    <div
+      v-if="dirty"
+      class="sticky bottom-4 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/40 bg-elevated p-3 shadow-lg"
+      data-e2e="unsaved-bar"
+    >
+      <p class="text-sm">
+        {{
+          Object.keys(changes).length === 1
+            ? '1 unsaved change'
+            : `${Object.keys(changes).length} unsaved changes`
+        }}
+      </p>
+      <div class="flex gap-2">
+        <UButton
+          label="Discard"
+          color="neutral"
+          variant="ghost"
+          :disabled="saving"
+          @click="discard"
+        />
+        <UButton label="Save" :loading="saving" @click="save" />
       </div>
     </div>
   </section>

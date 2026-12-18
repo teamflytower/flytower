@@ -40,6 +40,7 @@ export function useBackups(): BackupService {
     stopped: (name) => useConsole().forget(name),
     offsite: useOffsite(),
     notifier: useNotify(),
+    diskPercent: () => diskFullness().percent,
   })
   return service
 }
@@ -58,7 +59,7 @@ export function useExports(): ExportService {
 
 /** Re-reads every server's schedule and updates the cron jobs. */
 export function syncBackupSchedules() {
-  scheduler ??= new BackupScheduler(useBackups())
+  scheduler ??= new BackupScheduler(useBackups(), undefined, { notify: useNotify() })
   scheduler.sync(
     useDb()
       .select({

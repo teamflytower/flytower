@@ -64,6 +64,118 @@
       "when": 1794264844475,
       "tag": "0008_superb_blonde_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1794265890352,
+      "tag": "0009_crash_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1794311690250,
+      "tag": "0010_update_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1794312669625,
+      "tag": "0011_scheduled_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1794313895940,
+      "tag": "0012_past_worlds",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1794315939940,
+      "tag": "0013_public_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1794318871601,
+      "tag": "0014_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1794319395560,
+      "tag": "0015_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1794321183200,
+      "tag": "0016_account",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1794325763938,
+      "tag": "0017_player_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1794326024685,
+      "tag": "0018_player_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1794326235042,
+      "tag": "0019_stats_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1794327596525,
+      "tag": "0020_discord_relay",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1794333055629,
+      "tag": "0021_map_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1794340045246,
+      "tag": "0022_permission_split",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1794400243676,
+      "tag": "0023_recovery_lookup",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1794689846693,
+      "tag": "0024_trim_rules",
+      "breakpoints": true
     }
   ]
 }

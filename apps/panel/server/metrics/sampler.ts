@@ -37,7 +37,12 @@ export interface MetricsDeps {
    * Called after each sample with which servers are running (servers the agent didn't answer
    * for are left out) and the machine's reading, for notifications.
    */
-  onSample?: (sample: { active: Record<string, boolean>; machine: MachineReading | null }) => void
+  onSample?: (sample: {
+    active: Record<string, boolean>
+    machine: MachineReading | null
+    /** For each running server, whether its console answered. */
+    answered: Record<string, boolean>
+  }) => void
 }
 
 /** "Average time per tick: 3.2ms" from `tick query`, in milliseconds. */
@@ -139,6 +144,7 @@ export class MetricsSampler {
     const at = Math.floor(nowMs / 60_000) * 60
     const names = this.deps.names()
     const rows: (typeof schema.metrics.$inferInsert)[] = []
+    const answered: Record<string, boolean> = {}
 
     const [usage, machine] = await Promise.all([
       names.length
@@ -173,6 +179,7 @@ export class MetricsSampler {
           this.deps.rcon(server, 'tick query').catch(() => ''),
         ])
         const mspt = parseTickQuery(tick)
+        answered[server] = list !== '' || tick !== ''
         rows.push({
           server,
           at,
@@ -208,6 +215,7 @@ export class MetricsSampler {
       this.deps.onSample?.({
         active: Object.fromEntries(Object.entries(usage).map(([s, u]) => [s, u.active])),
         machine,
+        answered,
       })
     } catch (err) {
       console.error('[flytower] after-sample hook failed', err)
@@ -289,4 +297,31 @@ export function forgetMetrics(db: Db, server: string) {
   db.delete(schema.metrics)
     .where(sql`${schema.metrics.server} = ${server}`)
     .run()
+}
+
+/** One minute of a running server's figures, for the servers overview. */
+export interface RecentPoint {
+  at: number
+  cpu: number | null
+  memMb: number | null
+  mspt: number | null
+}
+
+/**
+ * Every server's samples from the last hour, oldest first, for the live figures and the
+ * tick-time line on the servers overview. Servers with no samples (stopped all hour) are
+ * left out.
+ */
+export function recent(db: Db, nowMs: number): Record<string, RecentPoint[]> {
+  const m = schema.metrics
+  const from = Math.floor(nowMs / 1000) - RANGES.hour.seconds
+  const rows = db
+    .select({ server: m.server, at: m.at, cpu: m.cpu, memMb: m.memMb, mspt: m.mspt })
+    .from(m)
+    .where(and(sql`${m.server} <> ${MACHINE}`, gte(m.at, from)))
+    .orderBy(m.at)
+    .all()
+  const out: Record<string, RecentPoint[]> = {}
+  for (const { server, ...point } of rows) (out[server] ??= []).push(point)
+  return out
 }

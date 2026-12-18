@@ -3,16 +3,17 @@
  * archive lands in its own folder, is unpacked and inspected, and then becomes a server
  * through the create-server job.
  */
-import { createWriteStream } from 'node:fs'
+import { createReadStream, createWriteStream } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, statfs, truncate, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { Readable } from 'node:stream'
+import { Readable, Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { createGunzip, createZstdDecompress } from 'node:zlib'
 import { UNPACK_STEPS, type JobEvent } from '../../shared/utils/jobs'
 import { JobError, type JobTracker } from '../jobs/runner'
-import { extractArchive } from '../backups/archive'
 import { unzip } from '../unzip'
 import { detect, type Detected } from './detect'
+import { fetchLink, LinkError, type Lookup } from './fetch-link'
 
 export const STAGE_TTL_MS = 24 * 3_600_000
 export const MAX_CHUNK = 32 * 1024 * 1024
@@ -33,14 +34,21 @@ export interface ImportMeta {
 
 export class ImportError extends JobError {}
 
+/** Where an import comes from when it isn't an upload. */
+export type ImportSource = { url: string } | { archive: string } | { pastWorld: number } | null
+
 const ID = /^[a-f0-9]{24}$/
 
 export interface ImportDeps {
   importsDir: string
   /** Where the agent leaves archives of deleted servers. */
   archiveDir: string
+  /** The zip of a past world, by id; throws if there's no such past world. */
+  pastWorldPath?: (id: number) => string
   jobs: { track(kind: string, server: string | null, steps: readonly string[]): JobTracker }
   fetch?: typeof fetch
+  /** Resolves a link's host name, for checking where it points. */
+  lookup?: Lookup
   now?: () => number
   freeBytes?: (dir: string) => Promise<number>
 }
@@ -159,10 +167,7 @@ export class ImportService {
    * Fetches (for URL and archive imports), unpacks and inspects, as a job. `source` is
    * where the archive comes from when it isn't an upload.
    */
-  unpack(
-    id: string,
-    source: { url: string } | { archive: string } | null,
-  ): { jobId: number; done: Promise<JobEvent> } {
+  unpack(id: string, source: ImportSource): { jobId: number; done: Promise<JobEvent> } {
     if (this.busy.has(id)) throw new ImportError('This import is already being worked on.')
     this.busy.add(id)
     const job = this.deps.jobs.track('server.import.unpack', null, UNPACK_STEPS)
@@ -177,11 +182,7 @@ export class ImportService {
     return { jobId: job.id, done }
   }
 
-  private async runUnpack(
-    id: string,
-    source: { url: string } | { archive: string } | null,
-    job: JobTracker,
-  ) {
+  private async runUnpack(id: string, source: ImportSource, job: JobTracker) {
     let meta = await this.get(id)
     job.step(0)
     let archive = this.file(id)
@@ -192,6 +193,15 @@ export class ImportService {
       archive = join(this.deps.archiveDir, name)
       if (!(await stat(archive).catch(() => null))?.isFile()) {
         throw new ImportError('That archive has gone.')
+      }
+    } else if (source && 'pastWorld' in source) {
+      try {
+        archive = this.deps.pastWorldPath!(source.pastWorld)
+      } catch {
+        throw new ImportError('That past world has gone.')
+      }
+      if (!(await stat(archive).catch(() => null))?.isFile()) {
+        throw new ImportError('That past world has gone.')
       }
     } else if (meta.state !== 'received') {
       throw new ImportError("The upload hasn't finished.")
@@ -208,10 +218,8 @@ export class ImportService {
       const r = await unzip(archive, out, { maxBytes: room })
       if (r.skipped.length)
         console.log(`[flytower] import ${id} skipped ${r.skipped.length} entries`)
-    } else if (kind === 'gzip') {
-      await untar(['-xzf', archive], out)
-    } else if (kind === 'zstd') {
-      await extractArchive(archive, out)
+    } else if (kind === 'gzip' || kind === 'zstd') {
+      await untar(archive, kind, out, room)
     } else {
       throw new ImportError("That isn't a .zip, .tar.gz or .tar.zst file.")
     }
@@ -236,8 +244,13 @@ export class ImportService {
     } catch {
       throw new ImportError("That isn't a valid link.")
     }
-    if (parsed.protocol !== 'https:') throw new ImportError('Only https links can be imported.')
-    const res = await (this.deps.fetch ?? fetch)(parsed, { redirect: 'follow' })
+    let res: Response
+    try {
+      res = await fetchLink(parsed, { fetch: this.deps.fetch, lookup: this.deps.lookup })
+    } catch (err) {
+      if (err instanceof LinkError) throw new ImportError(err.message)
+      throw err
+    }
     if (!res.ok || !res.body) throw new ImportError(`The link answered ${res.status}.`)
     const size = Number(res.headers.get('content-length')) || null
     if (size && size > MAX_IMPORT) throw new ImportError('That file is too big to import here.')
@@ -296,14 +309,58 @@ async function sniff(file: string): Promise<'zip' | 'gzip' | 'zstd' | null> {
   return null
 }
 
-async function untar(args: string[], dir: string) {
+/**
+ * Unpacks a .tar.gz or .tar.zst into `dir`, stopping once more than `maxBytes` has come out
+ * so one archive can't fill the disk every server shares. The archive is decompressed here
+ * and fed to tar, so what's counted is the tar stream, which is a little more than the files
+ * it holds.
+ */
+export async function untar(
+  file: string,
+  kind: 'gzip' | 'zstd',
+  dir: string,
+  maxBytes: number,
+): Promise<void> {
   // GNU tar refuses `..` and absolute names, and creates links last, so nothing escapes.
-  const proc = Bun.spawn(['tar', ...args, '--no-same-owner', '--no-same-permissions', '-C', dir], {
-    stderr: 'pipe',
+  const proc = Bun.spawn(
+    ['tar', '-xf', '-', '--no-same-owner', '--no-same-permissions', '-C', dir],
+    { stdin: 'pipe', stdout: 'ignore', stderr: 'pipe' },
+  )
+  const stderr = new Response(proc.stderr).text()
+  const sink = proc.stdin
+  let out = 0
+  const count = new Transform({
+    transform(chunk: Buffer, _enc, cb) {
+      out += chunk.length
+      if (out > maxBytes)
+        return cb(new ImportError("There isn't enough free disk space to unpack this import."))
+      cb(null, chunk)
+    },
   })
-  if ((await proc.exited) > 1) {
-    throw new ImportError(`Couldn't unpack it: ${(await new Response(proc.stderr).text()).trim()}`)
+  const toTar = new Writable({
+    write(chunk, _enc, cb) {
+      Promise.resolve(sink.write(chunk)).then(() => cb(), cb)
+    },
+    final(cb) {
+      Promise.resolve(sink.end()).then(() => cb(), cb)
+    },
+  })
+  try {
+    await pipeline(
+      createReadStream(file),
+      kind === 'gzip' ? createGunzip() : createZstdDecompress(),
+      count,
+      toTar,
+    )
+  } catch (err) {
+    proc.kill()
+    await proc.exited
+    if (err instanceof ImportError) throw err
+    // tar stopped reading (it failed): its own message says why.
+    const why = (await stderr).trim()
+    throw new ImportError(`Couldn't unpack it: ${why || (err as Error).message}`)
   }
+  if ((await proc.exited) > 1) throw new ImportError(`Couldn't unpack it: ${(await stderr).trim()}`)
 }
 
 /** Links from an upload are never kept: they could point anywhere. */

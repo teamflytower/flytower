@@ -17,6 +17,8 @@ export class LogTailer {
   private partial = ''
   private timer: ReturnType<typeof setInterval> | null = null
   private reading: Promise<void> | null = null
+  /** Asked to read while a read was running, so read once more after it. */
+  private again = false
   private decoder = new TextDecoder()
 
   constructor(
@@ -26,7 +28,10 @@ export class LogTailer {
   ) {}
 
   async start() {
-    await this.seed()
+    await this.seed().catch((err) => {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        console.error(`[flytower] reading ${this.path} failed`, err)
+    })
     if (this.opts.pollMs === 0) return
     this.timer = setInterval(() => void this.tick(), this.opts.pollMs ?? 500)
   }
@@ -36,9 +41,31 @@ export class LogTailer {
     this.timer = null
   }
 
-  /** Reads anything new. Exposed for tests; overlapping calls share one read. */
+  /**
+   * Reads anything new. A call made while a read is running doesn't start a second one, but
+   * it does make that read look again once it's done: the file may have grown after the
+   * running read checked its size. Minecraft writes "logged in" and "joined the game" a
+   * moment apart, so without this the join could sit unread until the next line.
+   */
   tick(): Promise<void> {
-    this.reading ??= this.read().finally(() => (this.reading = null))
+    if (this.reading) {
+      this.again = true
+      return this.reading
+    }
+    this.reading = (async () => {
+      do {
+        this.again = false
+        try {
+          await this.read()
+        } catch (err) {
+          // The log can vanish between the size check and the read (rotation, a world reset,
+          // a deleted server). Say so and try again on the next change: a rejection from a
+          // timer or a file watch would otherwise take the whole panel down.
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+            console.error(`[flytower] reading ${this.path} failed`, err)
+        }
+      } while (this.again)
+    })().finally(() => (this.reading = null))
     return this.reading
   }
 
@@ -55,7 +82,12 @@ export class LogTailer {
 
   private async read() {
     const st = await stat(this.path).catch(() => null)
-    if (!st) return
+    if (!st) {
+      // Gone (rotated away or deleted): whatever appears next is new from its first byte,
+      // even if it reuses the old inode.
+      this.ino = null
+      return
+    }
     if (this.ino !== st.ino || st.size < this.offset) {
       // Rotated or truncated: what's there now is all new.
       this.ino = st.ino

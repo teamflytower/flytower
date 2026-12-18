@@ -1,7 +1,41 @@
+import type { PublicPage } from '#shared/public-page'
+import type { StatsSettings } from '#shared/stats-settings'
+import type { MapSettings } from '#shared/map-settings'
+import type { TrimRules } from '#shared/trim-rules'
+import type { RelayView } from '#shared/discord-relay'
+
 export type ServiceState =
   'active' | 'inactive' | 'activating' | 'deactivating' | 'failed' | 'unknown'
 
 export type LoaderId = 'vanilla' | 'fabric' | 'paper'
+
+/** Trouble Flytower has noticed: crashed, stopped after crashing repeatedly, or stuck. */
+export type Condition = 'crashed' | 'crash-loop' | 'unresponsive' | null
+export type ServerEventKind = 'crash' | 'oom' | 'crash-loop' | 'unresponsive' | 'recovered'
+
+export interface CrashSummary {
+  id: number
+  at: string
+  kind: ServerEventKind
+  cause: string | null
+  /** Relative to the server folder, like crash-reports/crash-….txt. */
+  crashReport: string | null
+}
+
+export interface Health {
+  condition: Condition
+  crash: CrashSummary | null
+}
+
+/** A link that opens a crash report in the Files tab. */
+export function crashReportLink(server: string, report: string) {
+  const i = report.lastIndexOf('/')
+  const dir = i < 0 ? '/' : `/${report.slice(0, i)}`
+  return {
+    path: `/servers/${server}/files`,
+    query: { ...(dir === '/' ? {} : { path: dir }), open: report.slice(i + 1) },
+  }
+}
 
 /** How each loader is named and described in the UI. */
 export const LOADERS: Record<
@@ -11,7 +45,7 @@ export const LOADERS: Record<
   fabric: { label: 'Fabric', description: 'Runs Fabric mods', versionLabel: 'Fabric loader' },
   paper: {
     label: 'Paper',
-    description: 'Faster vanilla, with plugins to come',
+    description: 'Faster vanilla, runs plugins',
     versionLabel: 'Paper build',
   },
   vanilla: { label: 'Vanilla', description: 'Plain Minecraft', versionLabel: null },
@@ -33,7 +67,18 @@ export interface Server {
   port: number
   hostname: string | null
   createdAt: string
+  restartWhenUnresponsive: boolean
+  publicPage: PublicPage
+  stats: StatsSettings
+  map: MapSettings
+  /** What "Trim unused chunks" keeps. */
+  trim: TrimRules
+  /** Game chat to Discord; never the webhook URL. */
+  discordRelay: RelayView
   status: ServiceState
+  health: Health
+  /** The server's icon, if it has one; the URL changes when the icon does. */
+  icon: string | null
 }
 
 /** Live systemd states for every server, kept current over the shared socket. */
@@ -41,6 +86,26 @@ export function useLiveStatuses() {
   const statuses = ref<Record<string, ServiceState>>({})
   useTopic<Record<string, ServiceState>>('servers', (m) => (statuses.value = m))
   return statuses
+}
+
+/** Live crash health for every server, kept current over the shared socket. */
+export function useLiveHealth() {
+  const health = ref<Record<string, Health>>({})
+  useTopic<Record<string, Health>>('health', (m) => (health.value = m))
+  return health
+}
+
+/** Each server's last hour of figures and its memory limit, updated after every sample. */
+export type LiveMetrics = Record<
+  string,
+  { limitMb: number; points: import('#shared/vitals').VitalsPoint[] }
+>
+
+/** Live figures for the servers overview, kept current over the shared socket. */
+export function useLiveMetrics() {
+  const metrics = ref<LiveMetrics>({})
+  useTopic<LiveMetrics>('metrics', (m) => (metrics.value = m))
+  return metrics
 }
 
 export const loaderLabel = (s: Pick<Server, 'loader' | 'mcVersion'>) =>

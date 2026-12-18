@@ -10,15 +10,19 @@ import { and, desc, eq } from 'drizzle-orm'
 import { BACKUP_STEPS, RESTORE_STEPS, type JobEvent } from '../../shared/utils/jobs'
 import { schema, type Db } from '../db'
 import { JobError, type AgentCall, type JobTracker } from '../jobs/runner'
-import { createArchive, EXCLUDE, extractArchive } from './archive'
+import { createArchive, extractArchive, isExcluded } from './archive'
 import { toPrune } from './retention'
 import type { Notifier } from '../notify/types'
+import { DISK_URGENT } from '../../shared/disk'
 
 export type Backup = typeof schema.backups.$inferSelect
 export type BackupKind = Backup['kind']
 
 /** Shown to the user as-is. */
 export class BackupError extends JobError {}
+
+/** A scheduled backup that didn't start because the disk is nearly full. */
+export class BackupSkipped extends BackupError {}
 
 export const SAFETY_KEEP = 3
 const FILE = /^[a-z][a-z0-9-]{1,30}-\d{8}T\d{6}Z(-[a-z]+)?\.tar\.zst$/
@@ -47,6 +51,8 @@ export interface BackupDeps {
   }
   /** Tells people when a backup fails, and when backups work again. */
   notifier?: Notifier
+  /** How full the servers' disk is, in percent, or null if unknown. */
+  diskPercent?: () => number | null
 }
 
 const stampOf = (d: Date) =>
@@ -66,18 +72,27 @@ const describeTime = (d: Date) =>
 
 /** Bytes in a folder, skipping what backups skip and never following symlinks. */
 export async function folderBytes(dir: string): Promise<number> {
-  const skip = new Set(EXCLUDE.map((e) => e.slice(2)))
   let total = 0
-  const walk = async (d: string, top: boolean) => {
+  const walk = async (d: string, rel: string) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
-      if (top && skip.has(e.name)) continue
+      const r = rel ? `${rel}/${e.name}` : e.name
+      if (isExcluded(r)) continue
       const p = join(d, e.name)
-      if (e.isDirectory()) await walk(p, false)
+      if (e.isDirectory()) await walk(p, r)
       else if (e.isFile()) total += (await lstat(p)).size
     }
   }
-  await walk(dir, true)
+  await walk(dir, '')
   return total
+}
+
+/** A sentence on files a backup had to leave out, or nothing. */
+export function describeSkipped(skipped: string[]) {
+  if (!skipped.length) return ''
+  const shown = skipped.slice(0, 3).join(', ')
+  const more = skipped.length > 3 ? ` and ${skipped.length - 3} more` : ''
+  const files = skipped.length === 1 ? 'file' : 'files'
+  return ` Left out ${skipped.length} ${files} Flytower couldn't read: ${shown}${more}.`
 }
 
 async function diskFree(dir: string) {
@@ -104,6 +119,29 @@ export class BackupService {
     return this.busy.has(server)
   }
 
+  /** Backup files being written, so a listing meanwhile doesn't take them for manual ones. */
+  private writing = new Set<string>()
+
+  /** Waiting for a server's lock to be let go, by server. */
+  private waiters = new Map<string, Set<() => void>>()
+
+  /** Resolves when nothing holds the server's lock (straight away if nothing does). */
+  whenFree(server: string): Promise<void> {
+    if (!this.busy.has(server)) return Promise.resolve()
+    return new Promise((resolve) => {
+      let set = this.waiters.get(server)
+      if (!set) this.waiters.set(server, (set = new Set()))
+      set.add(resolve)
+    })
+  }
+
+  private free(server: string) {
+    this.busy.delete(server)
+    const set = this.waiters.get(server)
+    this.waiters.delete(server)
+    for (const resolve of set ?? []) resolve()
+  }
+
   /**
    * Backups for a server, newest first. The folder is the truth: files without a row are
    * adopted (say, copied in by hand) and rows without a file are dropped.
@@ -123,7 +161,10 @@ export class BackupService {
       files.delete(row.file)
     }
     for (const file of files) {
-      const st = await stat(join(dir, file))
+      // One being written right now gets its row from archive(), not from here.
+      if (this.writing.has(join(dir, file))) continue
+      const st = await stat(join(dir, file)).catch(() => null)
+      if (!st) continue
       db.insert(schema.backups)
         .values({ server, file, bytes: st.size, kind: 'manual', createdAt: st.mtime })
         .onConflictDoNothing()
@@ -156,12 +197,28 @@ export class BackupService {
     try {
       const row = this.get(server, id)
       await rm(this.path(row), { force: true })
-      this.deps.db.delete(schema.backups).where(eq(schema.backups.id, id)).run()
-      await this.deps.offsite?.removeCopy(row)
+      // The row as it is now: an upload may have finished while the file was being removed.
+      const latest = this.deps.db
+        .delete(schema.backups)
+        .where(eq(schema.backups.id, id))
+        .returning()
+        .get()
+      await this.deps.offsite?.removeCopy(latest ?? row)
       return row
     } finally {
-      this.busy.delete(server)
+      this.free(server)
     }
+  }
+
+  /** Keeps a backup forever, or lets retention delete it again. */
+  setKept(server: string, id: number, kept: boolean): Backup {
+    this.get(server, id)
+    return this.deps.db
+      .update(schema.backups)
+      .set({ kept })
+      .where(eq(schema.backups.id, id))
+      .returning()
+      .get()!
   }
 
   /** Starts a backup job; refuses at once if the server is already busy. */
@@ -181,23 +238,23 @@ export class BackupService {
           title: 'Backups are working again',
           detail: `A ${what} just finished (${formatBytes(row.bytes)}).`,
           severity: 'ok',
-          link: `/servers/${server}/backups`,
+          link: `/servers/${server}/world#backups`,
         })
-        return job.succeed(`Backed up ${formatBytes(row.bytes)}.`)
+        return job.succeed(`Backed up ${formatBytes(row.bytes)}.${describeSkipped(row.skipped)}`)
       })
       .catch((err) => {
         const failed = job.fail(err)
         this.deps.notifier?.notify({
           kind: 'backup.failed',
           server,
-          title: `A ${what} failed`,
+          title: err instanceof BackupSkipped ? `A ${what} was skipped` : `A ${what} failed`,
           detail: failed.message ?? undefined,
           severity: 'critical',
-          link: `/servers/${server}/backups`,
+          link: `/servers/${server}/world#backups`,
         })
         return failed
       })
-      .finally(() => this.busy.delete(server))
+      .finally(() => this.free(server))
     return { jobId: job.id, done }
   }
 
@@ -209,11 +266,14 @@ export class BackupService {
     const done = this.runRestore(row, job)
       .then(() => job.succeed(`Restored the backup taken ${describeTime(row.createdAt)}.`))
       .catch((err) => job.fail(err))
-      .finally(() => this.busy.delete(server))
+      .finally(() => this.free(server))
     return { jobId: job.id, done }
   }
 
-  /** Deletes scheduled backups outside the server's retention, and old safety copies. */
+  /**
+   * Deletes scheduled backups outside the server's retention, and old safety copies. Kept
+   * backups are never deleted, and don't count towards either.
+   */
   async prune(server: string): Promise<Backup[]> {
     const { db } = this.deps
     const settings = db
@@ -226,7 +286,7 @@ export class BackupService {
       .where(eq(schema.servers.name, server))
       .get()
     if (!settings) return []
-    const all = await this.list(server)
+    const all = (await this.list(server)).filter((b) => !b.kept)
     const gone = [
       ...toPrune(
         all.filter((b) => b.kind === 'scheduled'),
@@ -236,15 +296,17 @@ export class BackupService {
     ]
     for (const b of gone) {
       await rm(this.path(b), { force: true })
-      db.delete(schema.backups).where(eq(schema.backups.id, b.id)).run()
-      await this.deps.offsite?.removeCopy(b)
+      const latest = db.delete(schema.backups).where(eq(schema.backups.id, b.id)).returning().get()
+      await this.deps.offsite?.removeCopy(latest ?? b)
     }
     return gone
   }
 
   private claim(server: string) {
     if (this.busy.has(server)) {
-      throw new BackupError('A backup or restore is already running for this server.')
+      throw new BackupError(
+        'A backup, restore, change or scheduled restart is already running on this server.',
+      )
     }
     this.busy.add(server)
   }
@@ -255,7 +317,7 @@ export class BackupService {
   }
 
   /** Archives the folder into a new backup file and records it. */
-  private async archive(server: string, kind: BackupKind, note: string | null) {
+  private async archive(server: string, kind: BackupKind, note: string | null, kept = false) {
     const dir = this.folder(server)
     await mkdir(dir, { recursive: true, mode: 0o750 })
     // Names have one-second resolution; two backups in the same second take the next free one.
@@ -265,14 +327,29 @@ export class BackupService {
       createdAt = new Date(createdAt.getTime() + 1000)
     }
     const file = `${server}-${stampOf(createdAt)}-${kind}.tar.zst`
-    const { bytes } = await createArchive(this.deps.serverDir(server), join(dir, file))
+    const dest = join(dir, file)
+    this.writing.add(dest)
+    let result: Awaited<ReturnType<typeof createArchive>>
+    try {
+      result = await createArchive(this.deps.serverDir(server), dest)
+    } catch (err) {
+      this.writing.delete(dest)
+      throw err
+    }
+    const { bytes, skipped } = result
+    if (skipped.length) {
+      console.warn(
+        `[flytower] backup ${file} left out files it couldn't read: ${skipped.join(', ')}`,
+      )
+    }
     const row = this.deps.db
       .insert(schema.backups)
-      .values({ server, file, bytes, kind, note, createdAt })
+      .values({ server, file, bytes, kind, note, createdAt, kept })
       .returning()
       .get()
+    this.writing.delete(dest)
     this.deps.offsite?.queue(row)
-    return row
+    return Object.assign(row, { skipped })
   }
 
   private async checkSpace(server: string) {
@@ -335,14 +412,14 @@ export class BackupService {
 
   /**
    * A safety backup taken inside another job that already holds the server's lock, e.g.
-   * before applying a spec. Saving is paused around it as usual.
+   * before applying a spec. Saving is paused around it as usual. A kept one is never pruned.
    */
-  async snapshot(server: string, note: string): Promise<Backup> {
+  async snapshot(server: string, note: string, opts: { kept?: boolean } = {}): Promise<Backup> {
     await this.checkSpace(server)
     const row = await this.withSavesPaused(
       server,
       () => {},
-      () => this.archive(server, 'safety', note),
+      () => this.archive(server, 'safety', note, opts.kept),
     )
     await this.prune(server).catch((err) =>
       console.error(`[flytower] pruning backups for ${server} failed`, err),
@@ -353,7 +430,7 @@ export class BackupService {
   /** Takes the per-server lock for an outside operation; call `release` when done. */
   lock(server: string) {
     this.claim(server)
-    return () => void this.busy.delete(server)
+    return () => this.free(server)
   }
 
   /** Throws unless there is room for `bytes` more on the disk holding `dir`. */
@@ -370,6 +447,14 @@ export class BackupService {
 
   private async runBackup(server: string, kind: BackupKind, note: string | null, job: JobTracker) {
     job.step(0)
+    // Starting a big archive on a nearly full disk risks filling it mid-save, which can
+    // corrupt the world. A person can still back up by hand once they've been warned.
+    const pct = kind === 'scheduled' ? (this.deps.diskPercent?.() ?? null) : null
+    if (pct !== null && pct >= DISK_URGENT) {
+      throw new BackupSkipped(
+        `Skipped: the disk is ${Math.round(pct)}% full, so this scheduled backup didn't start. Free up some space (old backups and world exports are the usual culprits) and the next one will run as normal.`,
+      )
+    }
     const size = await this.checkSpace(server)
     try {
       return await this.withSavesPaused(

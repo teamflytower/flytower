@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'bun:test'
 import { openDb } from '../server/db'
 import { getSetting, setSetting } from '../server/settings'
-import { compareVersions, defaultChannel, listReleases, onChannel } from '../server/updates'
+import {
+  compareVersions,
+  defaultChannel,
+  listReleases,
+  onChannel,
+  releaseOf,
+  updateChannel,
+} from '../server/updates'
 
 const rel = (tag: string, signed = true, prerelease = false) => ({
   tag_name: tag,
@@ -68,6 +75,45 @@ describe('updates', () => {
   it('defaults to beta only when a beta is running', () => {
     expect(defaultChannel('1.0.1')).toBe('stable')
     expect(defaultChannel('1.1.0-beta.1')).toBe('beta')
+    // A native build from 1.2 to 1.4 counts as the release it went with.
+    expect(defaultChannel('1.2.0-beta.2.native.1')).toBe('beta')
+    expect(defaultChannel('1.4.3-native.1')).toBe('stable')
+  })
+
+  it('reads a box left on the retired Native channel as its default, with a notice', () => {
+    expect(updateChannel('native', '1.4.3-native.1')).toEqual({ channel: 'stable', retired: true })
+    expect(updateChannel('native', '1.4.0-beta.2.native.1')).toEqual({
+      channel: 'beta',
+      retired: true,
+    })
+    expect(updateChannel('beta', '1.4.3')).toEqual({ channel: 'beta', retired: false })
+    expect(updateChannel(undefined, '1.5.0')).toEqual({ channel: 'stable', retired: false })
+  })
+
+  it('knows which release a native build went with', () => {
+    expect(releaseOf('1.2.0-beta.2.native.1')).toBe('1.2.0-beta.2')
+    expect(releaseOf('1.4.3-native.1')).toBe('1.4.3')
+    expect(releaseOf('1.4.3')).toBe('1.4.3')
+    expect(releaseOf('1.5.0-beta.1')).toBe('1.5.0-beta.1')
+  })
+
+  it('reads v tags only, now native- tags are retired', async () => {
+    const list = await listReleases(async () =>
+      Response.json([
+        rel('v1.5.0'),
+        rel('native-1.4.3-native.1', true, true),
+        // Mislabelled: a native version under a v tag.
+        rel('v1.4.3-native.2', true, true),
+        rel('v1.4.3'),
+      ]),
+    )
+    expect(list.map((r) => r.version)).toEqual(['1.5.0', '1.4.3'])
+  })
+
+  it('offers a box on a native build the next release', async () => {
+    const list = await listReleases(async () => Response.json([rel('v1.5.0'), rel('v1.4.3')]))
+    const newest = onChannel(list, defaultChannel('1.4.3-native.1'))[0]!
+    expect(compareVersions(newest.version, '1.4.3-native.1')).toBeGreaterThan(0)
   })
 
   it('remembers the chosen channel', () => {

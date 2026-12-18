@@ -1,24 +1,42 @@
+---
+title: Overview
+section: Getting started
+order: 1
+---
+
 # Flytower documentation
 
 Flytower is a web panel for running Minecraft servers on your own VPS. You install it once, then create and look after servers from the browser. You sign in with a passkey.
+
+These pages are also in the panel itself, for the version you have installed: **Help** in the sidebar, the **?** at the top of each page for the page you're on, and :shortcut{keys="meta+k"} to search them.
 
 ## Getting started
 
 - [Installing Flytower](install.md): what you need, the installer, and its options.
 - [Your first server](first-server.md): creating, starting and joining a server.
-- [Passkeys and recovery codes](account.md): signing in, extra devices, and what to do if you lose them.
+- [Your account, passkeys and recovery codes](account.md): signing in, extra devices, your name and appearance, and what to do if you lose them.
+- [People and roles](people.md): inviting people as Admins, Operators or Viewers, for one server or all of them.
+- [Keyboard shortcuts](shortcuts.md): G then a letter to jump about, J and K through lists, and ? to list them.
 
 ## Running servers
 
 - [Mods, plugins and datapacks](content.md): Modrinth, Hangar, Vanilla Tweaks, and your own files.
-- [Backups](backups.md): schedules, retention, restoring, and off-site copies.
+- [Backups](backups.md): schedules, retention, restoring, off-site copies, and past worlds.
 - [Addresses and DNS](addresses.md): giving each server its own hostname.
-- [Notifications](notifications.md): Discord, ntfy and JSON webhooks for failed backups, a filling disk, updates and players.
+- [Public status page](status-page.md): a page anyone can open, with the address, whether it's up and who's on.
+- [Scheduled tasks](schedules.md): restarts with an in-game countdown, console commands and announcements.
+- [Crashes](crashes.md): crash reports, crash loops, and servers that stop responding.
+- [Player stats](stats.md): leaderboards for playtime, deaths, kills, distance and blocks mined, and leaving players out.
+- [Notifications](notifications.md): Discord, ntfy and JSON webhooks for crashes, failed backups, a filling disk, updates and players.
+- [Discord app](discord.md): slash commands like `/status` and `/players` in your Discord server.
+- [Web map](map.md): a map of the world in the browser, drawn by Flytower, with players on it.
 - [Server YAML reference](spec.md): every field of a server spec.
 
 ## Looking after the machine
 
-- [Updating Flytower](updating.md): self-update, going back, and upgrading old installs.
+- [Branding](branding.md): your own name, colours, font, logo and favicon.
+- [Disk space](disk.md): where the space has gone, warnings at 85% and 95%, and freeing some up.
+- [Updating Flytower](updating.md): self-update, going back, update badges, and upgrading old installs.
 - [Troubleshooting](troubleshooting.md): logs, SSH, and getting the panel itself back.
 
 ## How it fits together
