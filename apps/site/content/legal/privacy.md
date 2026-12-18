@@ -13,7 +13,7 @@ The short version:
 - The website sets **no cookies** and has **no accounts and no advertising trackers**.
 - The mailing list is opt-in. We keep your email address and a record of your consent, and you can
   leave at any time.
-- The waitlist for our optional online services is opt-in too. We keep your email address, the
+- The waitlist for our optional connected services is opt-in too. We keep your email address, the
   services you said you were interested in and a record of your consent, and you can leave at any time.
 - It uses cookieless, aggregate analytics so we can see which pages are useful. You can opt out.
 - The Flytower software you install on your own server has **no telemetry**. Your server's data stays
@@ -118,7 +118,8 @@ are sent through Cloudflare.
 
 ### When you join the waitlist
 
-We are building optional online services that a Flytower panel can connect to. They are extras: the
+We are building optional connected services: services we run that a Flytower panel can connect to.
+They are extras: the
 panel stays free and works without them, and your Minecraft servers keep running on your own machine,
 not on ours. The waitlist is how you ask to hear when these services open and to be invited to try
 them. You join it at `https://account.flytower.dev/waitlist`. Joining is optional, it costs nothing,
@@ -362,7 +363,7 @@ designed, so that you can make your own privacy decisions when you run it.
 
 None of these exists today, and we will update this policy **before** any of them is switched on.
 
-- **Accounts and paid online services.** The optional online services described under the waitlist
+- **Accounts and paid connected services.** The optional connected services described under the waitlist
   will need an account, and some will be paid for. This policy will cover accounts and payments before
   anyone is invited to create one.
 - **Opt-in telemetry in the software.** It would be off by default, switched on only by the server
