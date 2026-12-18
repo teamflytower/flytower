@@ -41,7 +41,8 @@ const ENROL_ROUTES = new Set(['/api/passkeys/register-options', '/api/passkeys/r
  */
 export default defineEventHandler(async (event) => {
   const path = getRequestURL(event).pathname
-  if (!path.startsWith('/api/')) return
+  // The MCP server sits at /mcp, where clients expect it, but is checked like the API.
+  if (!path.startsWith('/api/') && path !== '/mcp') return
   // Changes only come from the panel's own pages. Session cookies are SameSite=Strict, but
   // that still lets in pages on sibling hostnames, such as a server's own address. Discord
   // calls the interactions route from its servers, with no Origin.

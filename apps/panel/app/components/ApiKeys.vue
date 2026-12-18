@@ -26,7 +26,7 @@ const { data, refresh } = await useFetch<KeysView>('/api/keys', {
 })
 
 // Only shown once a key is made, in the browser, so this is the address people use.
-const mcpUrl = computed(() => `${import.meta.client ? location.origin : ''}/api/mcp`)
+const mcpUrl = computed(() => `${import.meta.client ? location.origin : ''}/mcp`)
 const serverName = (name: string) =>
   data.value?.choices.servers.find((s) => s.name === name)?.displayName ?? name
 

@@ -1,7 +1,7 @@
 import { PROTOCOL_VERSIONS, handle } from '../mcp/protocol'
 
 /**
- * Flytower's MCP server (#127), for AI assistants: Streamable HTTP, stateless, answered with
+ * Flytower's MCP server (#127), for AI assistants, at /mcp: Streamable HTTP, stateless, answered with
  * JSON. It needs an API key; each tool calls the API with that key, so the assistant can do
  * exactly what the key can. POST carries messages; there is no stream to GET and no session
  * to DELETE.

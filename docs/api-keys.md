@@ -68,10 +68,10 @@ Its key button opens its keys, made the same way as your own. Anyone who can man
 
 Flytower is also an [MCP](https://modelcontextprotocol.io) server, so an AI assistant such as Claude can check on your servers, read the log, run commands and take backups for you. It uses an API key like any script, so it can only do what the key can.
 
-The address is your panel's address followed by `/api/mcp`, with the key in an `Authorization` header. In Claude Code:
+The address is your panel's address followed by `/mcp`, with the key in an `Authorization` header. In Claude Code:
 
 ```sh
-claude mcp add --transport http flytower https://panel.example.com/api/mcp \
+claude mcp add --transport http flytower https://panel.example.com/mcp \
   --header "Authorization: Bearer fty_…"
 ```
 
@@ -82,7 +82,7 @@ Other clients that take a JSON file (VS Code, Cursor and others) look like this:
   "mcpServers": {
     "flytower": {
       "type": "http",
-      "url": "https://panel.example.com/api/mcp",
+      "url": "https://panel.example.com/mcp",
       "headers": { "Authorization": "Bearer fty_…" }
     }
   }
