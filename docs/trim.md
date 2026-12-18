@@ -1,4 +1,5 @@
 ---
+description: 'Shrink a Minecraft world by trimming chunks players barely visited, so the world, its backups and its web map all take less space.'
 section: Running servers
 order: 19
 since: '1.5.0'
