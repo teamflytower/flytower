@@ -47,6 +47,15 @@ pub trait Systemd: Send + Sync {
     /// # Errors
     /// systemd's error, or the job's result if it isn't `done`.
     fn job(&self, verb: &str, unit: &str) -> Result<(), String>;
+
+    /// Whether systemd can be reached at all. The agent answers `ping` either way, so the
+    /// panel's health check can say why servers can't be controlled.
+    ///
+    /// # Errors
+    /// Why the bus couldn't be reached.
+    fn reachable(&self) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -178,6 +187,22 @@ async fn subscribe(conn: &Connection) -> zbus::Result<()> {
 }
 
 impl Systemd for Bus {
+    fn reachable(&self) -> Result<(), String> {
+        // A round trip to systemd itself, so a bus that has gone away since is noticed (and
+        // `with` reconnects when it can).
+        self.with(&async |conn| {
+            conn.call_method(
+                Some(SYSTEMD),
+                MANAGER_PATH,
+                Some("org.freedesktop.DBus.Peer"),
+                "Ping",
+                &(),
+            )
+            .await
+            .map(drop)
+        })
+    }
+
     fn show(&self, unit: &str, properties: &[&str]) -> Result<BTreeMap<String, String>, String> {
         self.with(&async |conn| {
             // LoadUnit, unlike GetUnit, answers for a unit that isn't loaded, as systemctl does.

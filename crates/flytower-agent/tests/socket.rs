@@ -71,7 +71,12 @@ fn answers_in_order_over_a_socket() {
         reader.read_line(&mut line).unwrap();
         line
     };
-    let first: Value = serde_json::from_str(&read()).unwrap();
+    let mut first: Value = serde_json::from_str(&read()).unwrap();
+    // Says why if this machine has no D-Bus; that's covered with a fake systemd.
+    first["result"]
+        .as_object_mut()
+        .unwrap()
+        .remove("systemdError");
     assert_eq!(
         first,
         json!({ "id": "a", "ok": true, "result": { "agentVersion": "1.2.0-test", "protocol": 1 } })

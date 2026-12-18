@@ -18,7 +18,7 @@ People on Stable go straight from 1.4.3 to 1.6.0, so this matters most.
 
 - [ ] Update a 1.4.3 box **from the panel**, not the installer. The panel comes back and servers that were running still are.
 - [ ] Start, stop and restart a server afterwards: each takes effect, and `journalctl -u flytower-agent -n 50` shows no D-Bus errors.
-- [ ] On a box without D-Bus (`dpkg -s dbus` says it isn't installed), see what happens (#372).
+- [ ] On a box without D-Bus (`sudo apt remove dbus` on a test box), a panel update rolls back, and 1.6 says the system helper can't reach systemd. After `sudo apt install dbus`, the update goes through.
 - [ ] Then go through sections 2 to 5 of [Testing 1.5.0](testing-1.5.0.md).
 
 ## 2. Content and the panel

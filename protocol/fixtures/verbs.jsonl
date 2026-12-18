@@ -1,6 +1,7 @@
 {"verb":"ping","kind":"params","valid":true,"value":{}}
 {"verb":"ping","kind":"params","valid":false,"note":"unknown key","value":{"x":1}}
 {"verb":"ping","kind":"result","valid":true,"value":{"agentVersion":"1.2.0-beta.1","protocol":1}}
+{"verb":"ping","kind":"result","valid":true,"value":{"agentVersion":"1.6.0","protocol":1,"systemdError":"can't reach systemd over the D-Bus system bus"}}
 {"verb":"ping","kind":"result","valid":false,"note":"protocol must be an integer","value":{"agentVersion":"1.2.0","protocol":1.5}}
 {"verb":"agent.hello","kind":"params","valid":true,"value":{}}
 {"verb":"agent.hello","kind":"params","valid":false,"note":"unknown key","value":{"x":1}}

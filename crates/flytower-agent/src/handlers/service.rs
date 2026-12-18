@@ -184,6 +184,21 @@ mod tests {
     const UNIT: &str = "flytower-mc@survival.service";
 
     #[test]
+    fn ping_says_when_systemd_is_out_of_reach() {
+        let sd = FakeSystemd::with(&[]);
+        let (c, _root) = ctx(&sd);
+        let pong = crate::handlers::handle(&crate::verbs::Params::Ping, &c).unwrap();
+        assert!(pong.get("systemdError").is_none());
+        sd.fail("reachable", "can't reach systemd over the D-Bus system bus");
+        let pong = crate::handlers::handle(&crate::verbs::Params::Ping, &c).unwrap();
+        assert_eq!(
+            pong["systemdError"],
+            "can't reach systemd over the D-Bus system bus"
+        );
+        assert!(crate::verbs::check_result("ping", &pong).is_ok());
+    }
+
+    #[test]
     fn reports_status() {
         let sd = FakeSystemd::with(&[(
             UNIT,

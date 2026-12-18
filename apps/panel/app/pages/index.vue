@@ -68,8 +68,16 @@ function closeCharts() {
         color="warning"
         variant="subtle"
         icon="i-lucide-plug-zap"
-        title="The system helper isn't running"
-        description="Servers can't be started, stopped or created until it's back. Restarting the machine usually fixes it."
+        :title="
+          'problem' in health.agent
+            ? 'The system helper can\'t reach systemd'
+            : 'The system helper isn\'t running'
+        "
+        :description="
+          'problem' in health.agent
+            ? 'Servers can\'t be started, stopped or created until D-Bus is running. On Debian or Ubuntu, run sudo apt install dbus, then restart the machine.'
+            : 'Servers can\'t be started, stopped or created until it\'s back. Restarting the machine usually fixes it.'
+        "
       />
       <!-- A failed load isn't an empty panel, so it says so and offers another go. -->
       <UEmpty

@@ -20,6 +20,8 @@ pub(crate) const DB_FILES: [&str; 3] = ["flytower.db", "flytower.db-wal", "flyto
 pub struct Health {
     pub version: String,
     pub agent_ok: bool,
+    /// Why the agent can't do its job, when the panel knows (systemd out of reach, say).
+    pub agent_problem: Option<String>,
 }
 
 /// Asks the panel on this port how it is.
@@ -71,6 +73,7 @@ pub fn curl_health(exec: Arc<dyn Exec>) -> HealthCheck {
         Ok(Health {
             version: body["version"].as_str().unwrap_or_default().to_string(),
             agent_ok: body["agent"]["ok"].as_bool().unwrap_or(false),
+            agent_problem: body["agent"]["problem"].as_str().map(str::to_string),
         })
     })
 }
@@ -228,6 +231,10 @@ impl Updater {
             let last = match (self.health)(port) {
                 Ok(h) if h.version == version && h.agent_ok => return None,
                 Ok(h) if h.version != version => format!("the panel reported {}", h.version),
+                Ok(Health {
+                    agent_problem: Some(why),
+                    ..
+                }) => format!("the system helper can't work: {why}"),
                 Ok(_) => "the system helper was down".to_string(),
                 Err(e) => format!("the panel didn't answer ({e})"),
             };
@@ -409,6 +416,7 @@ mod tests {
             Ok(Health {
                 version: version.clone(),
                 agent_ok: true,
+                agent_problem: None,
             })
         })
     }
@@ -476,6 +484,7 @@ mod tests {
                 Ok(Health {
                     version: "0.4.0".into(),
                     agent_ok: true,
+                    agent_problem: None,
                 })
             })
         };
@@ -581,6 +590,7 @@ mod tests {
                 Ok(Health {
                     version: "0.4.0".into(),
                     agent_ok: true,
+                    agent_problem: None,
                 })
             })
         };
@@ -610,12 +620,28 @@ mod tests {
             Ok(Health {
                 version: "0.5.0".into(),
                 agent_ok: false,
+                agent_problem: None,
             })
         });
         let u = updater(&root, &fake, down);
         assert_eq!(
             u.healthy("0.5.0").as_deref(),
             Some("the system helper was down")
+        );
+        let no_bus: HealthCheck = Arc::new(|_| {
+            Ok(Health {
+                version: "0.5.0".into(),
+                agent_ok: false,
+                agent_problem: Some("D-Bus isn't running".into()),
+            })
+        });
+        let u = Updater {
+            health: no_bus,
+            ..u
+        };
+        assert_eq!(
+            u.healthy("0.5.0").as_deref(),
+            Some("the system helper can't work: D-Bus isn't running")
         );
         let silent: HealthCheck = Arc::new(|_| Err("refused".into()));
         let u = Updater {
@@ -632,14 +658,17 @@ mod tests {
     fn reads_the_health_endpoint_with_curl() {
         let fake = Fake::new(vec![(
             "curl --fail --silent --show-error --max-time 5 -- http://127.0.0.1:3000/api/health",
-            crate::handlers::testing::out(r#"{"version":"0.5.0","agent":{"ok":true}}"#),
+            crate::handlers::testing::out(
+                r#"{"version":"0.5.0","agent":{"ok":false,"problem":"no bus"}}"#,
+            ),
         )]);
         let check = curl_health(Arc::new(fake));
         assert_eq!(
             check(3000).unwrap(),
             Health {
                 version: "0.5.0".into(),
-                agent_ok: true
+                agent_ok: false,
+                agent_problem: Some("no bus".into()),
             }
         );
     }
