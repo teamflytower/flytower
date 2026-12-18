@@ -157,11 +157,13 @@ export class Sessions {
     const rows = this.deps.db
       .select({
         uuid: s.uuid,
-        firstSeen: sql<number>`min(${s.joinedAt})`,
-        lastSeen: sql<number>`max(coalesce(${s.leftAt}, ${now}))`,
-        sessions: sql<number>`count(*)`,
-        playtimeMs: sql<number>`sum(max(0, coalesce(${s.leftAt}, ${now}) - ${s.joinedAt}))`,
-        online: sql<number>`sum(${s.leftAt} is null)`,
+        firstSeen: sql<number>`min(${s.joinedAt})`.mapWith(Number),
+        lastSeen: sql<number>`max(coalesce(${s.leftAt}, ${now}))`.mapWith(Number),
+        sessions: sql<number>`count(*)`.mapWith(Number),
+        playtimeMs: sql<number>`sum(max(0, coalesce(${s.leftAt}, ${now}) - ${s.joinedAt}))`.mapWith(
+          Number,
+        ),
+        online: sql<number>`sum(${s.leftAt} is null)`.mapWith(Number),
       })
       .from(s)
       .where(eq(s.server, server))
@@ -274,7 +276,7 @@ export class Sessions {
   private lastSeenOn(server: string, from: Date): number {
     const m = schema.metrics
     const row = this.deps.db
-      .select({ at: sql<number | null>`max(${m.at})` })
+      .select({ at: sql<number | null>`max(${m.at})`.mapWith(Number) })
       .from(m)
       .where(
         and(
