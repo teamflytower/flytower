@@ -8,13 +8,26 @@ interface Target {
   bucket: string
   prefix: string
   accessKeyId: string
+  encrypt: boolean
   servers: string[]
+}
+interface KeyState {
+  publicKey: string
+  createdAt: string
+  kitAt: string | null
+  imported: boolean
 }
 const toast = useToast()
 const withElevation = useElevation()
 const { data: targets, refresh } = await useFetch<Target[]>('/api/system/backup-targets', {
   default: () => [],
 })
+const { data: keyData, refresh: refreshKey } = await useFetch<{ key: KeyState | null }>(
+  '/api/system/backup-key',
+  { default: () => ({ key: null }) },
+)
+const key = computed(() => keyData.value?.key ?? null)
+const anyEncrypted = computed(() => targets.value?.some((t) => t.encrypt) ?? false)
 
 const open = ref(false)
 const blank = () => ({
@@ -25,6 +38,7 @@ const blank = () => ({
   prefix: 'flytower',
   accessKeyId: '',
   secretAccessKey: '',
+  encrypt: true,
 })
 const form = reactive(blank())
 const testing = ref(false)
@@ -57,18 +71,112 @@ async function test() {
 async function add() {
   saving.value = true
   try {
-    await withElevation(() =>
-      $fetch<unknown>('/api/system/backup-targets' as string, { method: 'POST', body: form }),
+    const added = await withElevation(() =>
+      $fetch<{ keyMade: boolean }>('/api/system/backup-targets' as string, {
+        method: 'POST',
+        body: form,
+      }),
     )
     toast.add({ title: `Added ${form.name}`, color: 'success' })
     open.value = false
     Object.assign(form, blank())
     result.value = null
     refresh()
+    await refreshKey()
+    if (added?.keyMade) kitOpen.value = true
   } catch (err) {
     result.value = { ok: false, message: errorMessage(err) }
   } finally {
     saving.value = false
+  }
+}
+
+// ------------------------------------------------------------- encryption
+
+const switching = ref<number | null>(null)
+async function setEncrypt(t: Target, encrypt: boolean) {
+  switching.value = t.id
+  try {
+    const out = await withElevation(() =>
+      $fetch<{ keyMade: boolean }>(`/api/system/backup-targets/${t.id}` as string, {
+        method: 'PATCH',
+        body: { encrypt },
+      }),
+    )
+    toast.add({
+      title: encrypt
+        ? `New copies to ${t.name} are encrypted`
+        : `New copies to ${t.name} are not encrypted`,
+      description: 'Copies already made stay as they are, and both kinds restore.',
+      color: 'success',
+    })
+    await Promise.all([refresh(), refreshKey()])
+    if (out?.keyMade) kitOpen.value = true
+  } catch (err) {
+    toast.add({ title: "Couldn't change it", description: errorMessage(err), color: 'error' })
+  } finally {
+    switching.value = null
+  }
+}
+
+/** The recovery kit dialog, opened after a key is made and from the key card. */
+const kitOpen = ref(false)
+const downloading = ref(false)
+async function downloadKit() {
+  downloading.value = true
+  try {
+    const text = await withElevation(() =>
+      $fetch<string>('/api/system/backup-key/kit' as string, {
+        method: 'POST',
+        responseType: 'text',
+      }),
+    )
+    if (typeof text !== 'string') return
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'flytower-recovery-kit.txt'
+    a.click()
+    URL.revokeObjectURL(url)
+    kitOpen.value = false
+    await refreshKey()
+  } catch (err) {
+    toast.add({
+      title: "Couldn't download the recovery kit",
+      description: errorMessage(err),
+      color: 'error',
+    })
+  } finally {
+    downloading.value = false
+  }
+}
+
+const importOpen = ref(false)
+const kitText = ref('')
+const importing = ref(false)
+const importError = ref('')
+async function importKit() {
+  importing.value = true
+  importError.value = ''
+  try {
+    await withElevation(() =>
+      $fetch<unknown>('/api/system/backup-key/import' as string, {
+        method: 'POST',
+        body: { kit: kitText.value },
+      }),
+    )
+    toast.add({
+      title: 'Backup key added',
+      description: 'Encrypted copies made with this key can be restored here.',
+      color: 'success',
+    })
+    importOpen.value = false
+    kitText.value = ''
+    await refreshKey()
+  } catch (err) {
+    importError.value = errorMessage(err)
+  } finally {
+    importing.value = false
   }
 }
 
@@ -108,6 +216,24 @@ async function remove() {
         />
       </div>
     </template>
+    <UAlert
+      v-if="key && !key.kitAt"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-key-round"
+      title="Download your recovery kit"
+      description="Encrypted copies can only be opened with this panel's key. If this machine is lost and you don't have the recovery kit, nobody can open them, not even Flytower's developers."
+      class="mb-4"
+      data-e2e="recovery-kit-reminder"
+      :actions="[
+        {
+          label: 'Download recovery kit',
+          icon: 'i-lucide-download',
+          loading: downloading,
+          onClick: downloadKit,
+        },
+      ]"
+    />
     <ul v-if="targets?.length" class="divide-y divide-default">
       <li v-for="t in targets" :key="t.id" class="flex items-center justify-between gap-4 py-2">
         <div class="min-w-0">
@@ -121,18 +247,76 @@ async function remove() {
             }}
           </p>
         </div>
-        <UButton
-          icon="i-lucide-trash-2"
-          color="neutral"
-          variant="ghost"
-          :aria-label="`Remove ${t.name}`"
-          @click="removing = t"
-        />
+        <div class="flex shrink-0 items-center gap-2">
+          <USwitch
+            :model-value="t.encrypt"
+            :loading="switching === t.id"
+            label="Encrypt"
+            :aria-label="`Encrypt copies to ${t.name}`"
+            :data-e2e="`encrypt-${t.name}`"
+            @update:model-value="(v: boolean) => setEncrypt(t, v)"
+          />
+          <UButton
+            icon="i-lucide-trash-2"
+            color="neutral"
+            variant="ghost"
+            :aria-label="`Remove ${t.name}`"
+            @click="removing = t"
+          />
+        </div>
       </li>
     </ul>
     <p v-else class="text-sm text-muted">
       None yet. Any S3-compatible storage works: Backblaze B2, Cloudflare R2, Wasabi or AWS S3.
     </p>
+
+    <div
+      class="mt-4 flex flex-col gap-3 border-t border-default pt-4 sm:flex-row sm:items-start sm:justify-between"
+      data-e2e="backup-key"
+    >
+      <div class="min-w-0 text-sm">
+        <p class="flex items-center gap-1.5 font-medium">
+          <UIcon name="i-lucide-lock" class="size-4" /> Encryption key
+        </p>
+        <template v-if="key">
+          <p class="mt-1 text-muted">
+            Post-quantum (ML-KEM-768 with X25519), made
+            {{ formatDateTime(key.createdAt) }}{{ key.imported ? ' from a recovery kit' : '' }}.
+            {{
+              key.kitAt
+                ? `Recovery kit last downloaded ${formatDateTime(key.kitAt)}.`
+                : 'The recovery kit has not been downloaded yet.'
+            }}
+            {{ anyEncrypted ? '' : 'No storage is set to encrypt at the moment.' }}
+          </p>
+          <p class="mt-1 truncate font-mono text-xs text-muted" :title="key.publicKey">
+            {{ key.publicKey }}
+          </p>
+        </template>
+        <p v-else class="mt-1 text-muted">
+          None yet. One is made when you switch on encryption for any storage. Rebuilding a machine?
+          Add the key from your recovery kit first, so older copies can be restored.
+        </p>
+      </div>
+      <UButton
+        v-if="key"
+        :label="key.kitAt ? 'Download again' : 'Download recovery kit'"
+        icon="i-lucide-download"
+        color="neutral"
+        variant="outline"
+        class="shrink-0 self-start"
+        @click="kitOpen = true"
+      />
+      <UButton
+        v-else
+        label="Use a recovery kit"
+        icon="i-lucide-key-round"
+        color="neutral"
+        variant="outline"
+        class="shrink-0 self-start"
+        @click="importOpen = true"
+      />
+    </div>
 
     <USlideover v-model:open="open" title="Add storage" :ui="{ content: 'w-full sm:max-w-lg' }">
       <template #body>
@@ -180,6 +364,11 @@ async function remove() {
               autocomplete="off"
             />
           </UFormField>
+          <UFormField
+            description="Each copy is encrypted on this machine before upload, so the storage only ever holds scrambled files. Restoring decrypts here. File names and sizes stay visible to the provider."
+          >
+            <USwitch v-model="form.encrypt" label="Encrypt copies before upload" />
+          </UFormField>
           <UAlert
             v-if="result"
             :color="result.ok ? 'success' : 'error'"
@@ -200,6 +389,71 @@ async function remove() {
         </form>
       </template>
     </USlideover>
+
+    <UModal v-model:open="kitOpen" title="Download your recovery kit">
+      <template #body>
+        <div class="space-y-3 text-sm">
+          <p>
+            Off-site copies are now encrypted with a key that lives on this machine. The recovery
+            kit is a small text file holding that key, with instructions.
+          </p>
+          <p>
+            <strong>Keep it somewhere that isn't this machine</strong>, like a password manager. If
+            this machine is lost without it, the encrypted copies can't be opened by anyone. Anyone
+            who has both the kit and access to your storage can open them, so keep it private.
+          </p>
+          <p class="text-muted">You're asked for your passkey.</p>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Later" color="neutral" variant="ghost" @click="kitOpen = false" />
+          <UButton
+            label="Download recovery kit"
+            icon="i-lucide-download"
+            :loading="downloading"
+            data-e2e="download-kit"
+            @click="downloadKit"
+          />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="importOpen" title="Use a recovery kit">
+      <template #body>
+        <form class="space-y-3 text-sm" @submit.prevent="importKit">
+          <p>
+            Paste the recovery kit from your old panel, so copies it encrypted can be restored here.
+            New encrypted copies use the same key. This only works before a key has been made here.
+          </p>
+          <UTextarea
+            v-model="kitText"
+            :rows="6"
+            class="w-full font-mono"
+            placeholder="# Flytower backup recovery kit …"
+            autocomplete="off"
+          />
+          <UAlert
+            v-if="importError"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-circle-alert"
+            :title="importError"
+          />
+        </form>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Cancel" color="neutral" variant="ghost" @click="importOpen = false" />
+          <UButton
+            label="Add key"
+            :loading="importing"
+            :disabled="!kitText.trim()"
+            @click="importKit"
+          />
+        </div>
+      </template>
+    </UModal>
 
     <UModal
       :open="!!removing"
