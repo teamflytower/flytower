@@ -1,4 +1,5 @@
 ---
+description: "See where a Minecraft server's disk space has gone, and get warned well before a full disk can corrupt the world."
 section: Looking after the machine
 order: 21
 since: '1.1.0'

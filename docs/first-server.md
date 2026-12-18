@@ -1,4 +1,5 @@
 ---
+description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric or Paper, the version, memory and port, then review the plan and start it.'
 section: Getting started
 order: 3
 panelRoute:

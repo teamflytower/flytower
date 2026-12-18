@@ -3,5 +3,7 @@ useHead({ title: 'Notifications' })
 </script>
 
 <template>
-  <NotifyChannels />
+  <div data-doc="system.notifications">
+    <NotifyChannels />
+  </div>
 </template>

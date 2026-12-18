@@ -9,18 +9,20 @@ interface Item {
   kind: Kind
   path: string
   asked: boolean
+  enabled: boolean
   requiredBy: string[]
 }
-type Wanted =
+type Wanted = (
   | { modrinth: string; version?: string; kind?: Kind }
   | { hangar: string; version?: string; kind?: 'plugin' }
   | { url: string; kind: Kind }
   | { vanillatweaks: string; tweak?: 'datapack' | 'crafting' }
+) & { enabled?: boolean }
 interface Listing {
   accepts: Kind[]
   items: Item[]
   pending: Wanted[]
-  unmanaged: { path: string; kind: Kind }[]
+  unmanaged: { path: string; kind: Kind; disabled?: true }[]
 }
 interface Hit {
   source: 'modrinth' | 'hangar'
@@ -110,24 +112,95 @@ const add = (hit: Hit) =>
     await change.value?.propose(spec, { title: `Add ${hit.title}` })
   })
 
+/** Whether a spec entry is the one that asked for an installed item. */
+function matches(c: Wanted, item: Item) {
+  if ('modrinth' in c) return c.modrinth === item.slug || c.modrinth === item.projectId
+  if ('hangar' in c) {
+    const slug = c.hangar.slice(c.hangar.lastIndexOf('/') + 1).toLowerCase()
+    return item.source === 'hangar' && slug === item.slug.toLowerCase()
+  }
+  if ('vanillatweaks' in c) {
+    return (
+      `${c.tweak ?? 'datapack'}:${c.vanillatweaks}`.toLowerCase() === item.projectId.toLowerCase()
+    )
+  }
+  return c.url === item.projectId
+}
+
 const remove = (item: Item) => changing(`remove ${item.title}`, () => removeItem(item))
 async function removeItem(item: Item) {
   const spec = await currentSpec()
-  spec.content = spec.content.filter((c) => {
-    if ('modrinth' in c) return c.modrinth !== item.slug && c.modrinth !== item.projectId
-    if ('hangar' in c) {
-      const slug = c.hangar.slice(c.hangar.lastIndexOf('/') + 1).toLowerCase()
-      return item.source !== 'hangar' || slug !== item.slug.toLowerCase()
-    }
-    if ('vanillatweaks' in c) {
-      return (
-        `${c.tweak ?? 'datapack'}:${c.vanillatweaks}`.toLowerCase() !== item.projectId.toLowerCase()
-      )
-    }
-    return c.url !== item.projectId
-  })
+  spec.content = spec.content.filter((c) => !matches(c, item))
   await change.value?.propose(spec, { title: `Remove ${item.title}` })
 }
+
+/**
+ * Switches items on or off, as the Modrinth app does: the file stays, renamed so the server
+ * skips it. It goes through a plan like any other change.
+ */
+const setEnabled = (items: Item[], on: boolean) => {
+  const what = items.length === 1 ? items[0]!.title : `${items.length} items`
+  return changing(`switch ${on ? 'on' : 'off'} ${what}`, async () => {
+    const spec = await currentSpec()
+    spec.content = spec.content.map((c) => {
+      if (!items.some((i) => matches(c, i))) return c
+      const rest = { ...c }
+      delete rest.enabled
+      return on ? rest : { ...rest, enabled: false }
+    })
+    await change.value?.propose(spec, { title: `Switch ${on ? 'on' : 'off'} ${what}` })
+  })
+}
+
+// Showing and picking rows.
+const show = ref<'all' | 'on' | 'off'>('all')
+const anyOff = computed(() => data.value?.items.some((i) => !i.enabled) ?? false)
+watch(anyOff, (o) => {
+  if (!o) show.value = 'all'
+})
+const shown = computed(() =>
+  (data.value?.items ?? []).filter((i) =>
+    show.value === 'all' ? true : show.value === 'on' ? i.enabled : !i.enabled,
+  ),
+)
+const showItems = computed(() => {
+  const items = data.value?.items ?? []
+  const off = items.filter((i) => !i.enabled).length
+  return [
+    { label: `All (${items.length})`, value: 'all' },
+    { label: `On (${items.length - off})`, value: 'on' },
+    { label: `Off (${off})`, value: 'off' },
+  ]
+})
+/** Picked rows, by path, for switching several at once (say, halving to find a bad mod). */
+const picked = ref(new Set<string>())
+const pickable = computed(() => shown.value.filter((i) => i.asked))
+const pickedItems = computed(() =>
+  (data.value?.items ?? []).filter((i) => i.asked && picked.value.has(i.path)),
+)
+const allPicked = computed<boolean | 'indeterminate'>(() =>
+  !pickedItems.value.length
+    ? false
+    : pickable.value.every((i) => picked.value.has(i.path))
+      ? true
+      : 'indeterminate',
+)
+function pick(item: Item, on: boolean) {
+  const next = new Set(picked.value)
+  if (on) next.add(item.path)
+  else next.delete(item.path)
+  picked.value = next
+}
+function pickAll(on: boolean) {
+  picked.value = new Set(on ? pickable.value.map((i) => i.path) : [])
+}
+const switchPicked = async (on: boolean) => {
+  const items = pickedItems.value.filter((i) => i.enabled !== on)
+  if (items.length) await setEnabled(items, on)
+}
+/** What a dependency's switch says: it follows whatever needs it. */
+const followsText = (item: Item) =>
+  `Switched ${item.enabled ? 'on' : 'off'} with ${item.requiredBy.join(', ') || 'another item'}`
 
 const update = (item?: Item) =>
   changing(item ? `update ${item.title}` : 'update everything', async () => {
@@ -145,11 +218,13 @@ const itemMenu = (item: Item) =>
     updateTo: updateFor(item.title)?.to ?? null,
     update: () => void update(item),
     remove: () => void remove(item),
+    toggle: (on) => void setEnabled([item], on),
     copy: (text, what) => void copy(text, what),
     openInNewTab: (url) => void window.open(url, '_blank', 'noopener'),
   })
 
 function applied() {
+  picked.value = new Set()
   refresh()
   refreshUpdates()
 }
@@ -376,10 +451,62 @@ const pendingText = computed(() => {
       ]"
     />
 
+    <div
+      v-if="data?.items.length && (anyOff || pickedItems.length)"
+      class="flex flex-wrap items-center justify-between gap-2"
+    >
+      <UTabs
+        v-if="anyOff"
+        v-model="show"
+        :items="showItems"
+        :content="false"
+        size="sm"
+        aria-label="Show"
+        data-e2e="content-filter"
+      />
+      <div v-if="pickedItems.length" class="flex items-center gap-2" data-e2e="content-bulk">
+        <span class="text-sm text-muted">{{ pickedItems.length }} picked</span>
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-toggle-left"
+          label="Switch off"
+          :disabled="!pickedItems.some((i) => i.enabled)"
+          @click="switchPicked(false)"
+        />
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-toggle-right"
+          label="Switch on"
+          :disabled="!pickedItems.some((i) => !i.enabled)"
+          @click="switchPicked(true)"
+        />
+        <UButton
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          label="Clear"
+          @click="picked = new Set()"
+        />
+      </div>
+    </div>
+
     <div v-if="data?.items.length" class="overflow-x-auto rounded-md border border-default">
       <table class="w-full text-sm">
         <thead class="bg-elevated/50 text-left text-xs text-muted">
           <tr>
+            <th class="w-8 py-2 pl-3">
+              <UCheckbox
+                :model-value="allPicked"
+                :disabled="!pickable.length"
+                aria-label="Pick every row"
+                @update:model-value="(v) => pickAll(v === true)"
+              />
+            </th>
+            <th class="w-12 py-2 pl-1"><span class="sr-only">On</span></th>
             <th class="px-3 py-2 font-medium">Name</th>
             <th class="px-3 py-2 font-medium">Version</th>
             <th class="hidden px-3 py-2 font-medium sm:table-cell">Kind</th>
@@ -388,19 +515,55 @@ const pendingText = computed(() => {
         </thead>
         <tbody class="divide-y divide-default">
           <ActionTarget
-            v-for="item in data.items"
+            v-for="item in shown"
             :key="item.path"
             as="tr"
             :items="itemMenu(item)"
             :label="item.title"
+            :data-e2e="item.enabled ? undefined : 'content-off'"
           >
-            <td class="px-3 py-2">
-              <p class="font-medium">{{ item.title }}</p>
+            <td class="py-2 pl-3">
+              <UCheckbox
+                v-if="item.asked"
+                :model-value="picked.has(item.path)"
+                :aria-label="`Pick ${item.title}`"
+                @update:model-value="(v) => pick(item, v === true)"
+              />
+            </td>
+            <td class="py-2 pl-1">
+              <UTooltip v-if="!item.asked" :text="followsText(item)">
+                <USwitch
+                  :model-value="item.enabled"
+                  size="sm"
+                  disabled
+                  :aria-label="followsText(item)"
+                />
+              </UTooltip>
+              <USwitch
+                v-else
+                :model-value="item.enabled"
+                size="sm"
+                :aria-label="`${item.title} is ${item.enabled ? 'on' : 'off'}`"
+                @update:model-value="(v) => setEnabled([item], v)"
+              />
+            </td>
+            <td class="px-3 py-2" :class="{ 'opacity-60': !item.enabled }">
+              <p class="font-medium">
+                {{ item.title }}
+                <UBadge
+                  v-if="!item.enabled"
+                  class="ml-1 align-middle"
+                  size="sm"
+                  color="neutral"
+                  variant="subtle"
+                  label="Disabled"
+                />
+              </p>
               <p v-if="!item.asked" class="text-xs text-dimmed">
                 Needed by {{ item.requiredBy.join(', ') || 'another item' }}
               </p>
             </td>
-            <td class="px-3 py-2 font-mono text-xs">
+            <td class="px-3 py-2 font-mono text-xs" :class="{ 'opacity-60': !item.enabled }">
               {{ item.versionNumber }}
               <UBadge
                 v-if="updateFor(item.title)"
@@ -411,7 +574,10 @@ const pendingText = computed(() => {
                 :label="`${updateFor(item.title)!.to} available`"
               />
             </td>
-            <td class="hidden px-3 py-2 text-muted sm:table-cell">
+            <td
+              class="hidden px-3 py-2 text-muted sm:table-cell"
+              :class="{ 'opacity-60': !item.enabled }"
+            >
               {{ KIND_LABEL[item.kind] }}
             </td>
             <td class="px-3 py-2 text-right whitespace-nowrap">
@@ -498,7 +664,17 @@ const pendingText = computed(() => {
         here to keep it updated.
       </p>
       <ul class="space-y-0.5 font-mono text-xs text-muted">
-        <li v-for="u in data.unmanaged" :key="u.path">{{ u.path }}</li>
+        <li v-for="u in data.unmanaged" :key="u.path">
+          {{ u.path }}
+          <UBadge
+            v-if="u.disabled"
+            class="ml-1 font-sans"
+            size="sm"
+            color="neutral"
+            variant="subtle"
+            label="Disabled"
+          />
+        </li>
       </ul>
     </section>
 

@@ -1,4 +1,5 @@
 ---
+description: "Fixes for common Flytower problems: the panel won't load or a Minecraft server won't start. Where the logs are, and how to report a problem."
 section: Looking after the machine
 order: 23
 panelRoute:

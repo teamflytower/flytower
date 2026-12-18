@@ -1,4 +1,5 @@
 ---
+description: "Flytower's documentation: install the self-hosted Minecraft server panel on your VPS, then create, run and look after servers from the browser."
 title: Overview
 section: Getting started
 order: 1

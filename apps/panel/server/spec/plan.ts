@@ -13,7 +13,7 @@ import {
   type ResolvedContent,
   type WantedContent,
 } from '@flytower/providers'
-import { mbToMemory, type ServerSpec } from '../../shared/spec'
+import { isEnabled, mbToMemory, type ServerSpec } from '../../shared/spec'
 import {
   describePublicPage,
   readPublicPage,
@@ -36,13 +36,13 @@ import { describeTrim, readTrimRules, sameTrimRules, type TrimRules } from '../.
 import { describeTask, sameTask, toTask, type TaskSpec } from '../../shared/schedules'
 import type { schema } from '../db'
 import { formatBytes } from '../backups/service'
-import { contentDir, isContentPath, type Lock, type LockedItem } from './lock'
+import { askedFor, contentDir, isContentPath, pathWhen, type Lock, type LockedItem } from './lock'
 
 type ServerRow = typeof schema.servers.$inferSelect
 
 export interface Change {
   area: 'content' | 'settings' | 'properties' | 'backups' | 'schedules'
-  action: 'add' | 'update' | 'remove' | 'reinstall' | 'set'
+  action: 'add' | 'update' | 'remove' | 'reinstall' | 'set' | 'disable' | 'enable'
   label: string
   from?: string
   to?: string
@@ -53,6 +53,15 @@ export interface Change {
 export interface Download extends ResolvedContent {
   path: string
   requiredBy: string[]
+}
+
+/** A content file switched on or off by renaming it, with nothing to download. */
+export interface Rename {
+  from: string
+  to: string
+  kind: LockedItem['kind']
+  /** True when switching on. */
+  enable: boolean
 }
 
 export interface SettingsChange {
@@ -99,12 +108,19 @@ export interface Plan {
   /** Worth knowing before applying, but doesn't stop it. */
   warnings: string[]
   restart: boolean
+  /**
+   * Only datapacks were switched on or off: a running server reloads them instead of
+   * restarting. Never set alongside restart.
+   */
+  reload?: boolean
   backup: boolean
   downloadBytes: number
   unmanaged: string[]
   /** What apply does; not shown as-is. */
   work: {
     downloads: Download[]
+    /** Files switched on or off by renaming. */
+    renames?: Rename[]
     /** Paths to take away (removed, or replaced by an update). */
     removals: string[]
     /** The lockfile once applied; new items get their SHA-256 when downloaded. */
@@ -139,16 +155,37 @@ export interface PlanInput {
   memoryProblem?: (memoryMb: number) => string | null
   /** Needed to change the Minecraft version or loader. */
   loaders?: Record<LoaderId, LoaderProvider>
+  /** Whether a datapack on disk changes world generation, so switching it needs a restart. */
+  isWorldgen?: (path: string) => Promise<boolean>
   now?: () => Date
 }
 
 const lockedKey = (l: Pick<LockedItem, 'source' | 'projectId'>) => `${l.source}:${l.projectId}`
 
 function toWanted(item: ServerSpec['content'][number]): WantedContent {
-  if ('modrinth' in item) return { modrinth: item.modrinth, version: item.version, kind: item.kind }
-  if ('hangar' in item) return { hangar: item.hangar, version: item.version }
-  if ('vanillatweaks' in item) return { vanillatweaks: item.vanillatweaks, tweak: item.tweak }
-  return { url: item.url, sha256: item.sha256, kind: item.kind, filename: item.filename }
+  const off = isEnabled(item) ? {} : { optional: true }
+  if ('modrinth' in item) {
+    return { modrinth: item.modrinth, version: item.version, kind: item.kind, ...off }
+  }
+  if ('hangar' in item) return { hangar: item.hangar, version: item.version, ...off }
+  if ('vanillatweaks' in item) {
+    return { vanillatweaks: item.vanillatweaks, tweak: item.tweak, ...off }
+  }
+  return { url: item.url, sha256: item.sha256, kind: item.kind, filename: item.filename, ...off }
+}
+
+/** A lockfile entry as it is once switched on or off. */
+function withState(l: LockedItem, enabled: boolean): LockedItem {
+  const rest = { ...l, path: pathWhen(l.path, enabled) }
+  delete rest.enabled
+  return enabled ? rest : { ...rest, enabled: false }
+}
+
+/** "A", "A and B", "A, B and C". */
+function listOf(names: string[]) {
+  return names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 
 export async function makePlan(input: PlanInput): Promise<Plan> {
@@ -393,18 +430,45 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
   const before = new Map(lock.content.map((l) => [lockedKey(l), l]))
   const downloads: Download[] = []
   const removals: string[] = []
+  const renames: Rename[] = []
   const nextLock: LockedItem[] = []
+  /** Datapacks switched off whose zip changes world generation. */
+  const worldgenOff: string[] = []
+  let worldgenSwitched = false
+  const rename = async (
+    from: LockedItem,
+    item: { title: string },
+    enable: boolean,
+    note?: string,
+  ) => {
+    renames.push({ from: from.path, to: pathWhen(from.path, enable), kind: from.kind, enable })
+    changes.push({
+      area: 'content',
+      action: enable ? 'enable' : 'disable',
+      label: item.title,
+      note,
+    })
+    if (from.kind === 'datapack' && (await input.isWorldgen?.(from.path))) {
+      worldgenSwitched = true
+      if (!enable) worldgenOff.push(item.title)
+    }
+  }
   for (const item of resolved.items) {
-    const path = `${contentDir(item.kind, input.levelName)}/${item.filename}`
-    if (!isContentPath(path)) {
+    const base = `${contentDir(item.kind, input.levelName)}/${item.filename}`
+    if (!isContentPath(base)) {
       problems.push(
         `${item.title} has an unusual file name ("${item.filename}"), so it can't be installed.`,
       )
       continue
     }
+    const path = pathWhen(base, item.enabled)
     const old = before.get(lockedKey(item))
     before.delete(lockedKey(item))
-    const note = item.requiredBy.length ? `Needed by ${item.requiredBy.join(', ')}` : undefined
+    const note = item.requiredBy.length
+      ? item.enabled
+        ? `Needed by ${item.requiredBy.join(', ')}`
+        : `Switched off with ${listOf(item.requiredBy)}`
+      : undefined
     const locked: LockedItem = {
       source: item.source,
       projectId: item.projectId,
@@ -419,10 +483,12 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
       ...(item.hash?.algorithm === 'sha512' ? { sha512: item.hash.value } : {}),
       size: item.size,
       requiredBy: item.requiredBy,
+      ...(item.enabled ? {} : { enabled: false as const }),
     }
-    if (old && old.versionId === item.versionId && old.path === path) {
-      if (await input.exists(path)) {
-        nextLock.push({ ...old, requiredBy: item.requiredBy })
+    if (old && old.versionId === item.versionId && pathWhen(old.path, true) === base) {
+      if (await input.exists(old.path)) {
+        nextLock.push({ ...withState(old, item.enabled), requiredBy: item.requiredBy })
+        if (old.path !== path) await rename(old, item, item.enabled, item.asked ? undefined : note)
         continue
       }
       changes.push({
@@ -430,17 +496,21 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
         action: 'reinstall',
         label: item.title,
         to: item.versionNumber,
-        note: 'The file is missing',
+        note: item.enabled ? 'The file is missing' : 'The file is missing; it stays switched off',
       })
     } else if (old) {
       removals.push(old.path)
+      const switched = (old.enabled !== false) !== item.enabled
       changes.push({
         area: 'content',
         action: 'update',
         label: item.title,
         from: old.versionNumber,
         to: item.versionNumber,
-        note,
+        note:
+          [note, switched ? (item.enabled ? 'switched on' : 'switched off') : undefined]
+            .filter(Boolean)
+            .join(', ') || (item.enabled ? undefined : 'Stays switched off'),
       })
     } else {
       changes.push({
@@ -448,25 +518,69 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
         action: 'add',
         label: item.title,
         to: item.versionNumber,
-        note,
+        note: note ?? (item.enabled ? undefined : 'Switched off'),
       })
     }
-    if (input.unmanaged.includes(path)) {
+    const byHand = [base, pathWhen(base, false)].find((p) => input.unmanaged.includes(p))
+    if (byHand) {
       problems.push(
-        `${path} is already there, added by hand. Remove it first, or leave ${item.title} out.`,
+        `${byHand} is already there, added by hand. Remove it first, or leave ${item.title} out.`,
       )
     }
     downloads.push({ ...item, path, requiredBy: item.requiredBy })
     nextLock.push(locked)
   }
+
+  // A switched-off item with nothing to resolve to (say, no build for a new Minecraft yet)
+  // keeps its old file, and so do dependencies only it needs, until it's switched on or removed.
+  const failedOff = spec.content.filter(
+    (c) => !isEnabled(c) && !resolved.items.some((i) => i.asked && askedFor(c, i)),
+  )
+  const kept = new Set<LockedItem>()
+  for (const old of before.values()) if (failedOff.some((c) => askedFor(c, old))) kept.add(old)
+  for (let grew = kept.size > 0; grew;) {
+    grew = false
+    const titles = new Set([...kept].map((k) => k.title))
+    for (const old of before.values()) {
+      if (kept.has(old) || !old.requiredBy.length) continue
+      if (old.requiredBy.every((t) => titles.has(t))) {
+        kept.add(old)
+        grew = true
+      }
+    }
+  }
+  for (const old of kept) {
+    before.delete(lockedKey(old))
+    nextLock.push(withState(old, false))
+    if (old.enabled !== false && (await input.exists(old.path))) {
+      await rename(old, old, false)
+    }
+  }
+
   for (const old of before.values()) {
     removals.push(old.path)
     changes.push({ area: 'content', action: 'remove', label: old.title, from: old.versionNumber })
   }
 
+  const modsOff = renames
+    .filter((r) => !r.enable && r.kind === 'mod')
+    .map((r) => nextLock.find((l) => l.path === r.to)?.title ?? r.to)
+  if (modsOff.length) {
+    warnings.push(
+      `Switching off ${listOf(modsOff)} can lose any blocks, items or creatures ${modsOff.length === 1 ? 'it adds' : 'they add'}: Minecraft drops what it doesn't recognise when the world next loads. Take a backup first if you might switch ${modsOff.length === 1 ? 'it' : 'them'} back on.`,
+    )
+  }
+  for (const title of worldgenOff) {
+    warnings.push(
+      `${title} changes world generation. Land already made with it stays as it is, and new land may not line up at the edges.`,
+    )
+  }
+
   const contentChanged = downloads.length > 0 || removals.length > 0
+  const renamesNeedRestart = renames.some((r) => r.kind !== 'datapack') || worldgenSwitched
   const restart =
     contentChanged ||
+    renamesNeedRestart ||
     server !== undefined ||
     settings.memoryMb !== undefined ||
     settings.port !== undefined ||
@@ -477,11 +591,13 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
     problems: [...new Set(problems)],
     warnings: [...new Set(warnings)],
     restart,
+    ...(!restart && renames.length ? { reload: true } : {}),
     backup: contentChanged || server !== undefined,
     downloadBytes: downloads.reduce((n, d) => n + (d.size ?? 0), 0),
     unmanaged: input.unmanaged,
     work: {
       downloads,
+      ...(renames.length ? { renames } : {}),
       removals: [...new Set(removals)],
       lock: {
         version: 1,
