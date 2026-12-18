@@ -114,9 +114,13 @@ export function verifyKey(db: Db, token: string, ip: string, now = Date.now()): 
     .get()
   const owner = user ? loadAccess(db, user.id, user.version) : null
   if (!user || !owner) return { ok: false, reason: "That API key's owner no longer exists." }
-  if (!row.lastUsedAt || now - row.lastUsedAt.getTime() >= TOUCH_MS || row.lastUsedIp !== ip) {
+  if (
+    !row.lastUsedAt ||
+    now - row.lastUsedAt.getTime() >= TOUCH_MS ||
+    (row.lastUsedIp ?? 'unknown') !== ip
+  ) {
     db.update(schema.apiKeys)
-      .set({ lastUsedAt: new Date(now), lastUsedIp: ip })
+      .set({ lastUsedAt: new Date(now), lastUsedIp: ip === 'unknown' ? null : ip })
       .where(eq(schema.apiKeys.id, row.id))
       .run()
   }
@@ -288,3 +292,19 @@ export function createServiceAccount(db: Db, rawName: string) {
 export const KEYABLE: readonly Permission[] = ALL_PERMISSIONS.filter(
   (p) => !KEY_FORBIDDEN.includes(p),
 )
+
+/** What a key for `ownerId` could be given: the owner's keyable permissions and servers. */
+export function keyChoices(db: Db, ownerId: number) {
+  const owner = db.select().from(schema.users).where(eq(schema.users.id, ownerId)).get()
+  const access = owner ? loadAccess(db, owner.id, owner.sessionVersion) : null
+  if (!access) return { permissions: [], servers: [] }
+  const a = scopeAccess(access, { permissions: null, servers: null })
+  const held = new Set<Permission>([...a.all, ...Object.values(a.servers).flat()])
+  const servers = db
+    .select({ name: schema.servers.name, displayName: schema.servers.displayName })
+    .from(schema.servers)
+    .orderBy(asc(schema.servers.name))
+    .all()
+    .filter((s) => can(a, 'server.view', s.name))
+  return { permissions: ALL_PERMISSIONS.filter((p) => held.has(p)), servers }
+}
