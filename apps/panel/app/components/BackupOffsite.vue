@@ -4,6 +4,7 @@ interface Target {
   id: number
   name: string
   bucket: string
+  encrypt: boolean
 }
 const props = defineProps<{ server: string; target: number | null }>()
 const emit = defineEmits<{ saved: [] }>()
@@ -20,7 +21,10 @@ watch(
 )
 const items = computed(() => [
   { label: 'Nowhere: keep backups on this machine only', value: NONE },
-  ...(targets.value ?? []).map((t) => ({ label: `${t.name} (${t.bucket})`, value: t.id })),
+  ...(targets.value ?? []).map((t) => ({
+    label: `${t.name} (${t.bucket})${t.encrypt ? ', encrypted' : ''}`,
+    value: t.id,
+  })),
 ])
 
 const saving = ref(false)

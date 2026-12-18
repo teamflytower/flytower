@@ -87,6 +87,10 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
 
   // The install.
   'system/backup-targets/[id].delete.ts': 'system.integrations',
+  'system/backup-targets/[id].patch.ts': 'system.integrations',
+  'system/backup-key/index.get.ts': 'system.integrations',
+  'system/backup-key/kit.post.ts': 'system.integrations',
+  'system/backup-key/import.post.ts': 'system.integrations',
   'system/backup-targets/index.get.ts': 'system.integrations',
   'system/backup-targets/index.post.ts': 'system.integrations',
   'system/backup-targets/test.post.ts': 'system.integrations',

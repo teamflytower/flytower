@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { OffsiteError } from './offsite'
+import { KeyError } from './encryption'
 
 export const TargetBody = z.object({
   name: z.string().trim().min(1).max(40),
@@ -24,6 +25,7 @@ export const TargetBody = z.object({
     .default('flytower'),
   accessKeyId: z.string().trim().min(1).max(200),
   secretAccessKey: z.string().min(1).max(400),
+  encrypt: z.boolean().default(false),
 })
 
 /** Runs `fn`, turning an OffsiteError into a 400 the browser can show. */
@@ -31,7 +33,7 @@ export async function offsiteHttp<T>(fn: () => Promise<T> | T): Promise<T> {
   try {
     return await fn()
   } catch (err) {
-    if (err instanceof OffsiteError) {
+    if (err instanceof OffsiteError || err instanceof KeyError) {
       throw createError({ statusCode: 400, statusMessage: err.message })
     }
     throw err

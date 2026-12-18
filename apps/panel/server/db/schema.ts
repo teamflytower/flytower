@@ -165,6 +165,8 @@ export const backups = sqliteTable(
     offsiteError: text('offsite_error'),
     offsiteAttempts: integer('offsite_attempts').notNull().default(0),
     offsiteAt: integer('offsite_at', { mode: 'timestamp_ms' }),
+    /** The off-site copy is an age file (its key ends in .age). Plain and encrypted copies mix. */
+    offsiteEncrypted: integer('offsite_encrypted', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [uniqueIndex('backups_file').on(t.server, t.file)],
 )
@@ -260,6 +262,8 @@ export const backupTargets = sqliteTable(
     prefix: text('prefix').notNull().default('flytower'),
     accessKeyId: text('access_key_id').notNull(),
     secretSealed: text('secret_sealed').notNull(),
+    /** Encrypt copies on this machine before upload (#279). Applies to new copies only. */
+    encrypt: integer('encrypt', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('backup_targets_name').on(t.name)],

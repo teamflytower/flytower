@@ -115,5 +115,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "0028_backup_target_kind",
     "sql": "ALTER TABLE `backup_targets` ADD `kind` text DEFAULT 's3' NOT NULL;"
+  },
+  {
+    "tag": "0029_backup_encryption",
+    "sql": "ALTER TABLE `backup_targets` ADD `encrypt` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `backups` ADD `offsite_encrypted` integer DEFAULT false NOT NULL;"
   }
 ]
