@@ -1,4 +1,5 @@
 import { gameColour } from '../../shared/branding'
+import { readTrimRules, toToolRules } from '../../shared/trim-rules'
 import { ScheduleService } from '../schedules/service'
 
 let service: ScheduleService | undefined
@@ -21,6 +22,19 @@ async function restartLikeTheButton(name: string) {
   await useJobs().waitActive(name)
 }
 
+/**
+ * Trims a server's unused chunks with its saved rules, as the World tab's Trim button does,
+ * and resolves with the job's summary. The job takes the server's lock straight away.
+ */
+async function trimLikeTheButton(name: string): Promise<string> {
+  const rules = toToolRules(readTrimRules(findServer(name).trim))
+  const { done } = useWorld().trim(name, rules)
+  useStatus().poke()
+  const job = await done
+  if (job.state === 'failed') throw new Error(job.message ?? 'The trim failed.')
+  return job.message ?? 'Trimmed'
+}
+
 /** The one scheduled-task service for this process. */
 export function useSchedules(): ScheduleService {
   service ??= new ScheduleService({
@@ -32,6 +46,7 @@ export function useSchedules(): ScheduleService {
       return active === 'active'
     },
     restart: restartLikeTheButton,
+    trim: trimLikeTheButton,
     notify: useNotify(),
     bus: useJobs().bus,
     colour: () => gameColour(useBranding().settings()),

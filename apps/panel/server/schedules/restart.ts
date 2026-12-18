@@ -18,6 +18,8 @@ export interface RestartDeps {
    * players who were warned hear so.
    */
   beforeRestart?: (signal?: AbortSignal) => Promise<void>
+  /** Why, told to players with each warning, like "for world maintenance". */
+  reason?: string
 }
 
 export interface RestartTask {
@@ -40,10 +42,10 @@ export function tellAll(text: string, colour = GOLD): string {
   return `tellraw @a ${JSON.stringify({ text, color: colour })}`
 }
 
-/** The console commands for one warning. */
-export function warningCommands(seconds: number, colour = GOLD): string[] {
+/** The console commands for one warning, with the reason if there is one. */
+export function warningCommands(seconds: number, colour = GOLD, reason?: string): string[] {
   const when = spokenDuration(seconds)
-  const out = [tellAll(`Server restarting in ${when}`, colour)]
+  const out = [tellAll(`Server restarting in ${when}${reason ? ` ${reason}` : ''}`, colour)]
   if (seconds <= TITLE_SECONDS) {
     out.push(
       `title @a subtitle ${JSON.stringify({ text: `in ${when}`, color: colour })}`,
@@ -104,7 +106,7 @@ export async function runRestart(
     if (!empty) {
       for (const w of warningTimeline(restartAt, task.warn, deps.now())) {
         await wait(w.at - deps.now())
-        for (const cmd of warningCommands(w.seconds, deps.colour)) {
+        for (const cmd of warningCommands(w.seconds, deps.colour, deps.reason)) {
           // A warning that doesn't arrive is no reason to call off the restart.
           await deps.rcon(cmd).catch(() => {})
         }

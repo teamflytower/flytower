@@ -344,11 +344,11 @@ export const schedules = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     server: text('server').notNull(),
     position: integer('position').notNull().default(0),
-    kind: text('kind', { enum: ['restart', 'command', 'announce'] }).notNull(),
+    kind: text('kind', { enum: ['restart', 'command', 'announce', 'trim'] }).notNull(),
     cron: text('cron').notNull(),
-    /** The command or announcement; null for a restart. */
+    /** The command or announcement; null for a restart or trim. */
     text: text('text'),
-    /** Seconds before a restart to warn players, longest first. */
+    /** Seconds before a restart or trim to warn players, longest first. */
     warn: text('warn', { mode: 'json' }).$type<number[]>().notNull().default([]),
     skipWhenEmpty: integer('skip_when_empty', { mode: 'boolean' }).notNull().default(true),
     lastRunAt: integer('last_run_at', { mode: 'timestamp_ms' }),
