@@ -41,8 +41,12 @@ const FAKED = new Set([
 
 let installed = false
 
-/** Puts every Nitro auto-import on globalThis, read from its module the first time it's used. */
-function installAutoImports() {
+/**
+ * Puts every Nitro auto-import on globalThis, read from its module the first time it's used,
+ * so server code can be imported in tests. `useDb` and the session helpers are left for the
+ * test to supply (`setGlobals`).
+ */
+export function installAutoImports() {
   if (installed) return
   if (!existsSync(IMPORTS)) {
     throw new Error(`${IMPORTS} is missing: run \`bun install\` (or nuxt prepare) first.`)
@@ -66,6 +70,35 @@ function installAutoImports() {
     })
   }
   installed = true
+}
+
+/**
+ * Replaces auto-imports (or anything else on globalThis) with fakes, for code that calls them
+ * without importing. Returns a function that puts the old values back.
+ */
+export function setGlobals(values: Record<string, unknown>): () => void {
+  const g = globalThis as Record<string, unknown>
+  const before = Object.keys(values).map((k) => [k, Object.getOwnPropertyDescriptor(g, k)] as const)
+  for (const [k, v] of Object.entries(values)) {
+    Object.defineProperty(g, k, { configurable: true, writable: true, value: v })
+  }
+  return () => {
+    for (const [k, d] of before) {
+      if (d) Object.defineProperty(g, k, d)
+      else delete g[k]
+    }
+  }
+}
+
+/**
+ * A copy of a module of its own, apart from the one other test files share, for modules that
+ * keep state (singletons bound to the database the first caller had).
+ *
+ *   const stats = await freshImport<typeof import('../server/utils/stats')>(
+ *     new URL('../server/utils/stats.ts', import.meta.url), 'my-test')
+ */
+export async function freshImport<T>(url: URL, tag: string): Promise<T> {
+  return (await import(`${url.href}?${tag}`)) as T
 }
 
 /** One API route file, as Nitro would mount it. */
