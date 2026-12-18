@@ -70,7 +70,7 @@ const when = (at: string) => formatDateTime(at)
           :model-value="data.enabled"
           :loading="saving"
           :disabled="saving || (!!running && data.enabled)"
-          label="Experiments"
+          aria-label="Experiments"
           data-e2e="experiments-switch"
           @update:model-value="(v) => setEnabled(v as boolean)"
         />

@@ -11,6 +11,13 @@ const { data } = await useFetch<{
   default: () => ({ running: null, canLeave: false, channel: null }),
 })
 const { working, leave, channelName } = useTestBuilds()
+// Side by side on wide screens; on a phone the buttons go underneath.
+const wide = ref(true)
+onMounted(() => {
+  const mq = window.matchMedia('(min-width: 768px)')
+  wide.value = mq.matches
+  mq.addEventListener('change', (e) => (wide.value = e.matches))
+})
 
 const title = computed(() => {
   const r = data.value?.running
@@ -71,7 +78,7 @@ const actions = computed(() => {
     :title="title"
     :description="description"
     :actions="actions"
-    orientation="horizontal"
+    :orientation="wide ? 'horizontal' : 'vertical'"
     class="rounded-none"
     data-e2e="experiment-banner"
   />
