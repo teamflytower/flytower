@@ -124,7 +124,13 @@ export class JavaSwitches {
         if (this.seen.get(server)?.startsWith('active|')) startedButUnseen = true
         continue
       }
-      if (on.major !== p.major || compareJava(on.version, p.from) <= 0) continue
+      if (on.major !== p.major) {
+        // It was moved to another Java (a new Minecraft version, say): nothing to switch to.
+        delete pending[server]
+        changed = true
+        continue
+      }
+      if (compareJava(on.version, p.from) <= 0) continue
       this.d.db
         .insert(schema.audit)
         .values({

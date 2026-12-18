@@ -92,6 +92,16 @@ describe('Java switches', () => {
     expect(t.switches.pending()).toEqual({})
   })
 
+  it('stops waiting, quietly, when a server moves to another Java', async () => {
+    const t = setup()
+    t.switches.expect(['survival'], 17, '17.0.10+7', '17.0.11+9')
+    t.setRunning({ survival: { major: 21, version: '21.0.6+7' } })
+    t.switches.observe({ survival: status('active', 'a') })
+    await t.switches.reconcile()
+    expect(t.switches.waiting(17)).toEqual([])
+    expect(t.activity()).toEqual([])
+  })
+
   it('keeps the first old build across two updates', () => {
     const t = setup()
     t.switches.expect(['lobby'], 21, '21.0.4+7', '21.0.5+11')
