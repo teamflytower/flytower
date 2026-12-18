@@ -74,7 +74,7 @@ pub struct Context {
 /// An [`AgentError`] that becomes the error response.
 pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
     match params {
-        Params::Ping => Ok(json!({ "agentVersion": ctx.version, "protocol": PROTOCOL_VERSION })),
+        Params::Ping => Ok(ping(ctx)),
         Params::AgentHello => Ok(hello(ctx)),
         Params::ServiceStatus(p) => service::status(&p.server, ctx),
         Params::ServiceUsage(p) => Ok(service::usage(&p.servers, ctx)),
@@ -161,6 +161,15 @@ pub fn subscribe(params: &SubParams, ctx: &Arc<Context>) -> Result<(Value, Strea
             "unknown subscription \"testing.ticks\"",
         )),
     }
+}
+
+/// `ping`: the agent's version, plus why systemd can't be reached if it can't.
+fn ping(ctx: &Context) -> Value {
+    let mut pong = json!({ "agentVersion": ctx.version, "protocol": PROTOCOL_VERSION });
+    if let Err(e) = ctx.systemd.reachable() {
+        pong["systemdError"] = json!(e);
+    }
+    pong
 }
 
 /// Where audit lines go.

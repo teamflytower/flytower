@@ -441,6 +441,9 @@ pub struct EmptyResult {}
 pub struct PingResult {
     pub agent_version: String,
     pub protocol: i64,
+    /// Set when systemd can't be reached, saying why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub systemd_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

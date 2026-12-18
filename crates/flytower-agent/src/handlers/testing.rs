@@ -170,6 +170,10 @@ impl crate::systemd::Systemd for FakeSystemd {
     fn job(&self, verb: &str, unit: &str) -> Result<(), String> {
         self.call(format!("{verb} {unit}"))
     }
+
+    fn reachable(&self) -> Result<(), String> {
+        self.call("reachable".into())
+    }
 }
 
 /// A successful command with this output.
