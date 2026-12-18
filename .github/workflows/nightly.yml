@@ -2,8 +2,9 @@ name: Nightly
 
 # One test build a night of main with every open pull request labelled `experiment` merged in
 # (#117), for people who want to try upcoming features together. Panels on the Nightly channel
-# (System, Updates, Experiments) are offered it. A pull request that clashes on a migration
-# number or doesn't merge cleanly is left out and told why, once per head commit.
+# (System, Updates, Experiments) are offered it. A pull request that changes one of main's
+# migrations, adds one in Drizzle 0.x's old layout, or doesn't merge cleanly is left out and
+# told why, once per head commit.
 #
 # To keep CI quiet it skips the night when nothing is labelled, or when main and every labelled
 # pull request are as they were in the last nightly. Signed with the test-build key, like PR

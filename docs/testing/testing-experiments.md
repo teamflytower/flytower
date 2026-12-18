@@ -27,7 +27,7 @@ Experiments (#116) lets a panel try a pull request's test build, and Nightly (#1
 ## Nightly workflow (after merging)
 
 - [ ] Run **Nightly** from Actions. With two labelled pull requests that merge cleanly, the release lists both.
-- [ ] Label a pull request that conflicts with another, or adds a migration with the same number as one on main. It's left out, the release says why, and the pull request gets one comment. Running again with nothing changed skips the night; with **force**, it builds but doesn't comment again.
+- [ ] Label a pull request that conflicts with another, or changes a migration main already has. It's left out, the release says why, and the pull request gets one comment. Running again with nothing changed skips the night; with **force**, it builds but doesn't comment again.
 - [ ] After four nightlies, only the newest three are kept.
 
 If anything goes wrong, send `journalctl -u flytower-agent -u 'flytower-update-*' -n 200`.
