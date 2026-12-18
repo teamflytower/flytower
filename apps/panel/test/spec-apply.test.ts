@@ -849,6 +849,32 @@ describe('switching content off and on', () => {
     expect(commands).toEqual(['reload', 'datapack enable "file/terralith-2.5.zip"'])
   })
 
+  it('off while running, on while stopped: nothing is left switched off by name', async () => {
+    const { service, spec, dir, commands, calls } = await installed([{ modrinth: 'terralith' }], {
+      running: true,
+    })
+    const off = await service.plan(
+      'survival',
+      spec({ content: [{ modrinth: 'terralith', enabled: false }] }),
+    )
+    await (
+      await service.apply('survival', off.id)
+    ).done
+    // Renamed, then reloaded: never `datapack disable`, which level.dat would remember.
+    expect(commands).toEqual(['reload'])
+    // Stop it, as someone would from the Overview.
+    await service['deps'].agent('service.stop', { server: 'survival' })
+    commands.length = 0
+    calls.length = 0
+    const on = await service.plan('survival', spec({ content: [{ modrinth: 'terralith' }] }))
+    expect(await (await service.apply('survival', on.id)).done).toMatchObject({
+      state: 'succeeded',
+    })
+    expect(commands).toEqual([])
+    expect(calls).not.toContain('service.start')
+    expect(existsSync(join(dir, 'world', 'datapacks', 'terralith-2.5.zip'))).toBe(true)
+  })
+
   it('a rename that fails changes nothing on disk or on the running server', async () => {
     const { service, spec, dir, commands } = await installed([{ modrinth: 'terralith' }], {
       running: true,
