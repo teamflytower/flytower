@@ -1,4 +1,5 @@
 ---
+description: "Put your community's name, colours and font on the Flytower panel and its public pages, without changing any code."
 section: Looking after the machine
 order: 20
 since: '1.2.0'

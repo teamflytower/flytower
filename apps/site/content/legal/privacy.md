@@ -21,7 +21,7 @@ The short version:
 ## Who is responsible for your data
 
 Flytower is an open source project run by one person, Matt Adcock, who is based in England. In this
-policy, "we", "us" and "Flytower" mean Matt. He is the data controller for the personal data described
+policy, "we", "us" and "Flytower" mean Matt. They are the data controller for the personal data described
 here, under the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018.
 
 - Email: [privacy@flytower.dev](mailto:privacy@flytower.dev)
@@ -29,7 +29,7 @@ here, under the UK General Data Protection Regulation (UK GDPR) and the Data Pro
   published here. Email [privacy@flytower.dev](mailto:privacy@flytower.dev) and we will give it
   to you.
 
-Flytower is not a company and has no Data Protection Officer. Matt answers privacy questions himself.
+Flytower is not a company and has no Data Protection Officer. Matt answers privacy questions personally.
 
 ## What this policy covers, and what it does not
 

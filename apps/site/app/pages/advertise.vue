@@ -1,6 +1,10 @@
 <script setup lang="ts">
 const site = useAppConfig().site
-useSeoMeta({ title: 'Advertise', description: 'One quiet, labelled ad slot in the Flytower docs.' })
+usePageSeo({
+  title: 'Advertise',
+  description:
+    'One quiet, labelled ad slot in the Flytower docs, read by people who run Minecraft servers.',
+})
 </script>
 
 <template>

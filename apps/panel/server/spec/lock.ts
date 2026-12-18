@@ -6,7 +6,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { CONTENT_KINDS } from '@flytower/providers'
-import { isSafeLevelName } from '../../shared/spec'
+import { isSafeLevelName, type ServerSpec } from '../../shared/spec'
 import { readNoFollow, replaceFile } from '../files'
 
 export const LOCK_FILE = 'flytower.lock.json'
@@ -48,6 +48,8 @@ const LockedItem = z.object({
   sha512: z.string().optional(),
   size: z.number().nullable(),
   requiredBy: z.array(z.string()),
+  /** false when switched off; `path` then ends in ".disabled". Left out when on. */
+  enabled: z.literal(false).optional(),
 })
 export type LockedItem = z.infer<typeof LockedItem>
 
@@ -93,6 +95,45 @@ export async function writeLock(dir: string, lock: Lock) {
 
 const byPath = (a: LockedItem, b: LockedItem) => a.path.localeCompare(b.path)
 
+/**
+ * A switched-off file keeps its place under this suffix, as the Modrinth app does. Fabric and
+ * Paper only load *.jar, and Minecraft only loads *.zip datapacks, so the server skips it.
+ */
+export const DISABLED_SUFFIX = '.disabled'
+
+/** The name a content file has on disk when switched on or off. */
+export const pathWhen = (path: string, enabled: boolean) => {
+  const base = path.endsWith(DISABLED_SUFFIX) ? path.slice(0, -DISABLED_SUFFIX.length) : path
+  return enabled ? base : base + DISABLED_SUFFIX
+}
+
+/** Whether a lockfile entry is the one a spec item asked for. */
+export function askedFor(
+  a: ServerSpec['content'][number],
+  l: Pick<LockedItem, 'source' | 'projectId' | 'slug' | 'url'>,
+) {
+  if ('modrinth' in a) {
+    return l.source === 'modrinth' && (a.modrinth === l.slug || a.modrinth === l.projectId)
+  }
+  if ('hangar' in a) {
+    const slug = a.hangar.slice(a.hangar.lastIndexOf('/') + 1).toLowerCase()
+    return l.source === 'hangar' && l.slug.toLowerCase() === slug
+  }
+  if ('vanillatweaks' in a) {
+    return (
+      l.source === 'vanillatweaks' &&
+      l.projectId.toLowerCase() === `${a.tweak ?? 'datapack'}:${a.vanillatweaks}`.toLowerCase()
+    )
+  }
+  return l.source === 'url' && a.url === l.url
+}
+
+/** The lockfile without switched-off items, for anything that shows what the server runs. */
+export const runningOnly = (lock: Lock): Lock => ({
+  ...lock,
+  content: lock.content.filter((l) => l.enabled !== false),
+})
+
 /** Where each kind of content goes inside the server folder. */
 export function contentDir(kind: LockedItem['kind'], levelName: string) {
   return kind === 'mod' ? 'mods' : kind === 'plugin' ? 'plugins' : `${levelName}/datapacks`
@@ -104,21 +145,37 @@ export function contentDir(kind: LockedItem['kind'], levelName: string) {
  */
 const PANEL_FILES = new Set(['mods/flytower-proxy.jar'])
 
+export interface UnmanagedFile {
+  path: string
+  kind: LockedItem['kind']
+  /** Switched off by renaming, by hand or by another launcher such as the Modrinth app. */
+  disabled?: true
+}
+
 /**
  * Files in the content folders that the lockfile doesn't know about: put there by hand, so
- * they're shown and left alone.
+ * they're shown and left alone. A managed file counts as known under both of its names, so
+ * one renamed by hand isn't mistaken for something new.
  */
 export async function unmanagedFiles(dir: string, lock: Lock, levelName: string) {
-  const known = new Set(lock.content.map((c) => c.path))
-  const out: { path: string; kind: LockedItem['kind'] }[] = []
+  const known = new Set(
+    lock.content.flatMap((c) => [pathWhen(c.path, true), pathWhen(c.path, false)]),
+  )
+  const out: UnmanagedFile[] = []
   for (const kind of CONTENT_KINDS) {
     const sub = contentDir(kind, levelName)
     const names = await readdir(join(dir, sub)).catch(() => [] as string[])
     for (const name of names.sort()) {
       const path = `${sub}/${name}`
+      const disabled = name.toLowerCase().endsWith(DISABLED_SUFFIX)
+      const base = disabled ? name.slice(0, -DISABLED_SUFFIX.length) : name
       const fits =
-        kind === 'datapack' ? /\.zip$/i.test(name) || !name.includes('.') : /\.jar$/i.test(name)
-      if (fits && !known.has(path) && !PANEL_FILES.has(path)) out.push({ path, kind })
+        kind === 'datapack'
+          ? /\.zip$/i.test(base) || (!disabled && !name.includes('.'))
+          : /\.jar$/i.test(base)
+      if (fits && !known.has(path) && !PANEL_FILES.has(path)) {
+        out.push(disabled ? { path, kind, disabled: true } : { path, kind })
+      }
     }
   }
   return out

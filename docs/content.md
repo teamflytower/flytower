@@ -1,4 +1,5 @@
 ---
+description: 'Add mods, plugins and datapacks to a Minecraft server from Modrinth, Hangar and Vanilla Tweaks, with every download checked against its hash.'
 section: Running servers
 order: 10
 panelRoute:

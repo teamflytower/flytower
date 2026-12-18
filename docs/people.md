@@ -1,4 +1,5 @@
 ---
+description: 'Let more people sign in to Flytower and give each one roles, for one Minecraft server or all of them, from viewer to admin.'
 section: Getting started
 order: 5
 since: '1.2.0'

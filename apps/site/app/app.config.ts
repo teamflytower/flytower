@@ -9,7 +9,7 @@ export default defineAppConfig({
     releases: 'https://github.com/teamflytower/flytower/releases',
     sponsors: 'https://github.com/sponsors/MattA-Official',
     kofi: '', // set once the Ko-fi page exists
-    discord: '', // set once the Discord server exists
+    discord: 'https://discord.gg/FjYj8btwCe',
     /** The pill above the home page heading. Update it with each minor release. */
     announcement: {
       label: 'New in 1.4',
