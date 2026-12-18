@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { keyElevation } from '../auth/api-keys'
 
 /**
  * Requires a signed-in user who has re-confirmed with a passkey in the last 5 minutes. An API
@@ -7,11 +8,9 @@ import type { H3Event } from 'h3'
 export async function requireElevated(event: H3Event) {
   const key = apiKeyOf(event)
   if (key) {
-    if (key.destructive) return { user: key.user }
-    throw createError({
-      statusCode: 403,
-      statusMessage: "This API key can't do that. Make one with destructive actions allowed.",
-    })
+    const check = keyElevation(key)
+    if (check.ok) return { user: key.user }
+    throw createError({ statusCode: 403, statusMessage: check.reason })
   }
   const session = await requireUserSession(event)
   if (!session.elevatedUntil || session.elevatedUntil < Date.now()) {

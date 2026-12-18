@@ -141,7 +141,7 @@ export function describeAudit(
     case 'people.removed':
       return `Removed ${str(d.person)}`
     case 'people.service_created':
-      return `Made the service account ${str(d.person)}`
+      return `Made the service account ${str(d.person)}${d.role ? ` (${roleText(d)})` : ''}`
     case 'keys.created':
       return `Made the API key ${str(d.name)}${d.owner ? ` for ${str(d.owner)}` : ''}${d.destructive ? ', with destructive actions allowed' : ''}`
     case 'keys.revoked':

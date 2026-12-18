@@ -13,8 +13,8 @@ import {
   type ServerPermission,
 } from '../../shared/permissions'
 import { KEY_EXPIRY_DAYS, KEY_FORBIDDEN, type KeyExpiry } from '../../shared/api-keys'
-import { loadAccess } from './access'
-import { PeopleError } from './people'
+import { grantRole, loadAccess } from './access'
+import { currentGrants, mayGrant, PeopleError, type GrantInput } from './people'
 
 /** `fty_` + public id + `_` + secret. The prefix lets secret scanners spot a leaked key. */
 const TOKEN = /^fty_([a-z0-9]{10})_([A-Za-z0-9_-]{43})$/
@@ -275,17 +275,91 @@ export function keyCounts(db: DbOrTx): Map<number, number> {
   )
 }
 
-/** Makes a service account, with no roles yet. */
-export function createServiceAccount(db: Db, rawName: string) {
+/**
+ * Makes a service account with its first role, in one go, so a refused role leaves nothing
+ * half made. The same rules as for a person: only access the maker has, and never Owner.
+ */
+export function createServiceAccount(db: Db, access: Access, rawName: string, grant: GrantInput) {
   const name = rawName.trim()
   if (!name) throw new PeopleError('Give the service account a name.')
+  if (grant.roleId === 'owner') throw new PeopleError("A service account can't be an Owner.")
+  if (!db.select().from(schema.roles).where(eq(schema.roles.id, grant.roleId)).get()) {
+    throw new PeopleError('That role no longer exists.')
+  }
+  if (
+    grant.server !== null &&
+    !db.select().from(schema.servers).where(eq(schema.servers.name, grant.server)).get()
+  ) {
+    throw new PeopleError('That server no longer exists.')
+  }
+  if (!mayGrant(db, access, grant)) {
+    throw new PeopleError("You can't give a service account more access than you have.", 403)
+  }
   const clash = db
     .select({ id: schema.users.id })
     .from(schema.users)
     .where(and(eq(schema.users.kind, 'service'), eq(schema.users.name, name)))
     .get()
   if (clash) throw new PeopleError('There is already a service account with that name.')
-  return db.insert(schema.users).values({ name, kind: 'service' }).returning().get()
+  return db.transaction((tx) => {
+    const user = tx.insert(schema.users).values({ name, kind: 'service' }).returning().get()
+    grantRole(tx, user.id, grant.roleId, grant.server)
+    return user
+  })
+}
+
+/**
+ * Whose keys `self` may see and change: their own; with Manage people, anyone's. Making keys
+ * for someone else is only for service accounts, and needs the standing to change what the
+ * service account can do, so nobody borrows access they couldn't hand out themselves.
+ */
+export function checkKeyOwner(
+  db: Db,
+  self: number,
+  access: Access,
+  ownerId: number | undefined,
+  making: boolean,
+): number {
+  if (ownerId === undefined || ownerId === self) return self
+  if (!can(access, 'people.manage')) {
+    throw new PeopleError("You can't manage other people's keys.", 403)
+  }
+  const owner = db.select().from(schema.users).where(eq(schema.users.id, ownerId)).get()
+  if (!owner) throw new PeopleError('No such person.', 404)
+  if (making) {
+    if (owner.kind !== 'service') {
+      throw new PeopleError('People make their own keys, under Your account.', 403)
+    }
+    if (!currentGrants(db, ownerId).every((g) => mayGrant(db, access, g))) {
+      throw new PeopleError(
+        "You can't make keys for a service account with more access than you.",
+        403,
+      )
+    }
+  }
+  return ownerId
+}
+
+/** Whether a key may do what a person would confirm with a passkey. */
+export function keyElevation(key: { destructive: boolean }) {
+  return key.destructive
+    ? ({ ok: true } as const)
+    : ({
+        ok: false,
+        reason: "This API key can't do that. Make one with destructive actions allowed.",
+      } as const)
+}
+
+export type KeyAuth =
+  { ok: true; actor: KeyActor } | { ok: false; status: 401 | 403; reason: string }
+
+/** What the auth middleware does with a request carrying a key, before rate limits. */
+export function authenticateKey(db: Db, path: string, token: string, ip: string): KeyAuth {
+  if (notForKeys(path)) {
+    return { ok: false, status: 403, reason: "API keys can't be used for this." }
+  }
+  const check = verifyKey(db, token, ip)
+  return check.ok ? check : { ok: false, status: 401, reason: check.reason }
 }
 
 /** For tests: every permission a key could ever hold. */
