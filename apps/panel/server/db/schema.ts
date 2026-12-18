@@ -238,6 +238,8 @@ export const backupTargets = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     name: text('name').notNull(),
+    /** The kind of storage, from server/backups/targets.ts. Every target is `s3` so far. */
+    kind: text('kind').notNull().default('s3'),
     endpoint: text('endpoint').notNull(),
     region: text('region').notNull().default('auto'),
     bucket: text('bucket').notNull(),

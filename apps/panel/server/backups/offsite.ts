@@ -34,8 +34,8 @@ export interface TargetInput {
 
 export interface OffsiteDeps {
   db: Db
-  /** Builds a store for a target, given its decrypted secret. */
-  store: (target: Omit<TargetInput, 'name' | 'prefix'>) => ObjectStore
+  /** Builds a store for a target of the given kind (`s3` if left out), given its decrypted secret. */
+  store: (target: Omit<TargetInput, 'name' | 'prefix'>, kind?: string) => ObjectStore
   /** Encrypts and decrypts target secrets. */
   seal: (plain: string) => Promise<string>
   unseal: (sealed: string) => Promise<string>
@@ -116,13 +116,16 @@ export class OffsiteService {
   }
 
   private async storeFor(t: Target): Promise<ObjectStore> {
-    return this.deps.store({
-      endpoint: t.endpoint,
-      region: t.region,
-      bucket: t.bucket,
-      accessKeyId: t.accessKeyId,
-      secretAccessKey: await this.deps.unseal(t.secretSealed),
-    })
+    return this.deps.store(
+      {
+        endpoint: t.endpoint,
+        region: t.region,
+        bucket: t.bucket,
+        accessKeyId: t.accessKeyId,
+        secretAccessKey: await this.deps.unseal(t.secretSealed),
+      },
+      t.kind,
+    )
   }
 
   /** Writes, reads back and deletes a small object; throws naming the step that failed. */
