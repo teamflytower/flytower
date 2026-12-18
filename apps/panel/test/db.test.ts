@@ -42,14 +42,24 @@ describe('database', () => {
     }
   })
 
+  it('has no 0.x-style migration files left beside the folders', async () => {
+    // A branch made before Drizzle v1 can still add `00NN_name.sql` and `meta/`, which the
+    // bundler would skip. Convert those with `drizzle-kit up` instead.
+    const dir = new URL('../server/db/migrations/', import.meta.url)
+    const loose = (await readdir(dir, { withFileTypes: true }))
+      .filter((e) => !e.isDirectory() || e.name === 'meta')
+      .map((e) => e.name)
+    expect(loose).toEqual([])
+  })
+
   it('keeps the tags installs recorded before Drizzle v1', () => {
     expect(migrations[0]!.tag).toBe('0000_init')
-    expect(migrations[27]!.tag).toBe('0027_api_keys')
+    expect(migrations[28]!.tag).toBe('0028_backup_target_kind')
   })
 
   it('records migrations made after Drizzle v1 under their folder name', () => {
-    const folders = ['20261218170003_api_keys', '20270101000000_later']
-    expect(migrationTag(['x', ...folders], 1)).toBe('0001_api_keys')
+    const folders = ['20261218171429_backup_target_kind', '20270101000000_later']
+    expect(migrationTag(['x', ...folders], 1)).toBe('0001_backup_target_kind')
     expect(migrationTag(folders, 1)).toBe('20270101000000_later')
   })
 

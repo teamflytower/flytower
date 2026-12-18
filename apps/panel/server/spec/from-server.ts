@@ -101,6 +101,7 @@ export function specFromServer(
   return {
     name: row.name,
     displayName: row.displayName,
+    game: 'minecraft',
     loader: {
       type: row.loader,
       minecraft: row.mcVersion,
