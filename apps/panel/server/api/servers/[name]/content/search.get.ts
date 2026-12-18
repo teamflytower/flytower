@@ -32,12 +32,14 @@ export default defineEventHandler(async (event) => {
   const lock = await readLock(serverDir(name)).catch(() => null)
   const installed = new Set(lock?.content.map((l) => l.projectId) ?? [])
   const res = await providerCall(() =>
-    (source === 'hangar' ? useHangar() : useModrinth()).search(q, {
-      kind,
-      target: { loader: row.loader, minecraft: row.mcVersion },
-      offset,
-      clientOnly,
-    }),
+    useContentSources()
+      .get(source)
+      .search(q, {
+        kind,
+        target: { loader: row.loader, minecraft: row.mcVersion },
+        offset,
+        clientOnly,
+      }),
   )
   return {
     total: res.total,
