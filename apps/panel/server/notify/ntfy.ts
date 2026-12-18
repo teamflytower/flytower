@@ -1,6 +1,6 @@
 /** ntfy: a push to your phone, published as JSON so non-English titles survive. */
 import type { Severity } from '../../shared/notify'
-import { DeliveryError, postJson, type Sender, type Message } from './types'
+import { DeliveryError, postJson, type Message, type NotifySender, type Sender } from './types'
 
 const PRIORITY: Record<Severity, number> = { critical: 5, warning: 4, info: 3, ok: 3 }
 const TAGS: Record<Severity, string> = {
@@ -48,4 +48,21 @@ export const sendNtfy: Sender = async (msg, to, fetchImpl) => {
   const headers: Record<string, string> = {}
   if (to.secret) headers.authorization = `Bearer ${to.secret}`
   await postJson(fetchImpl, server, ntfyPayload(msg, topic), headers, 'ntfy')
+}
+
+export const ntfySender: NotifySender = {
+  id: 'ntfy',
+  send: sendNtfy,
+  checkUrl(url) {
+    try {
+      splitTopicUrl(url)
+      return null
+    } catch (err) {
+      return (err as Error).message
+    }
+  },
+  maskUrl(url) {
+    const { topic } = splitTopicUrl(url)
+    return `${new URL(url).host}/${topic.slice(0, 3)}••••`
+  },
 }

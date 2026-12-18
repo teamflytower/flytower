@@ -1,6 +1,6 @@
 /** Discord: an embed in Flytower's colours, posted to a channel webhook under the install's name. */
 import type { Severity } from '../../shared/notify'
-import { DeliveryError, postJson, type Message, type Sender } from './types'
+import { DeliveryError, postJson, type Message, type NotifySender, type Sender } from './types'
 
 /** Brand colours: crashed red, tungsten amber, info blue, running green. */
 export const COLOURS: Record<Severity, number> = {
@@ -47,4 +47,18 @@ export const sendDiscord: Sender = async (msg, to, fetchImpl) => {
     throw new DeliveryError("That isn't a Discord webhook address.", null, true)
   }
   await postJson(fetchImpl, to.url, discordPayload(msg), {}, 'Discord')
+}
+
+export const discordSender: NotifySender = {
+  id: 'discord',
+  send: sendDiscord,
+  checkUrl: (url) =>
+    isDiscordWebhook(url)
+      ? null
+      : 'That isn’t a Discord webhook address. In Discord, open the channel’s settings, Integrations, Webhooks, and copy the webhook URL.',
+  maskUrl(url) {
+    const u = new URL(url)
+    const id = u.pathname.split('/').find((p) => /^\d+$/.test(p)) ?? ''
+    return `${u.host}/api/webhooks/${id}/••••`
+  },
 }

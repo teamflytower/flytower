@@ -112,3 +112,17 @@ export interface Notifier {
   notify(e: NotifyEvent): void
   resolve(e: NotifyEvent & { kind: EventKind }): void
 }
+
+/**
+ * One way of sending notifications: Discord, ntfy, a JSON webhook. Each owns its address
+ * rules, so the notifier itself never names one.
+ */
+export interface NotifySender {
+  /** Matches a key of CHANNEL_KINDS, and the `kind` stored on each channel. */
+  readonly id: string
+  send: Sender
+  /** What's wrong with this address for this sender, or null if it's fine. */
+  checkUrl?(url: string): string | null
+  /** The address with anything secret hidden, for showing in the panel. */
+  maskUrl(url: string): string
+}

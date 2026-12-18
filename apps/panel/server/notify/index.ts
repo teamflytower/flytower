@@ -15,27 +15,13 @@ import {
   type ChannelView,
   type EventKind,
 } from '../../shared/notify'
-import { isDiscordWebhook, sendDiscord } from './discord'
-import { sendNtfy, splitTopicUrl } from './ntfy'
-import { sendWebhook } from './webhook'
-import {
-  DeliveryError,
-  type Destination,
-  type Message,
-  type NotifyEvent,
-  type Sender,
-} from './types'
+import { notifySenders } from './senders'
+import { DeliveryError, type Destination, type Message, type NotifyEvent } from './types'
 
 export { DeliveryError, type NotifyEvent } from './types'
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 type Channel = typeof schema.notifyChannels.$inferSelect
-
-export const SENDERS: Record<ChannelKind, Sender> = {
-  discord: sendDiscord,
-  ntfy: sendNtfy,
-  webhook: sendWebhook,
-}
 
 /** How long the same problem stays quiet after it's been sent. */
 export const QUIET_MS: Partial<Record<EventKind, number>> = {
@@ -95,33 +81,13 @@ export type ChannelPatch = z.infer<typeof ChannelPatch>
 /** Checks the URL suits the kind of channel; throws a NotifyError saying what's wrong. */
 export function checkUrl(kind: ChannelKind, url: string) {
   if (!/^https?:\/\//i.test(url)) throw new NotifyError('The address should start with https://.')
-  if (kind === 'discord' && !isDiscordWebhook(url)) {
-    throw new NotifyError(
-      'That isn’t a Discord webhook address. In Discord, open the channel’s settings, Integrations, Webhooks, and copy the webhook URL.',
-    )
-  }
-  if (kind === 'ntfy') {
-    try {
-      splitTopicUrl(url)
-    } catch (err) {
-      throw new NotifyError((err as Error).message)
-    }
-  }
+  const problem = notifySenders.get(kind).checkUrl?.(url)
+  if (problem) throw new NotifyError(problem)
 }
 
 /** The URL with anything secret hidden: Discord's token, most of an ntfy topic, a path. */
 export function maskUrl(kind: ChannelKind, url: string): string {
-  const u = new URL(url)
-  if (kind === 'discord') {
-    const id = u.pathname.split('/').find((p) => /^\d+$/.test(p)) ?? ''
-    return `${u.host}/api/webhooks/${id}/••••`
-  }
-  if (kind === 'ntfy') {
-    const { topic } = splitTopicUrl(url)
-    return `${u.host}/${topic.slice(0, 3)}••••`
-  }
-  const first = u.pathname.split('/').filter(Boolean)[0]
-  return `${u.protocol}//${u.host}/${first ? `${first.slice(0, 12)}…` : ''}`
+  return notifySenders.get(kind).maskUrl(url)
 }
 
 function view(c: Channel): ChannelView {
@@ -323,7 +289,7 @@ export class NotifyService {
       link: '/system/notifications',
     })
     try {
-      await SENDERS[input.kind](msg, to, this.fetch)
+      await notifySenders.get(input.kind).send(msg, to, this.fetch)
     } catch (err) {
       throw new NotifyError(err instanceof Error ? err.message : String(err))
     }
@@ -488,7 +454,7 @@ export class NotifyService {
         .get()
       if (!c || !c.enabled) return
       try {
-        await SENDERS[c.kind](msg, await this.destination(c), this.fetch)
+        await notifySenders.get(c.kind).send(msg, await this.destination(c), this.fetch)
         db.update(schema.notifyChannels)
           .set({ lastSentAt: this.now(), lastError: null, lastErrorAt: null })
           .where(eq(schema.notifyChannels.id, channelId))
