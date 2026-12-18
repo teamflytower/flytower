@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test'
 import { createLoaders, hangarProvider, LOADER_IDS, modrinthProvider } from '@flytower/providers'
 import { Registry, RegistryError } from '../server/registry'
 import { contentRegistry, loaderRegistry } from '../server/sources'
+import { scheduleActions } from '../server/schedules/actions'
+import { TASK_KINDS } from '../shared/schedules'
 import { notifySenders } from '../server/notify/senders'
 import { CHANNEL_KINDS } from '../shared/notify'
 import { canWrite, currentDns, dnsProviders, manualDns } from '../server/dns-providers'
@@ -70,5 +72,21 @@ describe('loaders and content sources', () => {
     const sources = contentRegistry([modrinthProvider(offline), hangarProvider(offline)])
     expect(sources.ids()).toEqual(['modrinth', 'hangar'])
     expect(() => sources.get('vanillatweaks')).toThrow(RegistryError)
+  })
+})
+
+describe('schedule actions', () => {
+  it('has an action for every kind of task, and no others', () => {
+    expect(scheduleActions.ids().sort()).toEqual([...TASK_KINDS].sort())
+  })
+
+  it('starts a restart early by its longest warning, and nothing else early', () => {
+    const task = { cron: '0 5 * * *', text: null, warn: [300, 60, 10], skipWhenEmpty: true }
+    expect(scheduleActions.get('restart').leadMs?.({ ...task, kind: 'restart' })).toBe(300_000)
+    expect(scheduleActions.get('restart').lateLock).toBe(true)
+    for (const id of ['command', 'announce'] as const) {
+      expect(scheduleActions.get(id).leadMs).toBeUndefined()
+      expect(scheduleActions.get(id).lateLock).toBeFalsy()
+    }
   })
 })

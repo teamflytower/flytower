@@ -14,7 +14,8 @@ import {
 import { schema, type Db } from '../db'
 import type { Bus } from '../jobs/bus'
 import type { Notifier } from '../notify/types'
-import { RestartCancelled, runRestart, tellAll } from './restart'
+import { scheduleActions, type Outcome } from './actions'
+import { RestartCancelled } from './restart'
 import { CronTimers, nextRun } from './timers'
 
 type Row = typeof schema.schedules.$inferSelect
@@ -56,15 +57,6 @@ export interface ScheduleDeps {
   colour?: () => string
 }
 
-/** What one run came to. `ok` is null when it was skipped. */
-interface Outcome {
-  ok: boolean | null
-  result: string
-  reply?: string | null
-}
-
-const MAX_REPLY = 4000
-
 export class ScheduleService {
   private timers: CronTimers
   private now: () => number
@@ -96,7 +88,7 @@ export class ScheduleService {
         key: `task:${r.id}`,
         cron: r.cron,
         tz: r.tz,
-        leadMs: r.kind === 'restart' ? leadMs(r.warn) : 0,
+        leadMs: leadMs(r),
         fire: (at: Date) => void this.run(r.id, at.getTime(), null),
       })),
     )
@@ -195,7 +187,7 @@ export class ScheduleService {
     const row = this.rows(server).find((r) => r.id === id)
     if (!row) throw new ScheduleError('No such task.')
     if (this.running.has(id)) throw new ScheduleError('That task is already running.')
-    const at = this.now() + (row.kind === 'restart' ? leadMs(row.warn) : 0)
+    const at = this.now() + leadMs(row)
     return { done: this.run(id, at, userId) }
   }
 
@@ -210,7 +202,7 @@ export class ScheduleService {
     let release: (() => void) | null = null
     let outcome: Outcome
     try {
-      if (row.kind === 'restart') {
+      if (scheduleActions.get(row.kind).lateLock) {
         // The countdown runs without the lock, so a backup due meanwhile still happens. The
         // lock is taken only to save and restart, waiting for anything that has it then.
         outcome = (await this.deps.isRunning(server))
@@ -287,35 +279,22 @@ export class ScheduleService {
     row: Row,
     at: number,
     signal: AbortSignal,
-    beforeRestart?: (signal?: AbortSignal) => Promise<void>,
+    beforeChange?: (signal?: AbortSignal) => Promise<void>,
   ): Promise<Outcome> {
-    const rcon = (command: string) => this.deps.rcon(row.server, command)
-    const colour = this.deps.colour?.()
-    if (row.kind === 'command') {
-      const reply = await rcon(row.text ?? '')
-      return { ok: true, result: 'Ran', reply: reply.slice(0, MAX_REPLY) }
-    }
-    if (row.kind === 'announce') {
-      await rcon(tellAll(row.text ?? '', colour))
-      return { ok: true, result: 'Announced' }
-    }
-    const out = await runRestart(
+    return scheduleActions.get(row.kind).run(
       {
-        rcon,
+        server: row.server,
+        rcon: (command) => this.deps.rcon(row.server, command),
         restart: () => this.deps.restart(row.server),
         now: this.now,
         sleep: this.sleep,
-        colour,
-        beforeRestart,
+        colour: this.deps.colour?.(),
+        beforeChange,
       },
-      { warn: row.warn, skipWhenEmpty: row.skipWhenEmpty },
+      toSpec(row),
       at,
       signal,
     )
-    const how = out.empty
-      ? 'nobody was online, so no countdown'
-      : `${out.warned} warning${out.warned === 1 ? '' : 's'}`
-    return { ok: true, result: `Restarted in ${out.tookSeconds}s (${how})` }
   }
 
   private record(row: Row, o: Outcome, userId: number | null) {
@@ -342,7 +321,7 @@ export class ScheduleService {
       this.deps.notify?.notify({
         kind,
         server: row.server,
-        title: `Scheduled ${row.kind === 'restart' ? 'restart' : row.kind === 'command' ? 'command' : 'announcement'} failed`,
+        title: `Scheduled ${scheduleActions.get(row.kind).noun} failed`,
         detail: `${describeTask(toSpec(row))}: ${o.result}`,
         severity: 'warning',
         link: `/servers/${row.server}/settings#schedules`,
@@ -367,7 +346,7 @@ function toSpec(r: Row): TaskSpec {
   return { kind: r.kind, cron: r.cron, text: r.text, warn: r.warn, skipWhenEmpty: r.skipWhenEmpty }
 }
 
-/** How early a restart starts: its longest warning. */
-function leadMs(warn: number[]) {
-  return Math.max(0, ...warn) * 1000
+/** How early a task's run starts, like a restart's longest warning. */
+function leadMs(r: Row): number {
+  return scheduleActions.get(r.kind).leadMs?.(toSpec(r)) ?? 0
 }
