@@ -213,6 +213,16 @@ const handlers: Handlers = {
     version: `${major}.0.0`,
     alreadyInstalled: true,
   }),
+  // Pretends a newer build came out, which servers would use from their next start.
+  'runtime.update': async ({ major }) => ({
+    javaHome: `/opt/flytower/runtimes/temurin-${major}.0.1`,
+    version: `${major}.0.1`,
+    previous: `${major}.0.0`,
+    updated: true,
+    servers: [],
+    removed: [],
+  }),
+  'runtime.prune': async () => ({ removed: [], running: {} }),
   'server.create': async ({ name }) => {
     const directory = join(serversDir, name)
     await mkdir(directory, { recursive: true })

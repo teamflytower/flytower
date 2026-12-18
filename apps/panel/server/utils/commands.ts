@@ -4,6 +4,7 @@ import { downloadVerified, Mojang } from '@flytower/providers'
 import { eq } from 'drizzle-orm'
 import { schema } from '../db'
 import { CommandCatalogues } from '../commands/service'
+import { javaBinary } from '../java-updates'
 
 let catalogues: CommandCatalogues | undefined
 let mojang: Mojang | undefined
@@ -23,8 +24,8 @@ function bundled(minecraft: string): boolean {
  */
 async function makeReports(minecraft: string, javaMajor: number, work: string) {
   const config = useRuntimeConfig()
-  const java = join(config.runtimesDir, `temurin-${javaMajor}`, 'bin', 'java')
-  if (!existsSync(java)) throw new Error(`Java ${javaMajor} isn't installed.`)
+  const java = await javaBinary(config.runtimesDir, javaMajor)
+  if (!java || !existsSync(java)) throw new Error(`Java ${javaMajor} isn't installed.`)
   mojang ??= new Mojang(fetch)
   const jar = await mojang.serverJar(minecraft)
   await downloadVerified(fetch, jar.url, join(work, 'server.jar'), jar.hash)

@@ -23,7 +23,7 @@ export function auditKind(action: string): AuditKind {
     return 'content'
   }
   if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
-  if (/^(update|notify|branding|discord|disk)\./.test(action)) return 'system'
+  if (/^(update|runtime|notify|branding|discord|disk)\./.test(action)) return 'system'
   return 'servers'
 }
 
@@ -34,6 +34,7 @@ const BY_FLYTOWER = [
   'server.crash_loop',
   'server.unresponsive',
   'schedule.run',
+  'server.java_switched',
 ]
 
 /**
@@ -183,6 +184,15 @@ export function describeAudit(
     }
     case 'update.install':
       return `Updated Flytower to ${str(d.version)}`
+    case 'runtime.update': {
+      const servers = Array.isArray(d.servers) ? d.servers.map(String) : []
+      const when = servers.length
+        ? `; ${listText(servers)} ${servers.length === 1 ? 'switches' : 'switch'} at the next start`
+        : ''
+      return `Updated Java ${str(d.major)} from ${str(d.from)} to ${str(d.to)}${when}`
+    }
+    case 'server.java_switched':
+      return `${t} started on Java ${str(d.to)} (was ${str(d.from)})`
     case 'update.rollback':
       return `Went back to Flytower ${str(d.version)}`
     case 'update.channel':
