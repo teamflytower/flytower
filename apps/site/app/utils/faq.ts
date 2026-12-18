@@ -1,11 +1,25 @@
 /** A node of Nuxt Content's minimark body: text, or [tag, props, ...children]. */
 type MinimarkNode = string | [string, Record<string, unknown>, ...MinimarkNode[]]
 
-/** The words in a node, with list items separated by spaces. */
+/** Tags whose children are separate blocks, so their words must not run together. */
+const BLOCKS = new Set(['ul', 'ol', 'blockquote', 'table', 'tbody'])
+
+/**
+ * The words in a node. List items are separated by spaces; a table becomes one sentence per
+ * row ("Hetzner Cloud CPX22, 4 GB, €19.99 + VAT."), without its header row.
+ */
 function textOf(node: MinimarkNode): string {
   if (typeof node === 'string') return node
   const [tag, , ...children] = node
-  return children.map(textOf).join(tag === 'ul' || tag === 'ol' ? ' ' : '')
+  if (tag === 'thead') return ''
+  if (tag === 'tr') {
+    const cells = children.map((cell) => textOf(cell).trim()).filter(Boolean)
+    return cells.length ? `${cells.join(', ')}.` : ''
+  }
+  return children
+    .map(textOf)
+    .filter(Boolean)
+    .join(BLOCKS.has(tag) ? ' ' : '')
 }
 
 /**
