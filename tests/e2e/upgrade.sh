@@ -48,7 +48,7 @@ echo "::endgroup::"
 
 health | grep -q '"ok":true' || { echo "agent not reachable after the upgrade: $(health)"; exit 1; }
 after="$(sql 'SELECT tag FROM __flytower_migrations ORDER BY tag')"
-want="$(ls apps/panel/server/db/migrations/*.sql | wc -l)"
+want="$(ls apps/panel/server/db/migrations/*/migration.sql | wc -l)"
 got="$(echo "$after" | grep -o '"tag"' | wc -l)"
 [ "$got" = "$want" ] || { echo "migrations: $got of $want applied ($after)"; exit 1; }
 sql "SELECT name, display_name FROM servers" | grep -q '"name":"kept"' || { echo "server row lost"; exit 1; }
