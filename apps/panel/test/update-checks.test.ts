@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openDb } from '../server/db'
-import { compareJava, installedRuntimes, latestTemurin } from '../server/java-updates'
+import { compareJava, installedRuntimes, javaBinary, latestTemurin } from '../server/java-updates'
 import {
   checkCron,
   findMinecraftUpdate,
@@ -79,6 +79,21 @@ describe('update checker', () => {
       'java:21',
       'java:25',
     ])
+  })
+
+  it('shows which servers wait to switch to a newer Java', async () => {
+    let waiting = ['survival']
+    const { checker } = setup({ waiting: (major) => (major === 21 ? waiting : []) })
+    await checker.checkAll()
+    expect(checker.snapshot().java.map((j) => j.summary?.waiting)).toEqual([
+      ['survival'],
+      undefined,
+    ])
+    const seen: unknown[] = []
+    checker.watch((s) => seen.push(s.java[0]?.summary?.waiting))
+    waiting = []
+    checker.changed()
+    expect(seen).toEqual([['survival'], undefined])
   })
 
   it('keeps the last good result when a check fails', async () => {
@@ -256,6 +271,19 @@ describe('java updates', () => {
     await mkdir(join(dir, 'temurin-17'))
     expect(await installedRuntimes(dir)).toEqual([{ major: 21, version: '21.0.5+11.0.LTS' }])
     expect(await installedRuntimes(join(dir, 'missing'))).toEqual([])
+    // A newer build in its own folder becomes the current one; a marker that disagrees with
+    // its folder's name isn't a build.
+    for (const [folder, version] of [
+      ['temurin-21.0.6+7', '21.0.6+7'],
+      ['temurin-25.0.1+8', '25.0.2+1'],
+      ['.staging-1-0', '25.0.3+1'],
+    ] as const) {
+      await mkdir(join(dir, folder))
+      await writeFile(join(dir, folder, '.flytower-runtime.json'), JSON.stringify({ version }))
+    }
+    expect(await installedRuntimes(dir)).toEqual([{ major: 21, version: '21.0.6+7' }])
+    expect(await javaBinary(dir, 21)).toBe(join(dir, 'temurin-21.0.6+7', 'bin', 'java'))
+    expect(await javaBinary(dir, 25)).toBeNull()
   })
 
   it("asks Adoptium for this CPU's newest build, JRE first", async () => {

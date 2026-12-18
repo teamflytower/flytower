@@ -203,3 +203,17 @@ impl Drop for TempRoot {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
+
+/// A finished Java build in `runtimes`, in `folder` (like `temurin-25` or
+/// `temurin-25.0.1+8`), with its marker.
+pub fn fake_java(runtimes: &str, folder: &str, version: &str) -> PathBuf {
+    let home = PathBuf::from(runtimes).join(folder);
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    std::fs::write(home.join("bin/java"), "#!/bin/sh\n").unwrap();
+    std::fs::write(
+        home.join(".flytower-runtime.json"),
+        format!(r#"{{"vendor":"temurin","version":"{version}"}}"#),
+    )
+    .unwrap();
+    home
+}
