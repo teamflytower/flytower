@@ -1069,31 +1069,40 @@ try {
         body: { yaml: pluginYaml(false) },
       })
     }
-    if (!pluginPlan.body.plan || pluginPlan.body.plan.problems.length) {
-      throw new Error(`plugin plan: ${JSON.stringify(pluginPlan.body)}`)
+    // A new Minecraft release can come out before Chunky has a Paper build for it: that is
+    // Modrinth's data, not a Flytower fault, so skip the plugin check as pre-generation does.
+    const noPluginBuild = pluginPlan.body.plan?.problems.find((p) =>
+      /no version|isn't available/i.test(p),
+    )
+    if (noPluginBuild) {
+      step(`⚠ Paper plugin check skipped: ${noPluginBuild}`)
+    } else {
+      if (!pluginPlan.body.plan || pluginPlan.body.plan.problems.length) {
+        throw new Error(`plugin plan: ${JSON.stringify(pluginPlan.body)}`)
+      }
+      const pluginApply = await api<{ jobId: number }>(view, '/api/servers/smoke-paper/apply', {
+        body: { planId: pluginPlan.body.plan.id },
+      })
+      if (pluginApply.status !== 200)
+        throw new Error(`plugin apply: ${JSON.stringify(pluginApply.body)}`)
+      await waitForJob(pluginApply.body.jobId, 'the plugin apply job', 10 * 60_000)
+      await api(view, '/api/servers/smoke-paper/start', { body: {} })
+      const plugins = await until(
+        'Paper to load Chunky',
+        async () => {
+          const r = await api<{ reply: string }>(view, '/api/servers/smoke-paper/command', {
+            body: { command: 'plugins' },
+          })
+          return r.status === 200 && /chunky/i.test(r.body.reply) ? r.body.reply : null
+        },
+        6 * 60_000,
+        3000,
+      )
+      step(
+        `plugins on Paper${hangarSlug ? ` (with ${hangarSlug} from Hangar)` : ''}: ${plugins.replace(/\s+/g, ' ').slice(0, 160)}`,
+      )
+      await api(view, '/api/servers/smoke-paper/stop', { body: {} })
     }
-    const pluginApply = await api<{ jobId: number }>(view, '/api/servers/smoke-paper/apply', {
-      body: { planId: pluginPlan.body.plan.id },
-    })
-    if (pluginApply.status !== 200)
-      throw new Error(`plugin apply: ${JSON.stringify(pluginApply.body)}`)
-    await waitForJob(pluginApply.body.jobId, 'the plugin apply job', 10 * 60_000)
-    await api(view, '/api/servers/smoke-paper/start', { body: {} })
-    const plugins = await until(
-      'Paper to load Chunky',
-      async () => {
-        const r = await api<{ reply: string }>(view, '/api/servers/smoke-paper/command', {
-          body: { command: 'plugins' },
-        })
-        return r.status === 200 && /chunky/i.test(r.body.reply) ? r.body.reply : null
-      },
-      6 * 60_000,
-      3000,
-    )
-    step(
-      `plugins on Paper${hangarSlug ? ` (with ${hangarSlug} from Hangar)` : ''}: ${plugins.replace(/\s+/g, ' ').slice(0, 160)}`,
-    )
-    await api(view, '/api/servers/smoke-paper/stop', { body: {} })
   }
   console.log('smoke test passed')
 } catch (err) {
