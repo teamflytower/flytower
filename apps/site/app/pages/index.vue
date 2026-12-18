@@ -1,6 +1,46 @@
 <script setup lang="ts">
 const site = useAppConfig().site
-useSeoMeta({ title: site.name, description: site.tagline })
+usePageSeo({
+  title: `${site.name} · Free self-hosted Minecraft server panel`,
+  description:
+    'A free, self-hosted Minecraft server panel. Run vanilla, Fabric and Paper servers on your own VPS from the browser, with passkeys, backups and a live map.',
+})
+// Who makes Flytower and what it is, so search engines can show the right name and logo.
+useJsonLd({
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${site.url}/#website`,
+      url: `${site.url}/`,
+      name: site.name,
+      inLanguage: 'en-GB',
+      publisher: { '@id': `${site.url}/#organization` },
+    },
+    {
+      '@type': 'Organization',
+      '@id': `${site.url}/#organization`,
+      name: site.name,
+      url: `${site.url}/`,
+      logo: `${site.url}/logo.png`,
+      email: site.email.hello,
+      sameAs: [site.repo, site.discord].filter(Boolean),
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: site.name,
+      description: site.tagline,
+      url: `${site.url}/`,
+      image: `${site.url}/og.png`,
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Linux (Ubuntu 24.04+, Debian 12+)',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' },
+      license: `${site.repo}/blob/main/LICENSE`,
+      downloadUrl: site.releases,
+      softwareHelp: `${site.url}/docs`,
+      publisher: { '@id': `${site.url}/#organization` },
+    },
+  ],
+})
 
 const comparison = [
   {

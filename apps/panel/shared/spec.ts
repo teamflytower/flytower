@@ -154,6 +154,13 @@ const Properties = z
 
 const ContentKind = z.enum(['mod', 'plugin', 'datapack'])
 
+const Enabled = z
+  .boolean()
+  .optional()
+  .describe(
+    'false to switch it off without removing it: the file stays, renamed so the server skips it.',
+  )
+
 const ModrinthItem = z
   .object({
     modrinth: z.string().trim().min(1).max(64).describe('A Modrinth project slug or id.'),
@@ -165,6 +172,7 @@ const ModrinthItem = z
       .optional()
       .describe('A version number or id. Leave it out for the newest compatible one.'),
     kind: ContentKind.optional().describe('Usually worked out from the project.'),
+    enabled: Enabled,
   })
   .strict()
 
@@ -182,6 +190,7 @@ const UrlItem = z
       .string()
       .regex(/^[\w.+-]{1,120}\.(jar|zip)$/, 'A file name ending in .jar or .zip.')
       .optional(),
+    enabled: Enabled,
   })
   .strict()
 
@@ -200,6 +209,7 @@ const HangarItem = z
       .optional()
       .describe('A version name. Leave it out for the newest compatible one.'),
     kind: z.literal('plugin').optional(),
+    enabled: Enabled,
   })
   .strict()
 
@@ -217,6 +227,7 @@ const VanillaTweaksItem = z
       .optional()
       .describe('"crafting" for a crafting tweak; datapacks are the default.'),
     kind: z.literal('datapack').optional(),
+    enabled: Enabled,
   })
   .strict()
 
@@ -224,6 +235,16 @@ const ContentItem = z.union([ModrinthItem, HangarItem, UrlItem, VanillaTweaksIte
   error:
     'Each content item needs "modrinth" or "hangar" (a project), "vanillatweaks" (a pack), or "url" with "sha256" and "kind".',
 })
+
+function withoutEnabledDefault<T extends { enabled?: boolean }>(item: T): T {
+  if (item.enabled !== true) return item
+  const rest = { ...item }
+  delete rest.enabled
+  return rest
+}
+
+/** Whether a spec item is switched on. */
+export const isEnabled = (item: { enabled?: boolean }) => item.enabled !== false
 
 const Keep = z
   .object({
@@ -299,7 +320,12 @@ export const ServerSpec = z
         'The address players use, like survival.example.com. null for none; left out, it stays.',
       ),
     properties: Properties.default({}),
-    content: z.array(ContentItem).max(500).default([]),
+    content: z
+      .array(ContentItem)
+      .max(500)
+      .default([])
+      // On is the default, so only `enabled: false` is kept.
+      .transform((items) => items.map(withoutEnabledDefault)),
     backups: Backups.optional().describe(
       'Backup schedule and how many to keep. Left out, the current settings stay.',
     ),

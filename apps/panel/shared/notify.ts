@@ -2,6 +2,7 @@
  * Notifications: what Flytower can tell you about, and where it can send it. Shared by the
  * browser (the channel form) and the panel's API, so it holds only the catalogue.
  */
+import { can, type Access } from './permissions'
 
 export const CHANNEL_KINDS = {
   discord: 'Discord',
@@ -9,6 +10,13 @@ export const CHANNEL_KINDS = {
   webhook: 'JSON webhook',
 } as const
 export type ChannelKind = keyof typeof CHANNEL_KINDS
+
+/** Where a person can send their own notifications (#141). JSON webhooks stay install-wide. */
+export const PERSONAL_KINDS = ['discord', 'ntfy'] as const satisfies readonly ChannelKind[]
+export type PersonalKind = (typeof PERSONAL_KINDS)[number]
+
+/** How many destinations of their own each person can have. */
+export const PERSONAL_LIMIT = 10
 
 export const EVENT_GROUPS = {
   problems: 'Problems',
@@ -94,4 +102,17 @@ export interface ChannelView {
   lastSentAt: string | null
   lastError: string | null
   lastErrorAt: string | null
+}
+
+/**
+ * Whether a person with `access` may hear about an event on their own channels. Server events
+ * need `server.view` on that server (with no server: on any, for offering it in the form).
+ * Flytower's own updates need `system.updates`; the disk card is shown to everyone signed in,
+ * so its warnings are too.
+ */
+export function canHear(access: Access, kind: EventKind, server?: string | null): boolean {
+  if (kind === 'update.flytower') return can(access, 'system.updates')
+  if (!(EVENT_KINDS[kind] as { perServer?: boolean }).perServer) return true
+  if (server) return can(access, 'server.view', server)
+  return access.all.includes('server.view') || Object.keys(access.servers).length > 0
 }

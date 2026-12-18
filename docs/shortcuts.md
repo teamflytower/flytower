@@ -1,4 +1,5 @@
 ---
+description: 'Keyboard shortcuts for the Flytower panel: search with Ctrl+K, jump to any server tab with G and a letter, and move through lists with J and K.'
 section: Getting started
 order: 6
 ---

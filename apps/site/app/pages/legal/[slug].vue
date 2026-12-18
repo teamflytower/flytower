@@ -5,7 +5,12 @@ const { data: page } = await useAsyncData(`legal:${path}`, () =>
   queryCollection('legal').path(path).first(),
 )
 
-useSeoMeta({ title: page.value?.title ?? 'Coming soon', description: page.value?.description })
+// A policy that isn't written yet stays out of search results until it is.
+usePageSeo({
+  title: page.value?.title ?? 'Coming soon',
+  description: page.value?.description,
+  noindex: !page.value,
+})
 </script>
 
 <template>
