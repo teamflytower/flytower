@@ -49,7 +49,7 @@ jobs:
           # Release summaries and the notes script come from the branch this runs on, so an
           # older commit can be released with a summary written after it.
           cp -r .github/release-notes "$RUNNER_TEMP/release-notes"
-          cp scripts/release-notes.ts "$RUNNER_TEMP/release-notes.ts"
+          cp scripts/release-notes.ts scripts/changeset.ts "$RUNNER_TEMP/"
           # So is the E2E gate, which an older commit may not have.
           cp scripts/e2e-gate.ts "$RUNNER_TEMP/e2e-gate.ts"
           cp .github/workflows/e2e.yml "$RUNNER_TEMP/e2e.yml"
