@@ -3,6 +3,9 @@
  *
  *   bun scripts/package.ts --version 0.1.0 --arch amd64 [--bun /path/to/bun] [--out dist]
  *
+ * Beside the tarball it writes caddy-dns-linux-<arch>.tar.gz: Caddy built with DNS provider
+ * modules (go/caddy), which only machines that get certificates through DNS download.
+ *
  * Expects `bun run build` to have produced apps/panel/.output, cargo (with the toolchain in
  * crates/rust-toolchain.toml) for the Rust helpers, go (the version in go/go.mod) for the
  * Go ones, and Java 25 for the flytower-proxy mod (Gradle comes with the mod's wrapper). Without --bun it downloads the official Bun release matching packageManager in
@@ -18,6 +21,7 @@ const { values } = parseArgs({
     version: { type: 'string' },
     arch: { type: 'string' },
     bun: { type: 'string' },
+    'no-caddy': { type: 'boolean', default: false },
     out: { type: 'string', default: 'dist' },
   },
 })
@@ -133,3 +137,21 @@ const tarball = join(out, `${name}-linux-${arch}.tar.gz`)
 await $`tar --owner=0 --group=0 --numeric-owner -czf ${tarball} -C ${join(out, `stage-${arch}`)} ${name}`
 await rm(join(out, `stage-${arch}`), { recursive: true, force: true })
 console.log(tarball)
+
+// Caddy with DNS modules (installer --tls dns). It's large (about 60 MB) and most machines
+// don't need it, so it's its own download rather than part of the tarball, signed with the rest
+// through SHA256SUMS. Built the same way as the Go helpers: the same source gives the same
+// binary, so the updater only restarts Caddy when it really changed.
+if (!values['no-caddy']) {
+  const caddyStage = join(out, `stage-caddy-${arch}`)
+  await rm(caddyStage, { recursive: true, force: true })
+  await mkdir(caddyStage, { recursive: true })
+  await $`go build -trimpath -buildvcs=false -ldflags=${'-s -w'} -o ${join(caddyStage, 'caddy')} .`
+    .cwd(join(repo, 'go/caddy'))
+    .env({ ...process.env, CGO_ENABLED: '0', GOOS: 'linux', GOARCH: arch })
+  await chmod(join(caddyStage, 'caddy'), 0o755)
+  const caddyTarball = join(out, `caddy-dns-linux-${arch}.tar.gz`)
+  await $`tar --owner=0 --group=0 --numeric-owner --mtime=@0 -czf ${caddyTarball} -C ${caddyStage} caddy`
+  await rm(caddyStage, { recursive: true, force: true })
+  console.log(caddyTarball)
+}

@@ -58,7 +58,9 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          cache-dependency-path: |
+            go/go.sum
+            go/caddy/go.sum
       - name: Java (for the flytower-proxy mod, mods/flytower-proxy)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
@@ -86,7 +88,7 @@ jobs:
           bun scripts/package.ts --version "$VERSION" --arch amd64 --out dist
           bun scripts/package.ts --version "$VERSION" --arch arm64 --out dist
           cp installer/install.sh dist/install.sh
-          cd dist && sha256sum flytower-*.tar.gz install.sh > SHA256SUMS && cat SHA256SUMS
+          cd dist && sha256sum flytower-*.tar.gz caddy-dns-*.tar.gz install.sh > SHA256SUMS && cat SHA256SUMS
 
       - name: Sign
         env:
@@ -140,7 +142,7 @@ jobs:
           gh release create "$tag" --prerelease --target "$root" \
             --title "Test build: pull request #$PR" \
             --notes-file notes.md \
-            dist/flytower-*.tar.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.sig
+            dist/flytower-*.tar.gz dist/caddy-dns-*.tar.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.sig
           echo "::notice::Published $VERSION as $tag"
 
   clean-up:

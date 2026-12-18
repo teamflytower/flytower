@@ -1,6 +1,0 @@
-# Flytower website. Every page may be indexed; the API only takes form posts.
-User-agent: *
-Allow: /
-Disallow: /api/
-
-Sitemap: https://flytower.dev/sitemap.xml

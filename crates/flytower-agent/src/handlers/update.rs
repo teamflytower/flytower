@@ -280,7 +280,15 @@ fn unpack_into(
     let dest = prefix(ctx).join("releases").join(version);
     remove(&dest)?;
     std::fs::rename(&root, &dest)
-        .map_err(|e| failed(format!("can't move {version} into place: {e}")))
+        .map_err(|e| failed(format!("can't move {version} into place: {e}")))?;
+    // Machines using --tls dns take the release's Caddy along. A problem there mustn't stop
+    // the update: the Caddy in place keeps working, and the journal says why.
+    match crate::caddy::refresh_caddy_binary(ctx, &base, &sums, work) {
+        Ok(true) => println!("updated Caddy to {version}'s build"),
+        Ok(false) => {}
+        Err(e) => eprintln!("updating Caddy failed: {e}"),
+    }
+    Ok(())
 }
 
 /// Downloads and checks a release (signed with the release key, tagged `v<version>`), and
@@ -478,6 +486,119 @@ mod tests {
             .into_iter()
             .find(|c| c.starts_with("systemd-run "))
             .expect("systemd-run ran")
+    }
+
+    /// Adds Caddy's own download to a release's SHA256SUMS, re-signed.
+    fn with_caddy(root: &TempRoot, ctx: &mut Context, web: &Web) -> Arc<Web> {
+        let build = Path::new(&root.paths.state).join("caddy-build");
+        std::fs::create_dir_all(&build).unwrap();
+        std::fs::write(build.join("caddy"), "new caddy").unwrap();
+        let name = "caddy-dns-linux-amd64.tar.gz";
+        let tgz = Path::new(&root.paths.state).join(name);
+        assert!(
+            Command::new("tar")
+                .arg("-czf")
+                .arg(&tgz)
+                .arg("-C")
+                .arg(&build)
+                .arg("caddy")
+                .status()
+                .unwrap()
+                .success()
+        );
+        let sums = format!(
+            "{}{}  {name}\n",
+            web.text["/SHA256SUMS"],
+            sha256_file(&tgz).unwrap()
+        );
+        let (key, pem) = test_key();
+        let mut files = web.files.clone();
+        files.insert(format!("/{name}"), tgz);
+        let web = Arc::new(Web {
+            text: [
+                ("/SHA256SUMS".to_string(), sums.clone()),
+                ("/SHA256SUMS.sig".to_string(), sign(&key, sums.as_bytes())),
+            ]
+            .into(),
+            files,
+            seen: Mutex::default(),
+        });
+        ctx.fetch = Arc::clone(&web) as Arc<dyn Fetch>;
+        ctx.release_key = pem;
+        web
+    }
+
+    #[test]
+    fn brings_the_releases_caddy_along_with_tls_dns() {
+        let (root, _, mut ctx) = layout();
+        let plain = release(&root, &mut ctx, false);
+        let web = with_caddy(&root, &mut ctx, &plain);
+        std::fs::write(
+            Path::new(&root.paths.config).join("panel.env"),
+            "FLYTOWER_TLS=dns\nFLYTOWER_DNS_PROVIDER=cloudflare\n",
+        )
+        .unwrap();
+        let unpacked =
+            Path::new(&root.paths.prefix).join("releases/.download-0.5.0/caddy-dns/caddy");
+        let fake = Fake::new(vec![(
+            &format!("{} list-modules", unpacked.display()),
+            ExecResult {
+                code: 0,
+                stdout: "http.handlers.file_server\ndns.providers.cloudflare\n".into(),
+                stderr: String::new(),
+            },
+        )]);
+        ctx.exec = Arc::new(TarOnly(fake.clone()));
+        install("0.5.0", &ctx).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&root.paths.caddy_bin).unwrap(),
+            "new caddy"
+        );
+        assert!(fake.ran().contains(&"systemctl restart caddy".to_string()));
+        let seen = web.seen.lock().unwrap().clone();
+        assert!(
+            seen.iter()
+                .any(|u| u.ends_with("/v0.5.0/caddy-dns-linux-amd64.tar.gz"))
+        );
+
+        // The same build again isn't fetched.
+        std::fs::remove_dir_all(Path::new(&root.paths.prefix).join("releases/0.5.0")).unwrap();
+        std::os::unix::fs::symlink(
+            Path::new(&root.paths.prefix).join("releases/0.4.0"),
+            Path::new(&root.paths.prefix).join("current.tmp"),
+        )
+        .unwrap();
+        std::fs::rename(
+            Path::new(&root.paths.prefix).join("current.tmp"),
+            Path::new(&root.paths.prefix).join("current"),
+        )
+        .unwrap();
+        std::fs::remove_file(crate::updater::record_path(Path::new(&root.paths.state))).unwrap();
+        web.seen.lock().unwrap().clear();
+        install("0.5.0", &ctx).unwrap();
+        let seen = web.seen.lock().unwrap().clone();
+        assert!(!seen.iter().any(|u| u.contains("caddy-dns")), "{seen:?}");
+    }
+
+    #[test]
+    fn leaves_caddy_alone_when_the_new_one_cant_use_the_dns_host() {
+        let (root, fake, mut ctx) = layout();
+        let plain = release(&root, &mut ctx, false);
+        with_caddy(&root, &mut ctx, &plain);
+        std::fs::write(&root.paths.caddy_bin, "old caddy").unwrap();
+        std::fs::write(
+            Path::new(&root.paths.config).join("panel.env"),
+            "FLYTOWER_TLS=dns\nFLYTOWER_DNS_PROVIDER=porkbun\n",
+        )
+        .unwrap();
+        // The fake answers list-modules with nothing, so porkbun isn't there. The update
+        // itself still goes ahead.
+        assert_eq!(install("0.5.0", &ctx).unwrap(), json!({ "started": true }));
+        assert_eq!(
+            std::fs::read_to_string(&root.paths.caddy_bin).unwrap(),
+            "old caddy"
+        );
+        assert!(!fake.ran().iter().any(|c| c == "systemctl restart caddy"));
     }
 
     #[test]
