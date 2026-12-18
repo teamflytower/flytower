@@ -36,6 +36,8 @@ export interface JavaUpdate {
   latest: string | null
   /** Servers that use this Java. */
   servers: string[]
+  /** Servers still running an older build, which switch at their next start. */
+  waiting?: string[]
 }
 
 /** One check's last good result, and the last failure if the newest attempt failed. */
