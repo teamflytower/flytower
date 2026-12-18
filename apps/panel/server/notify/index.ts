@@ -375,13 +375,45 @@ export class NotifyService {
    * Sends an update notice once per new set of versions. `offer` is what's on offer, like
    * "1.1.0"; the same offer isn't sent twice, and an empty one forgets the last.
    */
-  offer(e: NotifyEvent & { kind: 'update.flytower' | 'update.content' }, offer: string) {
+  offer(e: NotifyEvent & { kind: 'update.flytower' }, offer: string) {
     try {
       const key = stateKey(e.kind, e.server)
       const state = this.state(key)
       if ((state?.value ?? '') === offer) return
       this.setState(key, { sentAt: this.now(), open: false, value: offer })
       if (offer) this.dispatch(e)
+    } catch (err) {
+      console.error('[flytower] notification failed', err)
+    }
+  }
+
+  /**
+   * Sends an update notice for what's newly on offer. `items` is everything on offer now,
+   * one stable key each, like "Lithium → 0.19". Only items not on offer at the last check
+   * make a notice, and `build` writes it from those, so an update that waits to be applied
+   * is announced once, however many others come and go around it. An item that goes away
+   * (applied, say) and comes back is announced again.
+   */
+  offerEach(
+    kind: 'update.content',
+    server: string,
+    items: string[],
+    build: (fresh: string[]) => NotifyEvent & { kind: 'update.content' },
+  ) {
+    try {
+      const key = stateKey(kind, server)
+      const known = new Set(
+        (this.state(key)?.value ?? '')
+          .split('\n')
+          .filter(Boolean)
+          // Before 1.6, the whole list was kept as "Label: from → to" lines.
+          .map((line) => line.replace(/^(.*): .* → (.*)$/, '$1 → $2')),
+      )
+      const now = [...new Set(items)].sort()
+      const fresh = now.filter((i) => !known.has(i))
+      if (!fresh.length && now.length === known.size) return
+      this.setState(key, { sentAt: this.now(), open: false, value: now.join('\n') })
+      if (fresh.length) this.dispatch(build(fresh))
     } catch (err) {
       console.error('[flytower] notification failed', err)
     }

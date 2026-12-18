@@ -58,7 +58,7 @@ async function checkMinecraft(name: string) {
   })
 }
 
-/** Tells notification channels about new versions, once per new set of versions. */
+/** Tells notification channels about new versions, each one once. */
 function notifyFound<S extends keyof Summaries>(scope: S, subject: string, summary: Summaries[S]) {
   const notify = useNotify()
   if (scope === 'flytower' && notify.wants('update.flytower')) {
@@ -80,24 +80,32 @@ function notifyFound<S extends keyof Summaries>(scope: S, subject: string, summa
   }
   if (scope === 'content' && notify.wants('update.content')) {
     const { updates } = summary as ContentUpdates
-    const lines = updates.map((u) => `${u.label}: ${u.from ?? '?'} → ${u.to ?? '?'}`)
-    notify.offer(
-      {
+    // Keyed by what's on offer, not what's installed, so a pending update isn't sent again
+    // when another one turns up or something else is applied.
+    const keyOf = (u: (typeof updates)[number]) => `${u.label} → ${u.to ?? '?'}`
+    notify.offerEach('update.content', subject, updates.map(keyOf), (fresh) => {
+      const lines = updates
+        .filter((u) => fresh.includes(keyOf(u)))
+        .map((u) => `${u.label}: ${u.from ?? '?'} → ${u.to ?? '?'}`)
+      const waiting = updates.length - lines.length
+      return {
         kind: 'update.content',
         server: subject,
         title:
-          updates.length === 1
+          lines.length === 1
             ? 'An update for installed content'
-            : `${updates.length} updates for installed content`,
+            : `${lines.length} updates for installed content`,
         detail:
           lines.slice(0, 10).join('\n') +
           (lines.length > 10 ? `\n…and ${lines.length - 10} more` : '') +
+          (waiting
+            ? `\n\n${waiting === 1 ? 'One more update is' : `${waiting} more updates are`} still waiting from before.`
+            : '') +
           '\n\nReview and apply them on the Content tab.',
         severity: 'info',
         link: `/servers/${subject}/content`,
-      },
-      [...lines].sort().join('\n'),
-    )
+      }
+    })
   }
 }
 
