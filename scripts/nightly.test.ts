@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   assemble,
+  BUNDLE,
   fingerprint,
   gitIn,
   legacyMigrations,
@@ -17,7 +18,9 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-/** A throwaway repository with main holding two migration folders. */
+const M = 'apps/panel/server/db/migrations'
+
+/** A throwaway repository with main holding two migration folders and their bundle. */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'nightly-'))
   dirs.push(dir)
@@ -34,8 +37,18 @@ function repo() {
   run('init', '-q', '-b', 'main')
   run('config', 'user.name', 'Test')
   run('config', 'user.email', 'test@example.com')
-  write('apps/panel/server/db/migrations/20261109123736_init/migration.sql', 'create')
-  write('apps/panel/server/db/migrations/20261110090000_more/migration.sql', 'more')
+  /** Stands in for bundle-migrations.ts: one line per migration folder, like its JSON array. */
+  const bundle = () =>
+    write(
+      BUNDLE,
+      readdirSync(join(dir, M))
+        .sort()
+        .map((f) => `${f},\n`)
+        .join('') + ']\n',
+    )
+  write(`${M}/20261109123736_init/migration.sql`, 'create')
+  write(`${M}/20261110090000_more/migration.sql`, 'more')
+  bundle()
   write('README.md', 'one\ntwo\nthree\n')
   run('add', '-A')
   run('commit', '-qm', 'main')
@@ -44,15 +57,15 @@ function repo() {
   const branch = (name: string, files: Record<string, string>) => {
     run('checkout', '-q', '-b', name, main)
     for (const [p, t] of Object.entries(files)) write(p, t)
+    // As `bun run db:generate` does, a new migration folder comes with a rebuilt bundle.
+    if (Object.keys(files).some((p) => p.endsWith('/migration.sql'))) bundle()
     run('add', '-A')
     run('commit', '-qm', name)
     run('checkout', '-q', 'main')
     return run('rev-parse', name)
   }
-  return { git, run, main, branch }
+  return { git, run, main, branch, bundle }
 }
-
-const M = 'apps/panel/server/db/migrations'
 
 describe('nightly', () => {
   it('reads migrations from paths', () => {
@@ -81,13 +94,13 @@ describe('nightly', () => {
       c(13, { [`${M}/20261110090000_more/migration.sql`]: 'changed' }),
       // Still in Drizzle 0.x's layout.
       c(14, { [`${M}/0002_fourteen.sql`]: 'fourteen' }),
-      // Adds its own folder alongside #12's: both go in.
+      // Adds its own folder alongside #12's: the bundles conflict, but both go in.
       c(17, { [`${M}/20261202000000_seventeen/migration.sql`]: 'seventeen' }),
       c(15, { 'README.md': 'one\nTWO\nthree\n' }),
       // Conflicts with #15 on the same line.
       c(16, { 'README.md': 'one\nzwei\nthree\n' }),
     ].reverse()
-    const result = assemble(r.git, r.main, candidates)
+    const result = assemble(r.git, r.main, candidates, r.bundle)
     expect(result.included.map((p) => p.number)).toEqual([12, 15, 17])
     expect(result.skipped).toEqual([
       expect.objectContaining({
@@ -104,8 +117,11 @@ describe('nightly', () => {
         reason: "doesn't merge cleanly with main and the pull requests before it",
       }),
     ])
-    // The tree has #12 and #15, and no merge left half done.
+    // The tree has #12, #15 and #17, a bundle with every folder, and no merge left half done.
     expect(r.run('status', '--porcelain')).toBe('')
+    expect(r.run('show', `HEAD:${BUNDLE}`)).toBe(
+      '20261109123736_init,\n20261110090000_more,\n20261201000000_twelve,\n20261202000000_seventeen,\n]',
+    )
     expect(r.run('show', 'HEAD:README.md')).toBe('one\nTWO\nthree')
     expect(r.run('show', 'HEAD:a.txt')).toBe('a')
   })
