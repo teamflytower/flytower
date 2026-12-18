@@ -1,4 +1,5 @@
 ---
+description: 'How Flytower spots a crashed or frozen Minecraft server, tells you why, restarts it, and stops a crash loop before it runs forever.'
 section: Running servers
 order: 15
 since: '1.1.0'

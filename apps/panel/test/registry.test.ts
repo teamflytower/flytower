@@ -81,14 +81,21 @@ describe('schedule actions', () => {
     expect(scheduleActions.ids().sort()).toEqual([...TASK_KINDS].sort())
   })
 
-  it('starts a restart early by its longest warning, and nothing else early', () => {
+  it('counts restarts and trims down from their longest warning, and nothing else', () => {
     const task = { cron: '0 5 * * *', text: null, warn: [300, 60, 10], skipWhenEmpty: true }
-    expect(scheduleActions.get('restart').leadMs?.({ ...task, kind: 'restart' })).toBe(300_000)
-    expect(scheduleActions.get('restart').lateLock).toBe(true)
+    for (const id of ['restart', 'trim'] as const) {
+      expect(scheduleActions.get(id).leadMs?.({ ...task, kind: id })).toBe(300_000)
+    }
     for (const id of ['command', 'announce'] as const) {
       expect(scheduleActions.get(id).leadMs).toBeUndefined()
-      expect(scheduleActions.get(id).lateLock).toBeFalsy()
     }
+  })
+
+  it('takes the lock late for a restart, leaves it to a trim, and holds it for the rest', () => {
+    expect(scheduleActions.get('restart').lock).toBe('late')
+    expect(scheduleActions.get('trim').lock).toBe('self')
+    expect(scheduleActions.get('command').lock ?? 'hold').toBe('hold')
+    expect(scheduleActions.get('announce').lock ?? 'hold').toBe('hold')
   })
 })
 

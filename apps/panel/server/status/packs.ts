@@ -7,7 +7,7 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ModrinthPack } from '@flytower/providers'
 import type { ClientItem } from '../../shared/public-page'
-import type { Lock } from '../spec/lock'
+import { runningOnly, type Lock } from '../spec/lock'
 import { writeZip } from '../zip'
 import { buildPack, packKey, type PackServer, type PackSummary } from './mrpack'
 
@@ -29,7 +29,7 @@ export class PackStore {
   ) {}
 
   async get(server: PackServer, extras: ClientItem[]): Promise<Pack> {
-    const lock = await this.deps.readLock(server.name)
+    const lock = runningOnly(await this.deps.readLock(server.name))
     const key = packKey(server, lock, extras)
     const have = this.built.get(server.name)
     if (have?.key === key) return have.pack
@@ -80,7 +80,7 @@ export class PackStore {
   /** The pack already built for exactly this content, if any, without building. */
   peek(server: PackServer, lock: Lock, extras: ClientItem[]): Pack | undefined {
     const have = this.built.get(server.name)
-    return have?.key === packKey(server, lock, extras) ? have.pack : undefined
+    return have?.key === packKey(server, runningOnly(lock), extras) ? have.pack : undefined
   }
 
   forget(name: string) {

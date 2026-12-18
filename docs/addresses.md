@@ -1,4 +1,5 @@
 ---
+description: 'Give each Minecraft server its own hostname, such as survival.example.com, so players join without typing a port. DNS records explained.'
 section: Running servers
 order: 12
 ---

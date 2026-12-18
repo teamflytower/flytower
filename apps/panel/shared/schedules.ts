@@ -1,11 +1,12 @@
 /**
- * Scheduled tasks: restarts with an in-game countdown, console commands and announcements.
+ * Scheduled tasks: restarts with an in-game countdown, console commands, announcements and
+ * trimming unused chunks (#304).
  * Shared by the browser (the Schedules tab) and the panel's API, so it holds only the
  * schema pieces and pure helpers.
  */
 import { z } from 'zod'
 
-export const TASK_KINDS = ['restart', 'command', 'announce'] as const
+export const TASK_KINDS = ['restart', 'command', 'announce', 'trim'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
 
 /** How long a scheduled task waits for a backup or change to finish before skipping. */
@@ -15,6 +16,16 @@ export const BUSY_WAIT_MS = 10 * 60_000
 export const DEFAULT_WARNINGS = ['15m', '5m', '1m', '10s']
 
 export const MAX_WARNING_SECONDS = 2 * 3600
+
+/**
+ * The shortest gap a scheduled trim allows between runs: once a day, with an hour's slack for
+ * the clocks changing. Each trim takes a backup and stops the server, so more often makes no
+ * sense.
+ */
+export const MIN_TRIM_GAP_MS = 23 * 3600_000
+
+/** Kinds that count down in-game and then stop the server: a restart, and a trim. */
+export const countsDown = (kind: TaskKind) => kind === 'restart' || kind === 'trim'
 
 /** "15m", "10s", "1h" to seconds, or null. */
 export function parseDuration(text: string): number | null {
@@ -94,6 +105,25 @@ const RestartItem = z
   })
   .strict()
 
+const TrimItem = z
+  .object({
+    trim: Cron.describe(
+      'When to trim unused chunks with the saved world.trim rules, as a cron expression like "0 4 1 * *". At most once a day.',
+    ),
+    warn: z
+      .array(Warning)
+      .max(10)
+      .optional()
+      .describe(
+        'When to warn players before the server stops to be trimmed, like ["15m", "5m", "1m", "10s"] (the default). [] for none.',
+      ),
+    skipWarningsWhenEmpty: z
+      .boolean()
+      .default(true)
+      .describe('Trim straight away, without the countdown, when nobody is online.'),
+  })
+  .strict()
+
 const CommandItem = z
   .object({
     command: TaskCommand.describe('A console command, without the slash.'),
@@ -108,9 +138,9 @@ const AnnounceItem = z
   })
   .strict()
 
-export const ScheduleItem = z.union([RestartItem, CommandItem, AnnounceItem], {
+export const ScheduleItem = z.union([RestartItem, TrimItem, CommandItem, AnnounceItem], {
   error:
-    'Each schedule needs "restart" (a cron expression), or "command" or "announce" with "cron".',
+    'Each schedule needs "restart" or "trim" (a cron expression), or "command" or "announce" with "cron".',
 })
 export type ScheduleItem = z.output<typeof ScheduleItem>
 export type ScheduleItemInput = z.input<typeof ScheduleItem>
@@ -119,26 +149,33 @@ export const Schedules = z
   .array(ScheduleItem)
   .max(50)
   .describe(
-    'Restarts, commands and announcements on a schedule. The whole list is replaced; left out, it stays.',
+    'Restarts, commands, announcements and chunk trims on a schedule. The whole list is replaced; left out, it stays.',
   )
 
 /** A task as Flytower stores and compares it. */
 export interface TaskSpec {
   kind: TaskKind
   cron: string
-  /** The command or announcement; null for a restart. */
+  /** The command or announcement; null for a restart or a trim. */
   text: string | null
-  /** Seconds before a restart to warn, longest first. */
+  /** Seconds before a restart or trim to warn, longest first. */
   warn: number[]
   skipWhenEmpty: boolean
 }
 
+/** The cron expression of an item, whichever kind it is. */
+export function itemCron(item: ScheduleItem): string {
+  if ('restart' in item) return item.restart
+  if ('trim' in item) return item.trim
+  return item.cron
+}
+
 export function toTask(item: ScheduleItem): TaskSpec {
-  if ('restart' in item) {
+  if ('restart' in item || 'trim' in item) {
     const warn = (item.warn ?? DEFAULT_WARNINGS).map((w) => parseDuration(w)!)
     return {
-      kind: 'restart',
-      cron: item.restart,
+      kind: 'restart' in item ? 'restart' : 'trim',
+      cron: itemCron(item),
       text: null,
       warn: [...new Set(warn)].sort((a, b) => b - a),
       skipWhenEmpty: item.skipWarningsWhenEmpty,
@@ -156,9 +193,9 @@ const sameWarn = (a: number[], b: number[]) =>
 
 /** The task as a person would write it in a spec, defaults left out. */
 export function toItem(task: TaskSpec): ScheduleItemInput {
-  if (task.kind === 'restart') {
+  if (task.kind === 'restart' || task.kind === 'trim') {
     return {
-      restart: task.cron,
+      ...(task.kind === 'restart' ? { restart: task.cron } : { trim: task.cron }),
       ...(sameWarn(task.warn, defaultWarn) ? {} : { warn: task.warn.map(formatDuration) }),
       ...(task.skipWhenEmpty ? {} : { skipWarningsWhenEmpty: false }),
     }
@@ -183,6 +220,10 @@ export function describeTask(task: TaskSpec): string {
   if (task.kind === 'restart') {
     const warn = task.warn.length ? `, warning ${task.warn.map(formatDuration).join(' ')}` : ''
     return `Restart (${task.cron})${warn}`
+  }
+  if (task.kind === 'trim') {
+    const warn = task.warn.length ? `, warning ${task.warn.map(formatDuration).join(' ')}` : ''
+    return `Trim unused chunks (${task.cron})${warn}`
   }
   if (task.kind === 'command') return `Run "${task.text}" (${task.cron})`
   return `Announce "${task.text}" (${task.cron})`
@@ -217,9 +258,31 @@ export function describeCron(cron: string): string {
   if ((m = c.match(/^(\d{1,2}) (\d{1,2}) \* \* ([0-6])$/))) {
     return `Every ${DAYS[Number(m[3])]} at ${hhmm(m[2]!, m[1]!)}`
   }
+  if ((m = c.match(/^(\d{1,2}) (\d{1,2}) (\d{1,2}) \* \*$/))) {
+    return `Every month on the ${ordinal(Number(m[3]))} at ${hhmm(m[2]!, m[1]!)}`
+  }
   if (c === '0 * * * *') return 'Every hour'
   if ((m = c.match(/^(\d{1,2}) \* \* \* \*$/))) return `Every hour at ${m[1]} past`
   if ((m = c.match(/^0 \*\/(\d{1,2}) \* \* \*$/))) return `Every ${m[1]} hours`
   if ((m = c.match(/^\*\/(\d{1,2}) \* \* \* \*$/))) return `Every ${m[1]} minutes`
   return cron
+}
+
+/** 1st, 2nd, 3rd, 4th … 21st, 22nd, 31st. */
+export function ordinal(n: number): string {
+  const tens = n % 100
+  if (tens >= 11 && tens <= 13) return `${n}th`
+  return `${n}${{ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] ?? 'th'}`
+}
+
+/** Only the trim tasks, as specs, so a change to them can be spotted for permissions. */
+export function trimTasks(tasks: TaskSpec[]): TaskSpec[] {
+  return tasks.filter((t) => t.kind === 'trim')
+}
+
+/** Whether two lists have different trim tasks (order between trims counts, others don't). */
+export function trimTasksDiffer(a: TaskSpec[], b: TaskSpec[]) {
+  const x = trimTasks(a)
+  const y = trimTasks(b)
+  return x.length !== y.length || x.some((t, i) => !sameTask(t, y[i]!))
 }

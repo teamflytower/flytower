@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const site = useAppConfig().site
-useSeoMeta({
+usePageSeo({
   title: 'Sponsor',
   description: 'Flytower is free. Sponsors pay for the time it takes to build and look after it.',
 })

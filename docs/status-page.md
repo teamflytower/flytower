@@ -1,4 +1,5 @@
 ---
+description: "A public page for each Minecraft server showing whether it's up, the address to join, the version and who's online. No sign-in needed."
 section: Running servers
 order: 13
 since: '1.2.0'

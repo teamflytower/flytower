@@ -103,5 +103,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "0025_date_time_prefs",
     "sql": "ALTER TABLE `users` ADD `clock` text DEFAULT 'auto' NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `date_order` text DEFAULT 'auto' NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `time_zone` text;"
+  },
+  {
+    "tag": "0026_personal_notifications",
+    "sql": "CREATE TABLE `user_notify_channels` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`user_id` integer NOT NULL,\n\t`name` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`url_sealed` text NOT NULL,\n\t`secret_sealed` text,\n\t`target` text NOT NULL,\n\t`events` text DEFAULT '[]' NOT NULL,\n\t`servers` text DEFAULT '[]' NOT NULL,\n\t`enabled` integer DEFAULT true NOT NULL,\n\t`last_sent_at` integer,\n\t`last_error` text,\n\t`last_error_at` integer,\n\t`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_notify_channels_name` ON `user_notify_channels` (`user_id`,`name`);"
   }
 ]

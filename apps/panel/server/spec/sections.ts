@@ -5,6 +5,7 @@
  */
 import type { ServerSpec } from '../../shared/spec'
 import { SERVER_PERMISSIONS, type ServerPermission } from '../../shared/permissions'
+import { toTask, trimTasksDiffer } from '../../shared/schedules'
 
 // `game` can only be minecraft, so it never changes.
 type Section = Exclude<keyof ServerSpec, 'name' | 'game'>
@@ -74,6 +75,13 @@ export function specNeeds(
     }
     // A null address and no address are the same.
     if (stable(value ?? null) !== stable(current[key] ?? null)) needs.add(permission)
+  }
+  // A scheduled trim deletes chunks, so adding, changing or removing one is a world change too.
+  if (
+    next.schedules &&
+    trimTasksDiffer((current.schedules ?? []).map(toTask), next.schedules.map(toTask))
+  ) {
+    needs.add('world.manage')
   }
   if (upgrade === true || (Array.isArray(upgrade) && upgrade.length)) needs.add('content.manage')
   return SERVER_PERMISSIONS.filter((p) => needs.has(p))

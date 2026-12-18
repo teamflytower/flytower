@@ -2,6 +2,7 @@ import { deriveSecret } from 'nuxt/server'
 import { eq } from 'drizzle-orm'
 import { sealer } from '../backups/offsite'
 import { schema } from '../db'
+import { loadAccess } from '../auth/access'
 import { NotifyError, NotifyService } from '../notify'
 import { LogWatcher } from '../notify/watchers'
 import type { MachineReading } from '../metrics/sampler'
@@ -33,6 +34,15 @@ export function useNotify(): NotifyService {
         name: b.settings().name,
         pngLogo: logo?.type === 'image/png' ? `/branding/logo?v=${logo.hash}` : null,
       }
+    },
+    accessOf: (userId) => {
+      const db = useDb()
+      const user = db
+        .select({ sessionVersion: schema.users.sessionVersion })
+        .from(schema.users)
+        .where(eq(schema.users.id, userId))
+        .get()
+      return user ? loadAccess(db, userId, user.sessionVersion) : null
     },
   })
   return service

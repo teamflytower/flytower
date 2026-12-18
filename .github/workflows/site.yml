@@ -34,9 +34,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # The changelog page reads releases from the GitHub API at build time.
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      # Pull request previews take mailing list sign-ups so they can be tested; flytower.dev stays
-      # closed until the privacy policy covers the list.
-      NEWSLETTER_OPEN: ${{ github.event_name == 'pull_request' }}
+      # The mailing list takes sign-ups: the privacy policy (/legal/privacy) covers it. Set this to
+      # 'false' to close the form again. Pull request previews sign up to the staging list.
+      NEWSLETTER_OPEN: 'true'
     steps:
       # A new release only needs the changelog rebuilt, so build the site from main.
       - uses: actions/checkout@v4
