@@ -38,6 +38,9 @@ Flag what a careful senior reviewer on this project would want fixed before merg
   - Rust for root and system work, Go for networking, Bun for the panel.
   - British English in anything a person reads (UI copy, docs, messages).
   - Pinned third-party actions (by commit) in workflows.
+  - Changesets (`.changeset/*.md`) describe the change accurately for people running
+    Flytower, with the right type and area. Whether one is present is checked by CI, not
+    by you.
 
 Don't flag formatting or lint (Prettier and ESLint run in CI), personal taste, or
 speculative "consider" ideas with no concrete problem behind them. Fewer, solid findings
