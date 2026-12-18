@@ -23,19 +23,19 @@ async function saveName() {
 // How dates and times show (#142): saved as soon as one changes, like Appearance.
 const browserZone = browserTimeZone()
 const clocks: { label: string; value: Clock }[] = [
-  { label: 'Follow my browser', value: 'auto' },
+  { label: 'Automatic', value: 'auto' },
   { label: '24-hour (23:48)', value: '24h' },
   { label: '12-hour (11:48 pm)', value: '12h' },
 ]
 const orders: { label: string; value: DateOrder }[] = [
-  { label: 'Follow my browser', value: 'auto' },
+  { label: 'Automatic', value: 'auto' },
   { label: 'Day first (9 Dec 2026)', value: 'dmy' },
   { label: 'Month first (Dec 9, 2026)', value: 'mdy' },
   { label: 'Year first (2026-12-09)', value: 'ymd' },
 ]
 // "" stands for following the browser, since a select can't hold null.
 const zones = [
-  { label: `Follow my browser (${browserZone})`, value: '' },
+  { label: `Automatic (${browserZone})`, value: '' },
   ...(() => {
     try {
       return Intl.supportedValuesOf('timeZone')

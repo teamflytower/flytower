@@ -6,7 +6,7 @@ import { DEFAULT_DATE_TIME, formatAt, type DateTimePrefs, type When } from '#sha
  */
 export const dateTimePrefs = shallowRef<DateTimePrefs>(DEFAULT_DATE_TIME)
 
-/** The browser's own zone, for "follow my browser". */
+/** The browser's own zone, for "Automatic". */
 export const browserTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
 /** The zone times show in: the person's choice, or the browser's. */

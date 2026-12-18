@@ -93,7 +93,7 @@ export function formatAt(
   const d = at instanceof Date ? at : new Date(at)
   if (Number.isNaN(d.getTime())) return ''
   // A forced date order brings its locale's clock with it (en-GB 24-hour, en-US 12-hour), so
-  // "follow my browser" is pinned to the browser's own clock there.
+  // "Automatic" is pinned to the browser's own clock there.
   if (prefs.clock === 'auto' && prefs.dateOrder !== 'auto')
     prefs = { ...prefs, clock: browserClock() }
   const o = base(prefs)
