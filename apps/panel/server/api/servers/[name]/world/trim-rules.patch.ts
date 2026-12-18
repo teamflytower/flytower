@@ -16,7 +16,7 @@ const Params = z.object({ name: z.string().max(40) })
  */
 export default defineEventHandler(async (event) => {
   await requireServerPermission(event, 'world.manage')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { name } = await getValidatedRouterParams(event, Params.parse)
   const body = await readValidatedBody(event, TrimRules.parse)
   const server = findServer(name)

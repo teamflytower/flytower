@@ -107,5 +107,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "0026_personal_notifications",
     "sql": "CREATE TABLE `user_notify_channels` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`user_id` integer NOT NULL,\n\t`name` text NOT NULL,\n\t`kind` text NOT NULL,\n\t`url_sealed` text NOT NULL,\n\t`secret_sealed` text,\n\t`target` text NOT NULL,\n\t`events` text DEFAULT '[]' NOT NULL,\n\t`servers` text DEFAULT '[]' NOT NULL,\n\t`enabled` integer DEFAULT true NOT NULL,\n\t`last_sent_at` integer,\n\t`last_error` text,\n\t`last_error_at` integer,\n\t`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `user_notify_channels_name` ON `user_notify_channels` (`user_id`,`name`);"
+  },
+  {
+    "tag": "0027_api_keys",
+    "sql": "CREATE TABLE `api_keys` (\n\t`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,\n\t`public_id` text NOT NULL,\n\t`secret_hash` text NOT NULL,\n\t`user_id` integer NOT NULL,\n\t`name` text NOT NULL,\n\t`permissions` text,\n\t`servers` text,\n\t`destructive` integer DEFAULT false NOT NULL,\n\t`created_by` integer,\n\t`created_at` integer DEFAULT (unixepoch() * 1000) NOT NULL,\n\t`expires_at` integer,\n\t`last_used_at` integer,\n\t`last_used_ip` text,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `api_keys_public_id_unique` ON `api_keys` (`public_id`);--> statement-breakpoint\nALTER TABLE `audit` ADD `api_key` text;--> statement-breakpoint\nALTER TABLE `users` ADD `kind` text DEFAULT 'person' NOT NULL;"
   }
 ]

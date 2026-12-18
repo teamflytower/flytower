@@ -1,5 +1,8 @@
 import type { H3Event } from 'h3'
+import { eq } from 'drizzle-orm'
+import { schema } from '../db'
 import { mayManageAccess, PeopleError } from '../auth/people'
+import { checkKeyOwner } from '../auth/api-keys'
 
 /** Runs a people change, turning PeopleError into the right HTTP answer. */
 export function peopleCall<T>(fn: () => T): T {
@@ -28,4 +31,26 @@ export function requireAccessManager(event: H3Event, server: string) {
       statusMessage: "You can't change who has access to this server.",
     })
   }
+}
+
+/**
+ * Whose keys this request may see and change (see checkKeyOwner). Only a person signed in
+ * with their own session: a key can never see or make keys.
+ */
+export async function requireKeyOwner(event: H3Event, ownerId: number | undefined, making = false) {
+  const { session, access } = await requirePerson(event)
+  const self = session.user.id
+  const owner = peopleCall(() => checkKeyOwner(useDb(), self, access, ownerId, making))
+  return { self, ownerId: owner, access }
+}
+
+/** A member's name, for Activity. */
+export function ownerName(id: number): string | null {
+  return (
+    useDb()
+      .select({ name: schema.users.name })
+      .from(schema.users)
+      .where(eq(schema.users.id, id))
+      .get()?.name ?? null
+  )
 }
