@@ -121,7 +121,11 @@ export class WorldService {
     const row = this.row(name)
     if (row.loader === 'vanilla') return { blocked: 'loader', tasks: [] }
     const lock = await readLock(this.deps.serverDir(name))
-    if (!lock.content.some((l) => l.source === 'modrinth' && l.slug === 'chunky')) {
+    if (
+      !lock.content.some(
+        (l) => l.source === 'modrinth' && l.slug === 'chunky' && l.enabled !== false,
+      )
+    ) {
       return { blocked: 'no-chunky', tasks: [] }
     }
     if (!(await this.isRunning(name))) return { blocked: 'stopped', tasks: [] }
