@@ -1361,6 +1361,18 @@ describe('background update check', () => {
     expect(modrinthCalls).toContain('resolve carpet')
   })
 
+  it('a switched-off item with no build does not make a newer Minecraft not ready', async () => {
+    const { service, spec } = setup()
+    await install(
+      service,
+      spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky', enabled: false }] }),
+    )
+    expect(await service.problemsAt('survival', '26.4')).toEqual([])
+    // The bulk check leaves it out, so the plan decides (and only warns).
+    expect(modrinthCalls[0]).toBe('bulk 26.4 any')
+    expect(modrinthCalls).toContain('resolve chunky')
+  })
+
   it('lets the plan confirm a Minecraft version every item has a build for', async () => {
     const { service, spec } = setup()
     await install(service, spec({ content: [{ modrinth: 'lithium' }] }))
