@@ -9,5 +9,7 @@ export default defineEventHandler(async (event) => {
   await requireSignedIn(event)
   const { id } = await getValidatedRouterParams(event, Params.parse)
   const { snapshots } = await getValidatedQuery(event, Query.parse)
-  return providerCall(() => useLoaders()[id].minecraftVersions({ includeSnapshots: snapshots }))
+  return providerCall(() =>
+    useLoaderSources().get(id).minecraftVersions({ includeSnapshots: snapshots }),
+  )
 })

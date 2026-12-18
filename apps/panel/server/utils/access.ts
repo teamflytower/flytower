@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
 import { schema } from '../db'
 import { loadAccess } from '../auth/access'
+import type { KeyActor } from '../auth/api-keys'
 import { can, type Access, type Permission, type ServerPermission } from '../../shared/permissions'
 import { SECTION_NAMES, SECTION_PERMISSIONS } from '../spec/sections'
 import type { UpdatesSnapshot } from '../../shared/updates'
@@ -11,6 +12,9 @@ import type { UpdatesSnapshot } from '../../shared/updates'
  * For routes any signed-in person may use (their own account, passkeys, look-ups).
  */
 export async function requireSignedIn(event: H3Event) {
+  // An API key acts as its owner, with the key's (narrower) access; see middleware/auth.ts.
+  const key = apiKeyOf(event)
+  if (key) return { session: { user: key.user }, access: key.access }
   const session = await requireUserSession(event)
   // The auth middleware usually loaded it already for this request.
   const cached = event.context.access as Access | undefined
@@ -67,6 +71,28 @@ export function requireSpecChange(event: H3Event, server: string, needs: ServerP
       statusMessage: `You can't change this server's ${SECTION_NAMES[missing] ?? 'settings'}.`,
     })
   }
+}
+
+/**
+ * Requires a person signed in with their own session, never an API key: for their account,
+ * passkeys, recovery codes and keys. The auth middleware keeps keys off these paths too; this
+ * holds even if a path slips past it.
+ */
+export async function requirePerson(event: H3Event) {
+  if (apiKeyOf(event)) {
+    throw createError({ statusCode: 403, statusMessage: "API keys can't be used for this." })
+  }
+  return requireSignedIn(event)
+}
+
+/** The signed-in person, or the owner of the API key the request came in with. */
+export async function requireUser(event: H3Event) {
+  return (await requireSignedIn(event)).session
+}
+
+/** The API key this request came in with, if any. */
+export function apiKeyOf(event: H3Event): KeyActor | undefined {
+  return event.context.apiKey as KeyActor | undefined
 }
 
 /** The access loaded for this request by one of the helpers above. */

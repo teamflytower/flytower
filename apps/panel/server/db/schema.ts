@@ -6,6 +6,7 @@ import type { TrimRules } from '../../shared/trim-rules'
 import type { StoredRelay } from '../../shared/discord-relay'
 import type { Permission } from '../../shared/permissions'
 import { sql } from 'drizzle-orm'
+import { currentApiKeyName } from './request-key'
 import {
   blob,
   index,
@@ -23,6 +24,13 @@ const createdAt = () => integer('created_at', { mode: 'timestamp_ms' }).notNull(
 export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   name: text('name').notNull(),
+  /**
+   * A person signs in with passkeys. A service account (#127) never signs in: it has roles
+   * like a person and acts only through its API keys.
+   */
+  kind: text('kind', { enum: ['person', 'service'] })
+    .notNull()
+    .default('person'),
   /** Bumped by "Sign out everywhere": sessions made under an older number stop working. */
   sessionVersion: integer('session_version').notNull().default(0),
   /** Light, dark or follow the device, remembered for the person rather than the browser. */
@@ -214,6 +222,12 @@ export const audit = sqliteTable('audit', {
   action: text('action').notNull(),
   target: text('target'),
   detail: text('detail', { mode: 'json' }).$type<Record<string, unknown>>(),
+  /**
+   * The API key behind the action, by name, when one was used; filled in from the request so
+   * no route can forget. The person (or service account) owning it is `userId`.
+   */
+  // Null (no key) leaves the column empty; the cast is only for drizzle's types.
+  apiKey: text('api_key').$defaultFn(() => currentApiKeyName() as string),
 })
 
 /**
@@ -507,3 +521,28 @@ export const playerStats = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.server, t.uuid, t.day] })],
 )
+
+/**
+ * API keys (#127), for a person or a service account. Only a SHA-256 of the secret is kept: it
+ * is 32 random bytes, so a slow hash adds nothing. A key can do what its owner can do right
+ * now, narrowed by `permissions` and `servers` (null for no narrowing), and never more.
+ */
+export const apiKeys = sqliteTable('api_keys', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** The public part of the token (`fty_<publicId>_<secret>`), to find the row. */
+  publicId: text('public_id').notNull().unique(),
+  secretHash: text('secret_hash').notNull(),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  permissions: text('permissions', { mode: 'json' }).$type<Permission[]>(),
+  servers: text('servers', { mode: 'json' }).$type<string[]>(),
+  /** May do what a person would confirm with a passkey, and use destructive MCP tools. */
+  destructive: integer('destructive', { mode: 'boolean' }).notNull().default(false),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+  lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  lastUsedIp: text('last_used_ip'),
+})

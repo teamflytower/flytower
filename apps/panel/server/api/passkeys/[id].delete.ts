@@ -10,7 +10,7 @@ const Params = z.object({ id: z.string().min(1).max(512) })
  * "sign out everywhere"; this one carries on.
  */
 export default defineEventHandler(async (event) => {
-  await requireSignedIn(event)
+  await requirePerson(event)
   const { user } = await requireElevated(event)
   const { id } = await getValidatedRouterParams(event, Params.parse)
   const db = useDb()

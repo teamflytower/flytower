@@ -12,7 +12,7 @@ const Body = z.object({
 /** Changes who can play: whitelist, operators, bans and kicks. */
 export default defineEventHandler(async (event) => {
   await requireServerPermission(event, 'players.manage')
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { name } = await getValidatedRouterParams(event, Params.parse)
   const { action, player, reason } = await readValidatedBody(event, Body.parse)
   const reply = await changePlayers(name, action, player, reason)

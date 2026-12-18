@@ -1,4 +1,6 @@
+import type { H3Event } from 'h3'
 import { loadAccess } from '../auth/access'
+import { authenticateKey, bearerToken } from '../auth/api-keys'
 import { needsSetup } from '../auth/setup-token'
 
 const ALWAYS_OPEN = new Set([
@@ -60,6 +62,8 @@ export default defineEventHandler(async (event) => {
     if (SETUP_ROUTES.has(path)) return
     throw createError({ statusCode: 403, statusMessage: 'Finish setup first.' })
   }
+  const token = bearerToken(getRequestHeader(event, 'authorization'))
+  if (token) return useApiKey(event, path, token)
   if (SIGN_IN_ROUTES.has(path)) return
 
   const session = await getUserSession(event)
@@ -77,3 +81,26 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Add a new passkey first.' })
   }
 })
+
+/** A request with an API key: no cookie session, the key's own access and rate limit. */
+function useApiKey(event: H3Event, path: string, token: string) {
+  const check = authenticateKey(useDb(), path, token, clientIp(event))
+  if (!check.ok) {
+    // Bad tokens count per address, so guessing (hopeless anyway) is slowed down as well.
+    if (check.status === 401) withRetryAfter(event, () => limit(event, 'api-key-auth', 20))
+    throw createError({ statusCode: check.status, statusMessage: check.reason })
+  }
+  withRetryAfter(event, () => limitKey(check.actor.keyId))
+  event.context.apiKey = check.actor
+  event.context.access = check.actor.access
+}
+
+function withRetryAfter(event: H3Event, fn: () => void) {
+  try {
+    fn()
+  } catch (err) {
+    const retry = (err as { data?: { retryAfter?: number } }).data?.retryAfter
+    if (retry) setResponseHeader(event, 'Retry-After', retry)
+    throw err
+  }
+}

@@ -84,7 +84,7 @@ export function syncBackupSchedules() {
 
 /** Signed in, a real server, and BackupErrors turned into HTTP errors. */
 export async function backupContext(event: H3Event) {
-  const { user } = await requireUserSession(event)
+  const { user } = await requireUser(event)
   const { name } = await getValidatedRouterParams(event, BackupParams.parse)
   findServer(name)
   return { user, name, service: useBackups() }

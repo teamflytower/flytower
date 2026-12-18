@@ -9,6 +9,7 @@ import {
   type Permission,
 } from '../../shared/permissions'
 import { grantRole, rolePermissions } from './access'
+import { keyCounts } from './api-keys'
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000
 
@@ -229,6 +230,14 @@ export function revokeInvite(db: Db, access: Access, id: number) {
 /** Replaces everything a person can do. The install always keeps at least one Owner. */
 export function setGrants(db: Db, access: Access, userId: number, grants: GrantInput[]) {
   for (const g of grants) checkGrant(db, access, g)
+  const target = db
+    .select({ kind: schema.users.kind })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .get()
+  if (target?.kind === 'service' && grants.some((g) => g.roleId === 'owner')) {
+    throw new PeopleError("A service account can't be an Owner.")
+  }
   // Taking access away needs the same standing as giving it.
   for (const g of currentGrants(db, userId)) {
     if (!mayGrant(db, access, g)) {
@@ -294,6 +303,7 @@ export function listPeople(db: Db, now = Date.now()) {
     .all()
     .filter((i) => i.expiresAt.getTime() >= now)
   const names = new Map(users.map((u) => [u.id, u.name]))
+  const apiKeyCounts = keyCounts(db)
   return {
     people: users.map((u) => {
       const keys = passkeys.filter((p) => p.userId === u.id)
@@ -301,6 +311,8 @@ export function listPeople(db: Db, now = Date.now()) {
       return {
         id: u.id,
         name: u.name,
+        kind: u.kind,
+        apiKeys: apiKeyCounts.get(u.id) ?? 0,
         joinedAt: u.createdAt,
         lastSignIn: last ? new Date(last) : null,
         passkeys: keys.length,

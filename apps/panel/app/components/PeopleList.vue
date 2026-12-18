@@ -15,6 +15,8 @@ const withElevation = useElevation()
 const { data, refresh } = await useFetch<PeopleView>('/api/people')
 const { data: servers } = await useFetch<Server[]>('/api/servers', { default: () => [] })
 
+// Service accounts have their own tab.
+const people = computed(() => (data.value?.people ?? []).filter((p) => p.kind === 'person'))
 const roleName = (id: string) => data.value?.roles.find((r) => r.id === id)?.name ?? id
 const serverName = (name: string | null) =>
   name === null ? 'all servers' : (servers.value.find((s) => s.name === name)?.displayName ?? name)
@@ -192,7 +194,7 @@ async function remove() {
 
     <ul class="divide-y divide-default">
       <li
-        v-for="p in data?.people ?? []"
+        v-for="p in people"
         :key="p.id"
         class="flex items-center justify-between gap-4 py-2"
         :data-e2e="`person-${p.name}`"

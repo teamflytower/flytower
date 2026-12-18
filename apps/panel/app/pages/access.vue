@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** Who can sign in (People) and what each role allows (Roles). */
+/** Who can sign in (People), what each role allows (Roles), and service accounts. */
 useHead({ title: 'Access' })
 const tabs = [
   { label: 'People', icon: 'i-lucide-users', to: '/access', exact: true },
   { label: 'Roles', icon: 'i-lucide-shield', to: '/access/roles' },
+  { label: 'Service accounts', icon: 'i-lucide-bot', to: '/access/service-accounts' },
 ]
 </script>
 

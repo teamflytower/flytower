@@ -22,7 +22,7 @@ export function auditKind(action: string): AuditKind {
   if (action === 'server.apply' || action === 'server.properties' || action === 'server.icon') {
     return 'content'
   }
-  if (/^(auth|passkey|recovery|setup|ssh|people|account)\./.test(action)) return 'access'
+  if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
   if (/^(update|runtime|notify|branding|discord|disk)\./.test(action)) return 'system'
   return 'servers'
 }
@@ -45,7 +45,9 @@ export function auditActor(
   action: string,
   user: string | null,
   detail: Record<string, unknown> | null = null,
+  apiKey: string | null = null,
 ): string | null {
+  if (user && apiKey) return `${user} (key ${apiKey})`
   if (user) return user
   if (detail?.via === 'discord') {
     const name = typeof detail.discordName === 'string' && detail.discordName
@@ -139,6 +141,12 @@ export function describeAudit(
     }
     case 'people.removed':
       return `Removed ${str(d.person)}`
+    case 'people.service_created':
+      return `Made the service account ${str(d.person)}${d.role ? ` (${roleText(d)})` : ''}`
+    case 'keys.created':
+      return `Made the API key ${str(d.name)}${d.owner ? ` for ${str(d.owner)}` : ''}${d.destructive ? ', with destructive actions allowed' : ''}`
+    case 'keys.revoked':
+      return `Revoked the API key ${str(d.name)}${d.owner ? ` of ${str(d.owner)}` : ''}`
     case 'people.role_saved': {
       const base = `${d.created ? 'Made' : 'Changed'} the ${str(d.name)} role`
       if (d.created) return base
