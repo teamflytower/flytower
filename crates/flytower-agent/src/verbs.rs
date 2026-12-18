@@ -3,7 +3,8 @@
 //!
 //! Params are strict: unknown keys are refused, so nothing extra reaches root. Results are
 //! checked before they're sent. The shared fixtures in `protocol/fixtures` keep this and the
-//! panel's Zod schemas in step (see `tests/fixtures.rs`).
+//! panel's Zod schemas in step (see `tests/fixtures.rs`), and `tests/schema.rs` checks every
+//! field against `protocol/schema.json`.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
