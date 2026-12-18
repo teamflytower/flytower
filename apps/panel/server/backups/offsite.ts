@@ -532,7 +532,7 @@ async function download(
   let bytes = 0
   try {
     for (;;) {
-      let chunk: ReadableStreamDefaultReadResult<Uint8Array>
+      let chunk: Awaited<ReturnType<typeof reader.read>>
       try {
         chunk = await reader.read()
       } catch (err) {
