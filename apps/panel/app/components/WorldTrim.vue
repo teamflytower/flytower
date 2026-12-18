@@ -4,6 +4,7 @@
  * ones, then a trim after a passkey check: backup, stop, trim, start.
  */
 import type { TrimRules } from '#shared/trim-rules'
+import { describeCron, type SchedulesView } from '#shared/schedules'
 import {
   dimensionName,
   trimTotals,
@@ -20,6 +21,33 @@ const withElevation = useElevation()
 
 const name = computed(() => server.value?.name ?? '')
 const canTrim = computed(() => can('world.manage', name.value))
+const canSchedule = computed(() => canTrim.value && can('schedules.manage', name.value))
+
+// Whether this world is trimmed on a schedule (#304), kept up to date as tasks run.
+const { data: schedules } = useFetch<SchedulesView>(() => `/api/servers/${name.value}/schedules`, {
+  server: false,
+})
+useTopic<SchedulesView>(
+  () => (name.value ? `schedules:${name.value}` : null),
+  (v) => (schedules.value = v),
+)
+const scheduledTrims = computed(() => schedules.value?.tasks.filter((t) => t.kind === 'trim') ?? [])
+const nextTrim = computed(
+  () =>
+    scheduledTrims.value
+      .map((t) => t.nextRunAt)
+      .filter((at): at is string => !!at)
+      .sort()[0],
+)
+const when = (at: string) =>
+  new Date(at).toLocaleString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+const schedulesLink = computed(() => `/servers/${name.value}/settings#schedules`)
 
 const open = ref(false)
 const keepBackup = ref(false)
@@ -159,6 +187,30 @@ async function trim() {
         @click="begin"
       />
     </div>
+    <p
+      v-if="scheduledTrims.length"
+      class="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-muted"
+      data-e2e="trim-scheduled"
+    >
+      <UIcon name="i-lucide-calendar-clock" class="size-4 shrink-0" />
+      <span>
+        Trimmed on a schedule: {{ scheduledTrims.map((t) => describeCron(t.cron)).join(', ')
+        }}<template v-if="nextTrim">, next {{ when(nextTrim) }}</template
+        >.
+      </span>
+      <ULink :to="schedulesLink" class="text-primary">Change</ULink>
+    </p>
+    <p v-else-if="canSchedule" class="mt-3 text-sm text-muted">
+      <ULink
+        :to="`/servers/${name}/settings?addTrim=1#schedules`"
+        class="inline-flex items-center gap-1 text-primary"
+        data-doc="trim.schedule"
+      >
+        <UIcon name="i-lucide-calendar-plus" class="size-4" />
+        Trim on a schedule
+      </ULink>
+      once you're happy with what the preview shows.
+    </p>
     <WorldTrimRules class="mt-5" />
 
     <UModal

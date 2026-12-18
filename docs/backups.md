@@ -1,4 +1,5 @@
 ---
+description: 'Back up a Minecraft world from the panel, on a schedule or before risky changes, choose how many to keep, and restore one in a few clicks.'
 section: Running servers
 order: 11
 panelRoute:

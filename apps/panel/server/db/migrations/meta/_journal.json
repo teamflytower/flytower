@@ -183,6 +183,13 @@
       "when": 1797597875435,
       "tag": "0025_date_time_prefs",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797603721082,
+      "tag": "0026_personal_notifications",
+      "breakpoints": true
     }
   ]
 }

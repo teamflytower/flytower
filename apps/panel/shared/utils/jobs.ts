@@ -78,6 +78,7 @@ export const SPEC_STEPS = [
   'Installing',
   'Saving settings',
   'Starting the server',
+  'Reloading datapacks',
 ] as const
 
 export const WORLD_RESET_STEPS = [
