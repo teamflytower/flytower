@@ -42,6 +42,8 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'keys/index.get.ts': 'signed-in',
   'keys/index.post.ts': 'signed-in',
   'keys/[id].delete.ts': 'signed-in',
+  // MCP needs an API key; each tool is an API call that checks its own permission.
+  'mcp.ts': 'signed-in',
   'jobs/[id].get.ts': 'signed-in',
   'loaders/[id]/minecraft.get.ts': 'signed-in',
   'loaders/[id]/versions.get.ts': 'signed-in',
