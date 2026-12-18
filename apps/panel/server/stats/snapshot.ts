@@ -63,8 +63,6 @@ export const STAT_KEYS = {
   items_used: total('used'),
 } satisfies Record<string, (f: StatsFile) => number>
 
-export type StatKey = keyof typeof STAT_KEYS
-
 /** The kept stats from a parsed stats file; zeroes are left out to keep rows small. */
 export function pickStats(file: unknown): Record<string, number> {
   const f = (file && typeof file === 'object' ? file : {}) as StatsFile

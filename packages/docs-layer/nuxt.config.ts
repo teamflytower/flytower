@@ -21,4 +21,20 @@ const chipIcons = [
 
 export default defineNuxtConfig({
   icon: { clientBundle: { icons: chipIcons } },
+  modules: [
+    // Nuxt adds vue-router's Volar plugin for `<route>` blocks, which neither app uses. Under
+    // Bun's isolated installs vue-tsc can't find it and warns on every typecheck. This hook is
+    // added once every module has run, so it runs after the one that adds the plugin.
+    (_options, nuxt) => {
+      nuxt.hook('modules:done', () => {
+        nuxt.hook('prepare:types', ({ tsConfig }) => {
+          const vue = (tsConfig as { vueCompilerOptions?: { plugins?: unknown[] } })
+            .vueCompilerOptions
+          if (vue?.plugins) {
+            vue.plugins = vue.plugins.filter((p) => p !== 'vue-router/volar/sfc-route-blocks')
+          }
+        })
+      })
+    },
+  ],
 })

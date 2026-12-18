@@ -35,7 +35,6 @@ import {
 import { describeTrim, readTrimRules, sameTrimRules, type TrimRules } from '../../shared/trim-rules'
 import { describeTask, sameTask, toTask, type TaskSpec } from '../../shared/schedules'
 import type { schema } from '../db'
-import { formatBytes } from '../backups/service'
 import { askedFor, contentDir, isContentPath, pathWhen, type Lock, type LockedItem } from './lock'
 
 type ServerRow = typeof schema.servers.$inferSelect
@@ -850,12 +849,4 @@ function planSchedules(input: PlanInput, settings: SettingsChange, changes: Chan
 
 function describeBackups(schedule: string | null, tz: string, keep: number[]) {
   return `${schedule ? `${schedule} (${tz})` : 'off'}, keep ${keep.join('/')}`
-}
-
-/** One line for a person, like "Add Lithium 0.18.0 (12 MB to download)". */
-export function summarise(plan: Plan): string {
-  if (!plan.changes.length) return 'Nothing to change.'
-  const n = plan.changes.length
-  const dl = plan.downloadBytes ? `, ${formatBytes(plan.downloadBytes)} to download` : ''
-  return `${n} change${n === 1 ? '' : 's'}${dl}${plan.restart ? ', then a restart' : ''}.`
 }

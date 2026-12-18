@@ -82,10 +82,6 @@ export interface PublicBranding extends BrandingSettings {
 
 export const NAME_MAX = 40
 
-export function isHex(s: string): boolean {
-  return /^#[0-9a-f]{6}$/i.test(s)
-}
-
 export function normaliseHex(s: string): string | null {
   const t = s.trim().toLowerCase()
   const short = /^#?([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(t)

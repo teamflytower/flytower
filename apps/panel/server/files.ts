@@ -204,15 +204,3 @@ export async function remove(root: string, path: string) {
 /** For audit entries and messages: the path relative to the server folder. */
 export const display = async (root: string, abs: string) =>
   '/' + relative(await realpath(root), abs)
-
-/** True when the first bytes look like text. Used before sending a file to the editor. */
-export async function looksBinary(file: string): Promise<boolean> {
-  const fh = await open(file, 'r')
-  try {
-    const buf = new Uint8Array(8192)
-    const { bytesRead } = await fh.read(buf, 0, buf.length, 0)
-    return buf.subarray(0, bytesRead).includes(0)
-  } finally {
-    await fh.close()
-  }
-}

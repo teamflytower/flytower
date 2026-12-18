@@ -54,8 +54,6 @@ export const BOARDS = [
 
 export type BoardKey = (typeof BOARDS)[number]['key']
 
-export const BOARD_KEYS = BOARDS.map((b) => b.key) as BoardKey[]
-
 export function findBoard(key: string): BoardDef | undefined {
   return BOARDS.find((b) => b.key === key)
 }
