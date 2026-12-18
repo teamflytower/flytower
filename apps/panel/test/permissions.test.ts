@@ -41,7 +41,7 @@ describe('every API route checks a permission', () => {
       return
     }
     if (permission === 'signed-in') {
-      expect(src).toMatch(/require(SignedIn|Permission|ServerPermission)\(event/)
+      expect(src).toMatch(/require(SignedIn|Permission|ServerPermission|KeyOwner)\(event/)
       return
     }
     const serverScoped = file.startsWith('servers/[name]/') && !permission.includes('servers.')

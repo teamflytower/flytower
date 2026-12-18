@@ -38,6 +38,10 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'account/sign-out-everywhere.post.ts': 'signed-in',
   'passkeys/[id].delete.ts': 'signed-in',
   'audit/index.get.ts': 'signed-in',
+  // Your own API keys; someone else's need Manage people (requireKeyOwner).
+  'keys/index.get.ts': 'signed-in',
+  'keys/index.post.ts': 'signed-in',
+  'keys/[id].delete.ts': 'signed-in',
   'jobs/[id].get.ts': 'signed-in',
   'loaders/[id]/minecraft.get.ts': 'signed-in',
   'loaders/[id]/versions.get.ts': 'signed-in',
@@ -71,6 +75,7 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'people/invites/[id].delete.ts': 'people.invite',
   'people/[id]/grants.put.ts': 'people.manage',
   'people/[id].delete.ts': 'people.manage',
+  'people/service-accounts/index.post.ts': 'people.manage',
   'people/roles/index.post.ts': 'roles.manage',
   'people/roles/[id].put.ts': 'roles.manage',
   'people/roles/[id].delete.ts': 'roles.manage',
