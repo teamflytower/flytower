@@ -12,6 +12,18 @@ export default defineEventHandler(async (event) => {
   const { version } = useRuntimeConfig()
   try {
     const ping = await agent('ping', {}, { timeoutMs: 3_000 })
+    // An agent that can't reach systemd can't run servers, so it doesn't count as up. Saying
+    // why lets the updater roll back with a reason people can act on.
+    if (ping.systemdError)
+      return {
+        ok: true as const,
+        version,
+        agent: {
+          ok: false as const,
+          version: ping.agentVersion,
+          problem: `${ping.systemdError}`,
+        },
+      }
     return { ok: true as const, version, agent: { ok: true as const, version: ping.agentVersion } }
   } catch {
     return { ok: true as const, version, agent: { ok: false as const, version: null } }
