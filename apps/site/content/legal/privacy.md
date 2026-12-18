@@ -119,11 +119,10 @@ are sent through Cloudflare.
 ### When you join the waitlist
 
 We are building optional connected services: services we run that a Flytower panel can connect to.
-They are extras: the
-panel stays free and works without them, and your Minecraft servers keep running on your own machine,
-not on ours. The waitlist is how you ask to hear when these services open and to be invited to try
-them. You join it at `https://account.flytower.dev/waitlist`. Joining is optional, it costs nothing,
-and it does not commit you or us to anything.
+They are extras. The panel stays free and works without them, and your Minecraft servers keep running
+on your own machine, not on ours. The waitlist is how you ask to hear when these services open and to
+be invited to try them. You join it at `https://account.flytower.dev/waitlist`. Joining is optional,
+it costs nothing, and it does not commit you or us to anything.
 
 - **What we collect.** Your email address, which of the planned services you ticked as interesting (you
   can tick none), the date you signed up and confirmed, the wording you agreed to, and how many emails
