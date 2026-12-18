@@ -311,13 +311,13 @@ export class SpecService {
   }
 
   /**
-   * What would stop this server moving to another Minecraft version. A locked Modrinth item
-   * with no build for it is enough to say no without a plan; otherwise the plan decides.
+   * What would stop this server moving to another Minecraft version. An asked-for Modrinth
+   * item with no build for it is enough to say no without a plan; otherwise the plan decides.
    */
   async problemsAt(name: string, minecraft: string): Promise<string[]> {
     const spec = await this.currentSpec(name)
     const lock = await readLock(this.deps.serverDir(name))
-    const missing = await missingBuilds(lock, spec.loader.type, minecraft, this.deps.modrinth)
+    const missing = await missingBuilds(lock, spec, minecraft, this.deps.modrinth)
     if (missing?.length) return missing
     const plan = await this.plan(name, { ...spec, loader: { type: spec.loader.type, minecraft } })
     return plan.problems

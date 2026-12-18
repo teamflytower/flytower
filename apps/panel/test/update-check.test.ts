@@ -96,18 +96,27 @@ describe('updateCandidates', () => {
 })
 
 describe('missingBuilds', () => {
-  it('names items with no build on any channel', async () => {
+  it('names asked-for items with no build on any channel, and leaves dependencies alone', async () => {
     const { provider, calls } = bulk({ 'a-hash': { alpha: 'a-v5' } })
-    expect(await missingBuilds(lock(item('a'), item('b')), 'fabric', '26.4', provider)).toEqual([
-      'B has no version for fabric on Minecraft 26.4.',
-    ])
+    const got = await missingBuilds(
+      lock(item('a'), item('b'), item('lib', { requiredBy: ['A'] })),
+      spec([{ modrinth: 'a' }, { modrinth: 'id-b' }]),
+      '26.4',
+      provider,
+    )
+    expect(got).toEqual(['B has no version for fabric on Minecraft 26.4.'])
     expect(calls).toEqual([{ loaders: ['fabric'], minecraft: '26.4' }])
   })
 
   it('is null when an item has no hash to ask with', async () => {
     const { provider } = bulk({})
     expect(
-      await missingBuilds(lock(item('a', { sha512: undefined })), 'fabric', '26.4', provider),
+      await missingBuilds(
+        lock(item('a', { sha512: undefined })),
+        spec([{ modrinth: 'a' }]),
+        '26.4',
+        provider,
+      ),
     ).toBeNull()
   })
 })

@@ -95,20 +95,25 @@ export function lockedModrinth(lock: Lock, except: readonly string[] = []) {
 }
 
 /**
- * The locked Modrinth items with no build at all for another Minecraft version, worded as
- * the plan words it. null when the bulk check can't tell (no bulk source, or an item without
- * a SHA-512), so the full plan has to decide. An empty list only means every Modrinth item
- * has a build: dependencies, pins and other sources still need the plan.
+ * The Modrinth items the spec asks for whose locked file has no build at all for another
+ * Minecraft version, worded as the plan words it. Dependencies are left to the plan, since a
+ * new build may no longer need them. null when the bulk check can't tell (no bulk source, or
+ * an item without a SHA-512), so the full plan has to decide. An empty list only means every
+ * asked-for item has a build: dependencies, pins and other sources still need the plan.
  */
 export async function missingBuilds(
   lock: Lock,
-  loader: LoaderId,
+  spec: ServerSpec,
   minecraft: string,
   modrinth: ContentProvider,
 ): Promise<string[] | null> {
   if (!modrinth.latestByHashes) return null
-  const items = lock.content.filter((l) => l.source === 'modrinth')
+  const asked = new Set(spec.content.flatMap((c) => ('modrinth' in c ? [c.modrinth] : [])))
+  const items = lock.content.filter(
+    (l) => l.source === 'modrinth' && (asked.has(l.projectId) || asked.has(l.slug)),
+  )
   if (items.some((l) => !l.sha512)) return null
+  const loader = spec.loader.type
   const missing: string[] = []
   for (const { loaders, items: group } of byLoaders(items, loader)) {
     const answers = await modrinth.latestByHashes(

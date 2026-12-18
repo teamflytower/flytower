@@ -32,6 +32,8 @@ const CATALOGUE: Record<
     title: string
     versions: string[]
     deps?: string[]
+    /** Dependencies of the builds for other Minecraft versions, when they differ. */
+    depsAt?: Record<string, string[]>
     kind?: 'mod' | 'plugin' | 'datapack'
     /** Versions for Minecraft other than 26.3. */
     other?: Record<string, string[]>
@@ -48,13 +50,21 @@ const CATALOGUE: Record<
   terralith: { title: 'Terralith', versions: ['2.5'], kind: 'datapack' },
   essentials: { title: 'EssentialsX', versions: ['2.21'], kind: 'plugin' },
   voxy: { title: 'Voxy', versions: ['0.2'], clientOnly: true },
+  // Its 26.4 build no longer needs Fabric API, which has no 26.4 build.
+  carpet: {
+    title: 'Carpet',
+    versions: ['1.0'],
+    deps: ['fabric-api'],
+    other: { '26.4': ['2.0'] },
+    depsAt: { '26.4': [] },
+  },
 }
 
 /** What the fake Modrinth was asked, for counting requests. */
 const modrinthCalls: string[] = []
 
 function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
-  const make = (slug: string, version: string): ResolvedContent => {
+  const make = (slug: string, version: string, minecraft = '26.3'): ResolvedContent => {
     const p = CATALOGUE[slug]!
     const kind = p.kind ?? 'mod'
     return {
@@ -72,7 +82,10 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
         value: opts.badHash === slug ? 'f'.repeat(128) : sha512(`${slug}@${version}`),
       },
       size: 100,
-      dependencies: (p.deps ?? []).map((d) => ({ projectId: `id-${d}`, versionId: null })),
+      dependencies: (p.depsAt?.[minecraft] ?? p.deps ?? []).map((d) => ({
+        projectId: `id-${d}`,
+        versionId: null,
+      })),
       incompatible: [],
       ...(p.clientOnly ? { clientOnly: true } : {}),
     }
@@ -117,7 +130,7 @@ function fakeModrinth(opts: { badHash?: string } = {}): ContentProvider {
       const version = ref.version ? ref.version.replace(/^.*@/, '') : versions[0]!
       if (!versions.includes(version))
         throw new ProviderError(`${p.title} has no version "${version}".`)
-      return make(slug, version)
+      return make(slug, version, target.minecraft)
     },
   }
 }
@@ -1048,9 +1061,16 @@ describe('background update check', () => {
     await install(service, spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }))
     expect(await service.problemsAt('survival', '26.4')).toEqual([
       'Chunky has no version for fabric on Minecraft 26.4.',
-      'Fabric API has no version for fabric on Minecraft 26.4.',
     ])
     expect(modrinthCalls).toEqual(['bulk 26.4 any'])
+  })
+
+  it('leaves a dependency with no build to the plan, which may not need it', async () => {
+    const { service, spec } = setup()
+    await install(service, spec({ content: [{ modrinth: 'carpet' }] }))
+    expect(await service.problemsAt('survival', '26.4')).toEqual([])
+    expect(modrinthCalls[0]).toBe('bulk 26.4 any')
+    expect(modrinthCalls).toContain('resolve carpet')
   })
 
   it('lets the plan confirm a Minecraft version every item has a build for', async () => {
