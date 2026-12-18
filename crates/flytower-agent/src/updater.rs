@@ -13,7 +13,7 @@ use crate::safe_fs::{Owner, copy_file, own_dir, read_small, write_atomic};
 use crate::time::iso;
 use crate::verbs::{UpdateRecord, UpdateState};
 
-const DB_FILES: [&str; 3] = ["flytower.db", "flytower.db-wal", "flytower.db-shm"];
+pub(crate) const DB_FILES: [&str; 3] = ["flytower.db", "flytower.db-wal", "flytower.db-shm"];
 
 /// What the panel's `/api/health` says, as far as the updater cares.
 #[derive(Debug, Clone, PartialEq, Eq)]

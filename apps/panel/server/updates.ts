@@ -13,7 +13,30 @@ export interface Release {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
-const API = 'https://api.github.com/repos/teamflytower/flytower/releases?per_page=30'
+// 100, the most GitHub gives at once, so pull request builds and nightlies (releases too) can't
+// push real releases off the page.
+const API = 'https://api.github.com/repos/teamflytower/flytower/releases?per_page=100'
+
+/** A release as GitHub's API lists it, as far as Flytower reads it. */
+export interface GitHubRelease {
+  tag_name: string
+  body: string | null
+  html_url: string
+  published_at: string
+  draft: boolean
+  prerelease?: boolean
+  assets: { name: string }[]
+}
+
+/** Every release GitHub lists, test builds included. */
+export async function fetchReleases(fetchImpl: Fetch = fetch): Promise<GitHubRelease[]> {
+  const res = await fetchImpl(API, {
+    headers: { accept: 'application/vnd.github+json', 'user-agent': 'flytower-panel' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+  return (await res.json()) as GitHubRelease[]
+}
 
 const isPre = (version: string) => version.replace(/^v/, '').includes('-')
 
@@ -32,20 +55,11 @@ export { compareVersions }
 
 /** Signed releases, newest first. Releases from before signing can't be installed. */
 export async function listReleases(fetchImpl: Fetch = fetch): Promise<Release[]> {
-  const res = await fetchImpl(API, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'flytower-panel' },
-    signal: AbortSignal.timeout(15_000),
-  })
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
-  const body = (await res.json()) as {
-    tag_name: string
-    body: string | null
-    html_url: string
-    published_at: string
-    draft: boolean
-    prerelease?: boolean
-    assets: { name: string }[]
-  }[]
+  return releasesFrom(await fetchReleases(fetchImpl))
+}
+
+/** Signed releases from GitHub's list, newest first. */
+export function releasesFrom(body: GitHubRelease[]): Release[] {
   return (
     body
       // Only v tags: the native- tags of 1.2 to 1.4 are retired.
@@ -94,15 +108,20 @@ export function updateChannel(
   return { channel: chosen ?? defaultChannel(current), retired: false }
 }
 
-let cache: { at: number; releases: Release[] } | null = null
+let cache: { at: number; raw: GitHubRelease[] } | null = null
+
+/** GitHub's release list, checked at most hourly (or every `maxAgeMs`). */
+export async function cachedReleases(force = false, maxAgeMs = 60 * 60_000) {
+  if (force || !cache || Date.now() - cache.at > maxAgeMs) {
+    cache = { at: Date.now(), raw: await fetchReleases() }
+  }
+  return cache.raw
+}
 
 /** The newest release on a channel, with GitHub checked at most hourly. */
 export async function newestRelease(
   channel: UpdateChannel,
   force = false,
 ): Promise<Release | null> {
-  if (force || !cache || Date.now() - cache.at > 60 * 60_000) {
-    cache = { at: Date.now(), releases: await listReleases() }
-  }
-  return onChannel(cache.releases, channel)[0] ?? null
+  return onChannel(releasesFrom(await cachedReleases(force)), channel)[0] ?? null
 }

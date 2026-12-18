@@ -3,7 +3,7 @@ import { schema } from '../db'
 import { installedRuntimes, latestTemurin } from '../java-updates'
 import { getSetting } from '../settings'
 import { findMinecraftUpdate, UpdateChecker, type Summaries } from '../update-checks'
-import { compareVersions, newestRelease, updateChannel } from '../updates'
+import { updateChannel } from '../updates'
 import type { ContentUpdates, FlytowerUpdate } from '../../shared/updates'
 
 let checker: UpdateChecker | undefined
@@ -17,12 +17,11 @@ function servers() {
 
 /** What's newer than what's running, on the chosen channel. */
 export async function checkFlytower(force = true): Promise<FlytowerUpdate> {
-  const status = await agent('update.status', {}).catch(() => null)
-  const current = status?.current ?? useRuntimeConfig().version
-  // Only what the System page would offer: betas only on the Beta channel.
+  const { current, experiment } = await updateStatus()
+  // Only what the System page would offer: betas only on the Beta channel, nightlies only on a
+  // nightly, and nothing on a pull request's build.
   const { channel } = updateChannel(getSetting(useDb(), 'update.channel'), current)
-  const newest = await newestRelease(channel, force)
-  const newer = newest && compareVersions(newest.version, current) > 0 ? newest : null
+  const newer = await offeredUpdate(current, experiment, channel, force)
   return {
     current,
     latest: newer && { version: newer.version, prerelease: newer.prerelease, url: newer.url },
@@ -60,7 +59,7 @@ function notifyFound<S extends keyof Summaries>(scope: S, subject: string, summa
       {
         kind: 'update.flytower',
         title: latest
-          ? `Flytower ${latest.version}${latest.prerelease ? ' (beta)' : ''} is out`
+          ? `Flytower ${latest.version}${latest.version.includes('-nightly.') ? ' (nightly)' : latest.prerelease ? ' (beta)' : ''} is out`
           : 'Flytower is up to date',
         detail: latest
           ? `You're on ${current}. Update from System, Updates, which takes a minute and keeps your servers running.`

@@ -2,6 +2,7 @@
 //! verb in the protocol is handled here.
 
 pub mod disk;
+pub mod experiment;
 pub(crate) mod files;
 pub mod router;
 pub mod runtime;
@@ -41,6 +42,7 @@ pub fn system_clock() -> Clock {
 }
 
 /// Everything a handler may touch, from environment variables. Tests swap `exec` for a fake.
+#[derive(Clone)]
 pub struct Context {
     pub version: String,
     pub exec: Arc<dyn Exec>,
@@ -60,6 +62,8 @@ pub struct Context {
     pub releases_url: String,
     /// The key releases are signed with, as a PEM `PUBLIC KEY`; tests use their own.
     pub release_key: String,
+    /// The key test builds (pull requests and nightlies) are signed with; tests use their own.
+    pub test_key: String,
     /// Set while an update, a rollback or a clean-up of old releases runs.
     pub updating: Arc<AtomicBool>,
 }
@@ -98,6 +102,8 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
         Params::UpdateStatus => Ok(update::status(ctx)),
         Params::UpdateInstall(p) => update::install(&p.version, ctx),
         Params::UpdateRollback(p) => update::rollback(&p.version, ctx),
+        Params::UpdateTry(p) => experiment::try_build(&p.build, ctx),
+        Params::UpdateLeave(p) => experiment::leave(&p.version, ctx),
         Params::DiskUsage(p) => Ok(disk::usage(&p.servers, p.system, ctx)),
         Params::DiskVacuumJournal(p) => disk::vacuum_journal(p.max_mb, ctx),
         Params::DiskCleanApt => disk::clean_apt(ctx),

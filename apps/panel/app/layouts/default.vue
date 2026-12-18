@@ -88,6 +88,7 @@ useShortcuts()
 <template>
   <div class="fixed inset-0 flex flex-col overflow-hidden">
     <DiskBanner />
+    <ExperimentBanner />
     <UDashboardGroup class="relative inset-auto min-h-0 flex-1">
       <UDashboardSidebar collapsible :ui="{ footer: 'border-t border-default' }">
         <template #header="{ collapsed }">

@@ -48,6 +48,7 @@ fn answers_in_order_over_a_socket() {
         panel_group: "flytower".into(),
         releases_url: String::new(),
         release_key: String::new(),
+        test_key: String::new(),
         updating: Arc::default(),
     };
     thread::spawn(move || {
@@ -307,6 +308,7 @@ fn says_hello() {
         panel_group: "flytower".into(),
         releases_url: String::new(),
         release_key: String::new(),
+        test_key: String::new(),
         updating: Arc::default(),
     };
     let agent = Agent {

@@ -10,7 +10,7 @@ use flytower_agent::events::UnitEvents;
 use flytower_agent::exec::{Exec, RealExec};
 use flytower_agent::fetch::Curl;
 use flytower_agent::handlers::{Agent, Context, router, server, ssh, system_clock, update};
-use flytower_agent::release::RELEASE_KEY;
+use flytower_agent::release::{RELEASE_KEY, TEST_KEY};
 use flytower_agent::server::{ListenOptions, bind, group_id, serve, user_id};
 use flytower_agent::systemd::{Bus, UnitChanges};
 use flytower_agent::units::Paths;
@@ -42,6 +42,7 @@ fn main() -> ExitCode {
         panel_group: env("FLYTOWER_PANEL_GROUP", "flytower"),
         releases_url: env("FLYTOWER_RELEASES_URL", update::RELEASES),
         release_key: RELEASE_KEY.into(),
+        test_key: TEST_KEY.into(),
         updating: Arc::default(),
     };
     let group = ctx.panel_group.clone();

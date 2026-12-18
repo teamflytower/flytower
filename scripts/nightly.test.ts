@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { assemble, fingerprint, gitIn, migrationNumbers, nextMinor, notesFor } from './nightly.ts'
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+/** A throwaway repository with main holding migrations 0000 and 0001. */
+function repo() {
+  const dir = mkdtempSync(join(tmpdir(), 'nightly-'))
+  dirs.push(dir)
+  const git = gitIn(dir)
+  const run = (...args: string[]) => {
+    const r = git(args)
+    if (r.code !== 0) throw new Error(`git ${args.join(' ')}: ${r.out}`)
+    return r.out
+  }
+  const write = (path: string, text: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  run('init', '-q', '-b', 'main')
+  run('config', 'user.name', 'Test')
+  run('config', 'user.email', 'test@example.com')
+  write('apps/panel/server/db/migrations/0000_init.sql', 'create')
+  write('apps/panel/server/db/migrations/0001_more.sql', 'more')
+  write('README.md', 'one\ntwo\nthree\n')
+  run('add', '-A')
+  run('commit', '-qm', 'main')
+  const main = run('rev-parse', 'HEAD')
+  /** A branch off main that writes `files`. */
+  const branch = (name: string, files: Record<string, string>) => {
+    run('checkout', '-q', '-b', name, main)
+    for (const [p, t] of Object.entries(files)) write(p, t)
+    run('add', '-A')
+    run('commit', '-qm', name)
+    run('checkout', '-q', 'main')
+    return run('rev-parse', name)
+  }
+  return { git, run, main, branch }
+}
+
+const M = 'apps/panel/server/db/migrations'
+
+describe('nightly', () => {
+  it('reads migration numbers', () => {
+    expect(
+      migrationNumbers([`${M}/0027_x.sql`, `${M}/meta/_journal.json`, 'other/0028_y.sql']),
+    ).toEqual(['0027'])
+  })
+
+  it('merges experiment pull requests in number order, skipping clashes and conflicts', () => {
+    const r = repo()
+    const c = (number: number, files: Record<string, string>) => ({
+      number,
+      title: `PR ${number}`,
+      head: r.branch(`pr-${number}`, files),
+      ref: `pr-${number}`,
+    })
+    const candidates = [
+      c(12, { [`${M}/0002_twelve.sql`]: 'twelve', 'a.txt': 'a' }),
+      // Reuses main's 0001.
+      c(13, { [`${M}/0001_thirteen.sql`]: 'thirteen' }),
+      // Same number as #12, which goes first.
+      c(14, { [`${M}/0002_fourteen.sql`]: 'fourteen' }),
+      c(15, { 'README.md': 'one\nTWO\nthree\n' }),
+      // Conflicts with #15 on the same line.
+      c(16, { 'README.md': 'one\nzwei\nthree\n' }),
+    ].reverse()
+    const result = assemble(r.git, r.main, candidates)
+    expect(result.included.map((p) => p.number)).toEqual([12, 15])
+    expect(result.skipped).toEqual([
+      expect.objectContaining({
+        number: 13,
+        reason: 'adds migration 0001, which main already uses',
+      }),
+      expect.objectContaining({
+        number: 14,
+        reason: 'adds migration 0002, which #12 already uses',
+      }),
+      expect.objectContaining({
+        number: 16,
+        reason: "doesn't merge cleanly with main and the pull requests before it",
+      }),
+    ])
+    // The tree has #12 and #15, and no merge left half done.
+    expect(r.run('status', '--porcelain')).toBe('')
+    expect(r.run('show', 'HEAD:README.md')).toBe('one\nTWO\nthree')
+    expect(r.run('show', 'HEAD:a.txt')).toBe('a')
+  })
+
+  it('works out the version and fingerprint', () => {
+    expect(nextMinor(['v1.5.0', 'v1.5.2', 'v1.6.0-beta.1', 'v1.10.0-beta.1', 'pr-3', ''])).toBe(
+      '1.6.0',
+    )
+    expect(nextMinor([])).toBe('0.1.0')
+    expect(
+      fingerprint('m', [
+        { number: 9, head: 'b' },
+        { number: 3, head: 'a' },
+      ]),
+    ).toBe('m 3:a 9:b')
+  })
+
+  it('writes notes the panel can read', () => {
+    const notes = notesFor(
+      '2026-12-18',
+      '1.6.0-nightly.20261218.4',
+      'abcdef1234',
+      'abcdef1234 12:x',
+      {
+        included: [{ number: 12, title: 'Twelve', head: 'x' }],
+        skipped: [
+          { number: 13, title: 'Thirteen', head: 'y', reason: "doesn't merge cleanly with main" },
+        ],
+      },
+      'teamflytower/flytower',
+    )
+    expect(notes).toContain('- [#12](https://github.com/teamflytower/flytower/pull/12) Twelve')
+    expect(notes).toContain("Thirteen: doesn't merge cleanly with main")
+    const note = JSON.parse(notes.match(/<!-- flytower-build (\{.*\}) -->/)![1]!)
+    expect(note.included[0].number).toBe(12)
+    expect(note.skipped[0]).toEqual({
+      number: 13,
+      title: 'Thirteen',
+      reason: "doesn't merge cleanly with main",
+    })
+    expect(notes).toContain(`"fingerprint":${JSON.stringify('abcdef1234 12:x')}`)
+  })
+})

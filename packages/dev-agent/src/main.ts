@@ -139,6 +139,15 @@ const fakeUpdate = (to: string, manual: boolean) => {
   return { started: true as const }
 }
 
+// A pretend test build, from FLYTOWER_DEV_EXPERIMENT (a tag like pr-116) or update.try.
+let fakeExperiment: Result<'update.status'>['experiment'] = (() => {
+  const build = process.env.FLYTOWER_DEV_EXPERIMENT
+  const pr = build && /^pr-(\d+)$/.exec(build)
+  return pr
+    ? { build, version: `0.1.0-pr.${pr[1]}.1`, from: '0.0.0-dev', since: new Date().toISOString() }
+    : null
+})()
+
 // Pretend system folders, so System, Disk has something to split up and clean.
 const MB = 1024 * 1024
 const fakeSystem = { java: 190 * MB, flytower: 240 * MB, logs: 610 * MB, temp: 85 * MB }
@@ -153,12 +162,47 @@ const handlers: Handlers = {
     subscriptions: [],
   }),
   'update.status': async () => ({
-    current: '0.0.0-dev',
-    releases: ['0.0.0-dev'],
+    current: fakeExperiment?.version ?? '0.0.0-dev',
+    releases: ['0.0.0-dev', ...(fakeExperiment ? [fakeExperiment.version] : [])],
     last: lastUpdate,
+    experiment: fakeExperiment,
   }),
   'update.install': async ({ version }) => fakeUpdate(version, false),
   'update.rollback': async ({ version }) => fakeUpdate(version, true),
+  // Test builds switch straight away, so the banner and System, Updates can be seen.
+  'update.try': async ({ build }) => {
+    const pr = /^pr-(\d+)$/.exec(build)
+    const version = pr
+      ? `0.1.0-pr.${pr[1]}.1`
+      : `0.1.0-nightly.${build.slice('nightly-'.length).replaceAll('-', '')}.1`
+    fakeExperiment = {
+      build,
+      version,
+      from: fakeExperiment?.from ?? '0.0.0-dev',
+      since: fakeExperiment?.since ?? new Date().toISOString(),
+    }
+    lastUpdate = {
+      state: 'succeeded',
+      from: '0.0.0-dev',
+      to: version,
+      reason: null,
+      at: new Date().toISOString(),
+      manual: false,
+    }
+    return { started: true as const }
+  },
+  'update.leave': async ({ version }) => {
+    fakeExperiment = null
+    lastUpdate = {
+      state: 'succeeded',
+      from: '0.0.0-dev',
+      to: version,
+      reason: null,
+      at: new Date().toISOString(),
+      manual: true,
+    }
+    return { started: true as const }
+  },
   'service.status': async ({ server }) => {
     const r = run(server)
     return {

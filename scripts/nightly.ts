@@ -1,0 +1,262 @@
+/**
+ * Assembles the nightly build (#117): main, with every open pull request labelled `experiment`
+ * merged in, in number order. A pull request is left out if it adds a migration whose number
+ * main or an earlier pull request in the build already uses, or if it doesn't merge cleanly.
+ *
+ *   bun scripts/nightly.ts plan      # in a checkout of main: merge, write nightly/ and outputs
+ *   bun scripts/nightly.ts comment   # tell each left-out pull request why, once per head commit
+ *
+ * `plan` skips the night (output build=false) when there are no experiment pull requests, or
+ * when main and every pull request's head are as they were in the last nightly. FORCE=true
+ * builds anyway. Needs GH_TOKEN and GITHUB_REPOSITORY; writes to GITHUB_OUTPUT when set.
+ */
+import { appendFileSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const LABEL = 'experiment'
+const MIGRATIONS = 'apps/panel/server/db/migrations'
+const OUT = 'nightly'
+
+export interface Candidate {
+  number: number
+  title: string
+  head: string
+  /** What to merge: a ref holding the pull request's head. */
+  ref: string
+}
+
+export interface Skipped {
+  number: number
+  title: string
+  head: string
+  reason: string
+}
+
+export interface Assembled {
+  included: { number: number; title: string; head: string }[]
+  skipped: Skipped[]
+}
+
+/** Runs git in `cwd`; returns its exit code and output rather than throwing. */
+export type Git = (args: string[]) => { code: number; out: string }
+
+export function gitIn(cwd: string): Git {
+  return (args) => {
+    const r = Bun.spawnSync(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' })
+    return { code: r.exitCode, out: (r.stdout.toString() + r.stderr.toString()).trim() }
+  }
+}
+
+/** Migration numbers (the 4 digits that start each file name) among some paths. */
+export function migrationNumbers(paths: string[]): string[] {
+  return paths
+    .filter((p) => p.startsWith(`${MIGRATIONS}/`) && p.endsWith('.sql'))
+    .map((p) => p.slice(MIGRATIONS.length + 1).match(/^(\d{4})_/)?.[1])
+    .filter((n): n is string => !!n)
+}
+
+/**
+ * Merges each candidate into HEAD (main) in turn. `base` is main's commit, which each pull
+ * request's added migrations are measured from.
+ */
+export function assemble(git: Git, base: string, candidates: Candidate[]): Assembled {
+  const lines = (r: { out: string }) => r.out.split('\n').filter(Boolean)
+  // Migration numbers taken, and by whom ("main" or "#12").
+  const taken = new Map<string, string>()
+  for (const n of migrationNumbers(lines(git(['ls-tree', '-r', '--name-only', base, MIGRATIONS]))))
+    taken.set(n, 'main')
+  const result: Assembled = { included: [], skipped: [] }
+  for (const c of [...candidates].sort((a, b) => a.number - b.number)) {
+    const skip = (reason: string) => result.skipped.push({ ...pick(c), reason })
+    const added = migrationNumbers(
+      lines(
+        git(['diff', '--name-only', '--diff-filter=A', `${base}...${c.ref}`, '--', MIGRATIONS]),
+      ),
+    )
+    const clash = added.find((n) => taken.has(n))
+    if (clash) {
+      skip(`adds migration ${clash}, which ${taken.get(clash)} already uses`)
+      continue
+    }
+    const merged = git([
+      'merge',
+      '--no-ff',
+      '--no-edit',
+      '-m',
+      `Nightly: #${c.number} ${c.title}`,
+      c.ref,
+    ])
+    if (merged.code !== 0) {
+      git(['merge', '--abort'])
+      skip(
+        result.included.length
+          ? "doesn't merge cleanly with main and the pull requests before it"
+          : "doesn't merge cleanly with main",
+      )
+      continue
+    }
+    for (const n of added) taken.set(n, `#${c.number}`)
+    result.included.push(pick(c))
+  }
+  return result
+}
+
+const pick = (c: Candidate) => ({ number: c.number, title: c.title, head: c.head })
+
+/** What makes tonight's build the same as the last: main and each pull request's head. */
+export function fingerprint(main: string, candidates: { number: number; head: string }[]): string {
+  return [
+    main,
+    ...[...candidates].sort((a, b) => a.number - b.number).map((c) => `${c.number}:${c.head}`),
+  ].join(' ')
+}
+
+/** The next minor after the newest stable release, as pull request builds use: 1.5.2 gives 1.6.0. */
+export function nextMinor(tags: string[]): string {
+  const stable = tags
+    .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
+    .map((t) => t.slice(1).split('.').map(Number) as [number, number, number])
+    .sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2])[0]
+  return stable ? `${stable[0]}.${stable[1] + 1}.0` : '0.1.0'
+}
+
+/** The release text: what's in it, what was left out, and a note for the panel. */
+export function notesFor(
+  date: string,
+  version: string,
+  main: string,
+  print: string,
+  a: Assembled,
+  repo: string,
+): string {
+  const pr = (n: number) => `[#${n}](https://github.com/${repo}/pull/${n})`
+  const note = {
+    head: main,
+    fingerprint: print,
+    included: a.included,
+    skipped: a.skipped.map(({ number, title, reason }) => ({ number, title, reason })),
+  }
+  return [
+    `Nightly build of ${date}, version \`${version}\`: main at ${main.slice(0, 7)} with every open pull request labelled \`${LABEL}\`. **Not a release**: for trying upcoming features together.`,
+    '',
+    'Join it from System, Updates in the panel (switch on Experiments, then choose the Nightly channel). Leaving puts the panel database back as it was before joining.',
+    '',
+    '### In this build',
+    ...(a.included.length
+      ? a.included.map((p) => `- ${pr(p.number)} ${p.title}`)
+      : ['- Nothing but main.']),
+    ...(a.skipped.length
+      ? ['', '### Left out', ...a.skipped.map((p) => `- ${pr(p.number)} ${p.title}: ${p.reason}`)]
+      : []),
+    '',
+    `<!-- flytower-build ${JSON.stringify(note)} -->`,
+  ].join('\n')
+}
+
+// ---------------------------------------------------------------- GitHub, for the workflow
+
+async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const repo = process.env.GITHUB_REPOSITORY
+  const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+    ...init,
+    headers: {
+      accept: 'application/vnd.github+json',
+      authorization: `Bearer ${process.env.GH_TOKEN}`,
+      'user-agent': 'flytower-nightly',
+      ...init.headers,
+    },
+  })
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} for ${path}: ${await res.text()}`)
+  return (await res.json()) as T
+}
+
+interface Pull {
+  number: number
+  title: string
+  labels: { name: string }[]
+  head: { sha: string; repo: { full_name: string } | null }
+}
+
+function output(name: string, value: string) {
+  const file = process.env.GITHUB_OUTPUT
+  if (file) appendFileSync(file, `${name}=${value}\n`)
+  console.log(`${name}=${value}`)
+}
+
+async function plan() {
+  const repo = process.env.GITHUB_REPOSITORY!
+  const git = gitIn(process.cwd())
+  const main = git(['rev-parse', 'HEAD']).out
+  const pulls = (await github<Pull[]>('/pulls?state=open&per_page=100'))
+    .filter((p) => p.labels.some((l) => l.name === LABEL))
+    // Forks don't get built: their code isn't signed with the test-build key.
+    .filter((p) => p.head.repo?.full_name === repo)
+  if (!pulls.length && process.env.FORCE !== 'true') {
+    console.log(`No open pull requests are labelled ${LABEL}; no nightly tonight.`)
+    return output('build', 'false')
+  }
+  const print = fingerprint(
+    main,
+    pulls.map((p) => ({ number: p.number, head: p.head.sha })),
+  )
+  const releases =
+    await github<{ tag_name: string; body: string | null }[]>('/releases?per_page=100')
+  const last = releases
+    .filter((r) => /^nightly-\d{4}-\d{2}-\d{2}$/.test(r.tag_name))
+    .sort((a, b) => b.tag_name.localeCompare(a.tag_name))[0]
+  if (
+    last?.body?.includes(`"fingerprint":${JSON.stringify(print)}`) &&
+    process.env.FORCE !== 'true'
+  ) {
+    console.log(`Nothing has changed since ${last.tag_name}; no nightly tonight.`)
+    return output('build', 'false')
+  }
+  const candidates: Candidate[] = []
+  for (const p of pulls) {
+    const ref = `refs/nightly/${p.number}`
+    const r = git(['fetch', '--no-tags', 'origin', `+refs/pull/${p.number}/head:${ref}`])
+    if (r.code !== 0) throw new Error(`can't fetch #${p.number}: ${r.out}`)
+    candidates.push({ number: p.number, title: p.title, head: p.head.sha, ref })
+  }
+  const assembled = assemble(git, main, candidates)
+  const date = new Date().toISOString().slice(0, 10)
+  const version = `${nextMinor(git(['tag', '-l', 'v*']).out.split('\n'))}-nightly.${date.replaceAll('-', '')}.${process.env.GITHUB_RUN_NUMBER ?? '0'}`
+  mkdirSync(OUT, { recursive: true })
+  writeFileSync(join(OUT, 'notes.md'), notesFor(date, version, main, print, assembled, repo))
+  writeFileSync(join(OUT, 'result.json'), JSON.stringify(assembled, null, 2))
+  console.log(readFileSync(join(OUT, 'notes.md'), 'utf8'))
+  output('build', 'true')
+  output('version', version)
+  output('tag', `nightly-${date}`)
+}
+
+/** Tells each left-out pull request why, unless it was already told for this head commit. */
+async function comment() {
+  const { skipped } = JSON.parse(readFileSync(join(OUT, 'result.json'), 'utf8')) as Assembled
+  for (const s of skipped) {
+    const marker = `<!-- flytower-nightly-skip ${s.head} -->`
+    const comments = await github<{ body: string }[]>(`/issues/${s.number}/comments?per_page=100`)
+    if (comments.some((c) => c.body.includes(marker))) continue
+    const body = [
+      marker,
+      `This pull request was left out of tonight's nightly build: it ${s.reason}.`,
+      '',
+      `Bring it up to date with main (or renumber its migration) and it goes back into the next nightly. Labelled \`${LABEL}\` pull requests are merged in number order.`,
+      '',
+      '---',
+      '_Posted by the Nightly workflow_',
+    ].join('\n')
+    await github(`/issues/${s.number}/comments`, { method: 'POST', body: JSON.stringify({ body }) })
+    console.log(`Told #${s.number} why it was left out.`)
+  }
+}
+
+if (import.meta.main) {
+  const mode = process.argv[2]
+  if (mode === 'plan') await plan()
+  else if (mode === 'comment') await comment()
+  else {
+    console.error('usage: bun scripts/nightly.ts plan|comment')
+    process.exit(2)
+  }
+}
