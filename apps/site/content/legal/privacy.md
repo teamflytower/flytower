@@ -223,17 +223,14 @@ to us, privately, and nothing else. Sending feedback does not switch telemetry o
 A report sent to us contains:
 
 - what you wrote: the kind of report, a title and your description;
-- the diagnostics you left switched on, which you can read and edit before sending. The panel removes
-  domains, IP addresses, email addresses, secrets, player names and server names from them first. The
+- the diagnostics you left switched on, which you can read and edit before sending. The panel removes domains, IP addresses, email addresses, secrets, player names, panel account names, server names and the folder names in file paths from them first. The
   fields are listed in the Flytower documentation;
 - any screenshots you attach, and your email address if you give one so we can reply;
 - the Flytower version and the page you were on.
 
 We use it to understand and fix the problem or consider the idea, and to reply if you asked us to. The
 basis is your consent, given by sending the report. We may copy a report into a public GitHub issue, but
-we leave out your email address and screenshots when we do. To stop abuse we count reports per IP
-address and per panel, using a random identifier the panel makes for this alone; we do not keep the IP
-address with the report.
+we leave out your email address and screenshots when we do. To stop abuse we count reports per IP address and per panel, using a random identifier the panel makes for this alone. The basis for this is our legitimate interest in keeping the form free of abuse. The counts are kept for 24 hours, and we never store the IP address with the report.
 
 ### When you switch on telemetry
 
@@ -248,8 +245,7 @@ System, Settings, Telemetry, and they can switch it off at any time. There are t
   message and stack trace, the page or task it happened in, and the version, with the same details
   removed as for feedback.
 
-Telemetry never includes the names of servers, people or players, domains, IP addresses, lists of mods
-or plugins, or anything typed into the panel. Each panel sends under a random identifier that is not
+Telemetry is designed never to include the names of servers, people or players, domains, IP addresses, lists of mods or plugins, or anything typed into the panel. Each send reaches us from your server's IP address. We use it only to limit how often one address can send, on the basis of our legitimate interest in keeping the service free of abuse, keep it for no more than 24 hours for that, and never store it with the telemetry. Each panel sends under a random identifier that is not
 linked to any account or to the feedback identifier. The panel shows you exactly what it sends, and the
 Flytower documentation lists every field.
 
@@ -325,6 +321,7 @@ that applies to a particular provider.
 | Feedback sent from the panel                  | 90 days after we close the report. Screenshots are deleted when the report is closed or copied to GitHub.                            |
 | Telemetry error reports                       | 90 days, or until the panel owner asks us to delete them.                                                                            |
 | Telemetry usage statistics                    | 90 days, as totals that do not identify a panel.                                                                                     |
+| Abuse counts for feedback and telemetry       | 24 hours, including the IP address they are counted against.                                                                         |
 | Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
 | Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
 | Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
@@ -394,8 +391,7 @@ designed, so that you can make your own privacy decisions when you run it.
 - **Telemetry is off unless you switch it on.** Out of the box, the software sends us no usage
   statistics, error reports, server names, player names or any other data about you or your server.
   If you switch telemetry on, it sends only what is described under
-  [When you switch on telemetry](#when-you-switch-on-telemetry), and never player data, so switching it
-  on does not change what you need to tell your players.
+  [When you switch on telemetry](#when-you-switch-on-telemetry), which is designed to include no player data, so switching it on should not change what you need to tell your players.
 - **Feedback is your choice, one report at a time.** A report reaches us only if someone with
   permission presses Send to Flytower, or submits it on GitHub themselves.
 - **Your data stays with you.** Accounts, passkeys, player lists, logs, backups and settings are stored
