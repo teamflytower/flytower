@@ -11,7 +11,7 @@ A web panel for running Minecraft: Java Edition servers on a VPS you rent. You i
 
 ## Is it free?
 
-Yes. Flytower is free software under the [AGPL-3.0](https://github.com/teamflytower/flytower/blob/main/LICENSE), with no paid tier, no ads in the panel and no telemetry. It's paid for by [sponsors](/sponsor). You do pay your hosting company for the VPS.
+Yes. Flytower is free software under the [AGPL-3.0](https://github.com/teamflytower/flytower/blob/main/LICENSE), with no paid tier, no ads in the panel and no telemetry unless you switch it on. It's paid for by [sponsors](/sponsor). You do pay your hosting company for the VPS.
 
 ## What do I need?
 
