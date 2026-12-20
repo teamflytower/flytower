@@ -119,9 +119,7 @@ async function closeKeys() {
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Service accounts</h2>
           <p class="mt-1 text-sm text-muted">
-            For scripts, bots and AI assistants that aren't tied to one person. They have roles like
-            anyone else, never sign in, and act only through their API keys. Everything they do
-            shows in Activity under their name.
+            For scripts, bots and AI assistants. They never sign in and act only through API keys.
             <HelpLink to="api-keys#service-accounts" />
           </p>
         </div>
@@ -208,10 +206,7 @@ async function closeKeys() {
           <UFormField label="On">
             <USelect v-model="newAccount.scope" :items="scopeItems" class="w-full" />
           </UFormField>
-          <p class="text-xs text-muted">
-            You can only give it access you have yourself. Then make it a key. Making it asks for
-            your passkey.
-          </p>
+          <p class="text-xs text-muted">Only access you have yourself. Then make it a key.</p>
           <div class="flex justify-end gap-2">
             <UButton label="Cancel" color="neutral" variant="ghost" @click="making = false" />
             <UButton
@@ -253,9 +248,7 @@ async function closeKeys() {
             size="sm"
             @click="rows.push({ roleId: 'viewer', scope: '*' })"
           />
-          <p class="text-xs text-muted">
-            Its keys follow straight away. Saving asks for your passkey.
-          </p>
+          <p class="text-xs text-muted">Its keys follow straight away.</p>
           <div class="flex justify-end gap-2">
             <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = null" />
             <UButton type="submit" label="Save" :loading="busy" />

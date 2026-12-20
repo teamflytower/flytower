@@ -84,9 +84,7 @@ function putBack(uuid: string) {
   <section v-if="server" class="rounded-lg border border-default p-5" data-e2e="stats-settings">
     <h2 class="font-display text-lg tracking-wide uppercase">Player stats</h2>
     <p class="mt-1 text-sm text-muted">
-      Flytower keeps when each player joins and leaves, and once a day a short list of their stats
-      (deaths, kills, distance travelled, blocks mined and so on) from the files Minecraft already
-      writes. Only people who can see this server in the panel can see them.
+      Visits and daily stats for each player, from Minecraft's own files.
     </p>
     <USwitch
       class="mt-4"
@@ -94,7 +92,7 @@ function putBack(uuid: string) {
       :loading="saving"
       :disabled="saving"
       label="Keep player stats"
-      description="Off, nothing new is kept. What's already kept stays."
+      description="Off stops collecting."
       data-e2e="stats-enabled"
       @update:model-value="(v: boolean) => setEnabled(v)"
     />
@@ -102,8 +100,7 @@ function putBack(uuid: string) {
     <div class="mt-5">
       <h3 class="text-sm font-medium">Left out</h3>
       <p class="mt-1 text-sm text-muted">
-        Players who would rather not be counted. Leaving someone out deletes what was kept about
-        them on this server.
+        Players who'd rather not be counted. Their stats are deleted.
       </p>
       <ul
         v-if="leftOut.length"

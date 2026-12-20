@@ -151,7 +151,7 @@ onMounted(() => {
   <div v-if="server" class="mx-auto w-full max-w-5xl space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-sm text-muted">
-        The whole server as one document. Edit it, review what would change, then apply.
+        The whole server as YAML.
         <a
           href="/schema/server-v1.json"
           target="_blank"

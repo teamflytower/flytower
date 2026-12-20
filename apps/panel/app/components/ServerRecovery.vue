@@ -24,8 +24,7 @@ async function set(on: boolean) {
   <section v-if="server" class="rounded-lg border border-default p-5">
     <h2 class="font-display text-lg tracking-wide uppercase">Crashes</h2>
     <p class="mt-1 text-sm text-muted">
-      A crashed server is restarted after 15 seconds. After three crashes in ten minutes it is left
-      stopped until you start it again, so it doesn't crash forever.
+      Restarts after a crash. Three crashes in ten minutes leaves it stopped.
       <HelpLink to="crashes#crash-loops" />
     </p>
     <USwitch
@@ -34,7 +33,7 @@ async function set(on: boolean) {
       :loading="saving"
       :disabled="saving"
       label="Restart it when it stops responding"
-      description="When the console hasn't answered for five minutes but the server is still running, restart it once. Off, you're only told."
+      description="Restart once if the console is silent for five minutes."
       data-e2e="restart-unresponsive"
       @update:model-value="(v: boolean) => set(v)"
     />

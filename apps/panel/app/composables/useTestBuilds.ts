@@ -63,8 +63,7 @@ export function useTestBuilds() {
     if (!quiet) {
       const ok = await confirm.open({
         title: `Try ${what}?`,
-        description:
-          'A test build, not a release: it may have rough edges, and its changes may never ship as they are.',
+        description: 'A test build. It may have rough edges.',
         confirmLabel: 'Try it',
         points: [
           trying

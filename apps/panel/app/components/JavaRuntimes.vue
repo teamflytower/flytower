@@ -58,9 +58,7 @@ const lastRun = computed(() => updates.value?.lastRunAt ?? null)
       </div>
     </template>
     <div class="space-y-3 text-sm">
-      <p v-if="!runtimes.length" class="text-muted">
-        No Java installed yet. Flytower installs the right one when you create a server.
-      </p>
+      <p v-if="!runtimes.length" class="text-muted">None yet. Installed with your first server.</p>
       <ul v-else class="divide-y divide-default">
         <li
           v-for="r in runtimes"

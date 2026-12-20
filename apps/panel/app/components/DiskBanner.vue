@@ -21,7 +21,7 @@ const free = computed(() =>
     variant="solid"
     icon="i-lucide-hard-drive"
     :title="`The disk is ${Math.round(data.percent ?? 0)}% full${free ? `, with ${free} left` : ''}`"
-    description="Scheduled backups are paused until there's more room. If the disk fills up, a server can corrupt its world while saving."
+    description="Scheduled backups are paused. A full disk can corrupt worlds."
     :actions="
       route.path === '/system'
         ? []

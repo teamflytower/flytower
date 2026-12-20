@@ -99,8 +99,8 @@ async function save() {
 
     <template v-else-if="data && !editing">
       <p class="text-muted">
-        Members of these Discord roles can use the staff commands with the same access as the
-        Flytower role. Everyone else can use <code>/status</code> and <code>/players</code>.
+        These roles get staff commands with that Flytower role's access. Everyone else gets
+        <code>/status</code> and <code>/players</code>.
       </p>
       <ul v-if="data.mappings.length" class="space-y-1" data-e2e="discord-role-list">
         <li v-for="(m, n) in data.mappings" :key="n">
@@ -116,9 +116,8 @@ async function save() {
 
     <form v-else-if="data" class="space-y-3" @submit.prevent="save">
       <p class="text-muted">
-        To find a role's ID, turn on Developer Mode in Discord (User Settings, Advanced), then
-        right-click the role in Server Settings, Roles, and choose Copy Role ID. Owner can't be
-        given out through Discord.
+        Turn on Developer Mode in Discord, then right-click a role and Copy Role ID. Owner can't be
+        given this way.
       </p>
       <div
         v-for="(r, n) in rows"

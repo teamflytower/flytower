@@ -135,7 +135,7 @@ async function copyEndpoint() {
         variant="subtle"
         icon="i-lucide-triangle-alert"
         title="This panel has no domain"
-        description="Discord only sends commands to an https address, so give the panel a domain first."
+        description="Discord needs https. Give the panel a domain first."
       />
       <form class="flex flex-wrap items-end gap-2" @submit.prevent="connect">
         <UFormField label="Bot token" class="min-w-0 flex-1" data-doc="discord.token">
@@ -156,9 +156,7 @@ async function copyEndpoint() {
           :loading="busy === 'connect'"
         />
       </form>
-      <p class="text-xs text-muted">
-        The token is stored encrypted and never shown again. You're asked for your passkey.
-      </p>
+      <p class="text-xs text-muted">Stored encrypted, never shown again.</p>
     </div>
 
     <div v-else-if="discord && discord.connected" class="space-y-4 text-sm">

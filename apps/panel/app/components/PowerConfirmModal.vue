@@ -8,7 +8,7 @@ const stop = computed(() => props.action === 'stop')
 <template>
   <UModal
     :title="stop ? `Stop ${displayName}?` : `Restart ${displayName}?`"
-    description="Anyone playing will be disconnected. The world is saved first."
+    description="Players will be disconnected."
     :close="false"
     @update:open="(v) => !v && emit('close', false)"
   >

@@ -88,7 +88,7 @@ function rowMenu(e: ServerEvent) {
       v-if="events.length === 0"
       icon="i-lucide-shield-check"
       title="No crashes in the last 30 days"
-      description="Crashes, crash loops and times the server stopped responding are listed here."
+      description="Crashes and hangs show here."
     />
     <ul v-else class="divide-y divide-default rounded-lg border border-default">
       <ActionTarget

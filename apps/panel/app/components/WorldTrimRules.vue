@@ -156,18 +156,14 @@ const useDefaults = () => (draft.value = { ...clone(DEFAULT_TRIM), areas: draft.
     <div>
       <h3 class="text-sm font-semibold">What trimming keeps</h3>
       <p class="mt-1 text-sm text-muted">
-        A chunk is removed only when every rule agrees it can go. Distances are in chunks (16
-        blocks), measured as squares. These rules are also in the server's YAML, under
+        A chunk goes only when every rule agrees. Distances are in chunks. YAML:
         <code>world.trim</code>.
       </p>
     </div>
 
     <fieldset :disabled="!canEdit || saving" class="space-y-4">
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <UFormField
-          label="Time spent (minutes)"
-          help="Keep chunks players have been in for at least this long, in total."
-        >
+        <UFormField label="Time spent (minutes)" help="Keep chunks with this much playtime.">
           <UInputNumber
             v-model="draft.inhabitedMinutes"
             :min="0"
@@ -186,10 +182,7 @@ const useDefaults = () => (draft.value = { ...clone(DEFAULT_TRIM), areas: draft.
         >
           <UInputNumber v-model="draft.playerRadius" :min="0" :max="64" class="w-full" />
         </UFormField>
-        <UFormField
-          label="Buffer"
-          help="Chunks kept round every kept chunk, so builds have no seam."
-        >
+        <UFormField label="Buffer" help="Padding round kept chunks.">
           <UInputNumber v-model="draft.buffer" :min="0" :max="16" class="w-full" />
         </UFormField>
         <UFormField label="End island" help="Chunks kept round 0,0 in the End.">
@@ -201,7 +194,7 @@ const useDefaults = () => (draft.value = { ...clone(DEFAULT_TRIM), areas: draft.
         <USwitch
           v-model="draft.unfinished"
           label="Remove half-generated chunks"
-          description="Chunks the game started but never finished, wherever they are."
+          description="Half-generated chunks."
         />
         <USwitch
           v-model="draft.border"
@@ -231,8 +224,7 @@ const useDefaults = () => (draft.value = { ...clone(DEFAULT_TRIM), areas: draft.
           <div>
             <p class="text-sm font-medium">Protected areas</p>
             <p class="text-xs text-muted">
-              Always kept, whatever the rules say. Use two opposite corners, in block coordinates
-              (press F3 in game to see them).
+              Always kept. Two opposite corners, in block coordinates (F3).
             </p>
           </div>
           <UButton

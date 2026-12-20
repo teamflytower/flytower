@@ -120,7 +120,7 @@ const playerMenu = (player: { name: string; uuid: string }, list: PlayerList) =>
         variant="subtle"
         icon="i-lucide-info"
         title="The server is stopped"
-        description="Changes are saved to its files and take effect when it starts."
+        description="Applies when it starts."
       />
       <UAlert
         v-if="!data.onlineMode"
@@ -128,7 +128,7 @@ const playerMenu = (player: { name: string; uuid: string }, list: PlayerList) =>
         variant="subtle"
         icon="i-lucide-shield-alert"
         title="Online mode is off"
-        description="Accounts aren't checked with Mojang, so anyone can join with any name. The whitelist matters more than usual."
+        description="Anyone can join with any name."
       />
 
       <section v-if="data.running" class="rounded-lg border border-default p-5">

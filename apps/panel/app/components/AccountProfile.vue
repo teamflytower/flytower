@@ -85,7 +85,6 @@ async function saveDateTime(change: Partial<DateTimePrefs>) {
       <fieldset class="space-y-3" data-e2e="date-time">
         <legend class="text-sm font-medium">Date and time</legend>
         <p class="text-sm text-muted">
-          Used everywhere in the panel, also saved for you.
           <span class="text-default" data-e2e="date-time-example">Now: {{ example }}</span>
         </p>
         <div class="grid gap-3 sm:grid-cols-3">

@@ -57,9 +57,7 @@ const useCode = () =>
 
     <template v-else>
       <h1 class="text-lg font-semibold">Use a recovery code</h1>
-      <p class="mt-1 text-sm text-muted">
-        The code stops working once used. You'll add a new passkey straight after.
-      </p>
+      <p class="mt-1 text-sm text-muted">Each code works once.</p>
       <UForm :state="{ code }" class="mt-6 space-y-4" @submit="useCode">
         <UFormField label="Recovery code" name="code">
           <UInput v-model="code" autocomplete="off" autofocus class="w-full font-mono" />

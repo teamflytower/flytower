@@ -62,8 +62,7 @@ const when = (at: string) => formatDateTime(at)
         <div>
           <h2 class="font-medium">Experiments</h2>
           <p class="text-sm text-muted">
-            Try features before they're released: one pull request at a time, or the Nightly
-            channel, which has them all.
+            Try unreleased features, one pull request or all of them nightly.
           </p>
         </div>
         <USwitch
@@ -95,8 +94,8 @@ const when = (at: string) => formatDateTime(at)
             }}{{ running.from ? `, since ${when(running.since!)}, from ${running.from}` : '' }}.
             {{
               running.from
-                ? `Going back installs ${data.backTo.version ?? `the newest ${data.backTo.channel} release`} and puts the database back as it was then.`
-                : 'Installed by hand, so there is no copy of the database to go back to.'
+                ? `Going back installs ${data.backTo.version ?? `the newest ${data.backTo.channel} release`} and restores the database.`
+                : 'No database copy to go back to.'
             }}
           </p>
         </div>
@@ -201,13 +200,10 @@ const when = (at: string) => formatDateTime(at)
               {{ data.nightly.skipped.map((p) => `#${p.number} (${p.reason})`).join(', ') }}.
             </template>
           </p>
-          <p class="text-xs text-muted">Choose Nightly as the update channel above to use it.</p>
+          <p class="text-xs text-muted">Pick Nightly above to use it.</p>
         </div>
       </template>
-      <p v-else class="text-muted">
-        Switch on to see pull requests that are ready to try, and the Nightly channel. Switching on
-        asks for your passkey.
-      </p>
+      <p v-else class="text-muted">Switch on to try pull requests and Nightly.</p>
     </div>
   </UCard>
 </template>

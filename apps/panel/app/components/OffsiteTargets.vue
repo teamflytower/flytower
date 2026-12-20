@@ -107,7 +107,7 @@ async function setEncrypt(t: Target, encrypt: boolean) {
       title: encrypt
         ? `New copies to ${t.name} are encrypted`
         : `New copies to ${t.name} are not encrypted`,
-      description: 'Copies already made stay as they are, and both kinds restore.',
+      description: 'Existing copies are unchanged.',
       color: 'success',
     })
     await Promise.all([refresh(), refreshKey()])
@@ -167,7 +167,7 @@ async function importKit() {
     )
     toast.add({
       title: 'Backup key added',
-      description: 'Encrypted copies made with this key can be restored here.',
+      description: 'Copies made with this key can be restored.',
       color: 'success',
     })
     importOpen.value = false
@@ -204,8 +204,8 @@ async function remove() {
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Off-site backups</h2>
           <p class="mt-1 text-sm text-muted">
-            Buckets that servers can copy their backups to. Choose one per server on its Backups
-            tab. <HelpLink to="backups#off-site-copies" />
+            Buckets for off-site backup copies. Pick one per server under Backups.
+            <HelpLink to="backups#off-site-copies" />
           </p>
         </div>
         <UButton
@@ -222,7 +222,7 @@ async function remove() {
       variant="subtle"
       icon="i-lucide-key-round"
       title="Download your recovery kit"
-      description="Encrypted copies can only be opened with this panel's key. If this machine is lost and you don't have the recovery kit, nobody can open them, not even Flytower's developers."
+      description="Lose this machine and the recovery kit, and nobody can open encrypted copies."
       class="mb-4"
       data-e2e="recovery-kit-reminder"
       :actions="[
@@ -266,9 +266,7 @@ async function remove() {
         </div>
       </li>
     </ul>
-    <p v-else class="text-sm text-muted">
-      None yet. Any S3-compatible storage works: Backblaze B2, Cloudflare R2, Wasabi or AWS S3.
-    </p>
+    <p v-else class="text-sm text-muted">None yet. Any S3-compatible storage works.</p>
 
     <div
       class="mt-4 flex flex-col gap-3 border-t border-default pt-4 sm:flex-row sm:items-start sm:justify-between"
@@ -285,17 +283,16 @@ async function remove() {
             {{
               key.kitAt
                 ? `Recovery kit last downloaded ${formatDateTime(key.kitAt)}.`
-                : 'The recovery kit has not been downloaded yet.'
+                : 'Recovery kit not downloaded yet.'
             }}
-            {{ anyEncrypted ? '' : 'No storage is set to encrypt at the moment.' }}
+            {{ anyEncrypted ? '' : 'Not in use.' }}
           </p>
           <p class="mt-1 truncate font-mono text-xs text-muted" :title="key.publicKey">
             {{ key.publicKey }}
           </p>
         </template>
         <p v-else class="mt-1 text-muted">
-          None yet. One is made when you switch on encryption for any storage. Rebuilding a machine?
-          Add the key from your recovery kit first, so older copies can be restored.
+          None yet. Rebuilding a machine? Add the key from your recovery kit first.
         </p>
       </div>
       <UButton
@@ -365,7 +362,7 @@ async function remove() {
             />
           </UFormField>
           <UFormField
-            description="Each copy is encrypted on this machine before upload, so the storage only ever holds scrambled files. Restoring decrypts here. File names and sizes stay visible to the provider."
+            description="Encrypted here before upload. File names and sizes stay visible."
           >
             <USwitch v-model="form.encrypt" label="Encrypt copies before upload" />
           </UFormField>

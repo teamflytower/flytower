@@ -119,8 +119,7 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
   >
     <h2 class="text-base font-semibold">Public page</h2>
     <p class="mt-1 text-sm text-muted">
-      A page anyone can open without signing in, with the address to join, whether the server is up
-      and who's on. Useful to link from a Discord server or a website.
+      A page anyone can open: the address, status and who's on.
       <HelpLink to="status-page" />
     </p>
 
@@ -154,14 +153,14 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
         rel="noopener"
         class="font-mono text-primary hover:underline"
         >{{ hostUrl }}</a
-      >, the server's own address. Its certificate is fetched the first time someone opens it.
+      >.
     </p>
 
     <div class="mt-4 space-y-5">
       <USwitch
         v-model="form.enabled"
         label="Show a public page for this server"
-        description="Off, the page doesn't exist: its address shows the same 'nothing here' as any other."
+        description="Off hides it completely."
         data-e2e="public-page-enabled"
         data-doc="public-page.enable"
       />
@@ -169,7 +168,7 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
         <UFormField
           label="Description"
           :hint="`${form.description.length} / ${DESCRIPTION_MAX}`"
-          description="A few lines about the server: who it's for, the rules, when the season started."
+          description="A few lines about the server."
         >
           <UTextarea
             v-model="form.description"
@@ -190,7 +189,7 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
           <UCheckbox
             v-model="form.show.leaderboard"
             label="Show leaderboards"
-            description="The top five for playtime, deaths, mob kills, distance and blocks mined, for all time, this month and this week. Players left out of stats never appear."
+            description="Top five for playtime, deaths, kills, distance and blocks mined."
             :disabled="form.show.players !== 'names' || !server.stats.enabled"
             data-e2e="public-page-leaderboard"
           />
@@ -199,29 +198,24 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
             class="mt-1 ms-6 text-sm text-muted"
           >
             {{
-              !server.stats.enabled
-                ? 'Player stats are off for this server, so there is nothing to show.'
-                : 'Leaderboards are lists of names, so they only show when the page shows names and heads.'
+              !server.stats.enabled ? 'Player stats are off.' : 'Only shown with names and heads.'
             }}
           </p>
         </div>
         <UCheckbox
           v-model="form.show.version"
           label="Show the Minecraft version and loader"
-          description="Helps players pick the right version in their launcher."
+          description="Helps players pick a version."
         />
         <div v-if="fabric" class="space-y-3 border-t border-default pt-5">
           <USwitch
             v-model="form.pack.enabled"
             label="Offer a modpack for players"
-            description="A .mrpack with the server's mods that players need too, plus any extras below. It opens in the Modrinth app or Prism Launcher. Files are listed by their Modrinth downloads, never copied."
+            description="The mods players need, plus extras below. Opens in the Modrinth app or Prism Launcher."
             data-e2e="public-page-pack"
           />
           <template v-if="form.pack.enabled">
-            <UFormField
-              label="Extras for players"
-              description="Client-only mods, shader packs or resource packs from Modrinth, by their slug (the last part of the project's address), like sodium or complementary-reimagined."
-            >
+            <UFormField label="Extras for players" description="Modrinth slugs, like sodium.">
               <ul v-if="form.pack.extras.length" class="mb-2 space-y-1">
                 <li
                   v-for="(e, i) in form.pack.extras"
@@ -272,8 +266,7 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
       <template v-else-if="pack">
         <p v-if="pack.unavailable" class="mt-1 text-muted">{{ pack.unavailable }}</p>
         <p v-else-if="pack.empty" class="mt-1 text-muted">
-          Nothing yet: none of the server's mods run on players' computers. The page won't offer a
-          modpack until there's something in it.
+          Nothing yet: players need none of the mods.
         </p>
         <ul v-else class="mt-2 space-y-0.5">
           <li v-for="i in pack.included" :key="i.title" class="flex justify-between gap-3">

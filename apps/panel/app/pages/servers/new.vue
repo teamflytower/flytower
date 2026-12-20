@@ -192,7 +192,7 @@ function startOver() {
             variant="subtle"
             icon="i-lucide-folder-input"
             title="Moving a server, or have a spec?"
-            description="Import its files or a singleplayer world, or paste a YAML spec, instead of filling this in."
+            description="Import files or a world, or paste YAML."
             :actions="[
               {
                 label: 'Import a server',
@@ -225,7 +225,7 @@ function startOver() {
 
           <UFormField
             label="Short name"
-            description="Used for the folder and system user. It can't change later."
+            description="Can't be changed later."
             :error="nameError"
             required
           >
@@ -272,7 +272,7 @@ function startOver() {
           <UFormField
             label="Memory"
             data-doc="new-server.memory"
-            :description="`${(form.memoryMb / 1024).toFixed(1)} GB of heap. This machine has ${((defaults?.totalMemoryMb ?? 0) / 1024).toFixed(1)} GB.`"
+            :description="`${(form.memoryMb / 1024).toFixed(1)} GB of ${((defaults?.totalMemoryMb ?? 0) / 1024).toFixed(1)} GB.`"
           >
             <USlider
               v-model="form.memoryMb"

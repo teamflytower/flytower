@@ -96,7 +96,7 @@ async function onFile(e: Event) {
             variant="subtle"
             icon="i-lucide-package"
             title="Your spec lists content"
-            description="Nothing has been downloaded yet. Review the plan and apply it to install it."
+            description="Review the plan, then apply it."
           />
           <div v-if="finished" class="flex gap-3">
             <UButton
@@ -122,7 +122,7 @@ async function onFile(e: Event) {
         <template v-else>
           <p class="text-sm text-muted">
             Paste a spec, or open a <code>.yaml</code> file. Only <code>name</code> and
-            <code>loader</code> are needed; everything else has a sensible default.
+            <code>loader</code> are needed.
           </p>
           <div class="flex justify-end">
             <label

@@ -325,7 +325,7 @@ const powerMenu = computed(() => [
       <UModal
         :open="!!confirming"
         :title="confirming === 'stop' ? 'Stop the server?' : 'Restart the server?'"
-        description="Anyone playing will be disconnected. The world is saved first."
+        description="Players will be disconnected."
         @update:open="(v) => !v && (confirming = null)"
       >
         <template #footer>

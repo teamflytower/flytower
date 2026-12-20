@@ -52,8 +52,7 @@ async function copy() {
       <div>
         <h2 class="text-base font-semibold">Copy a world in</h2>
         <p class="mt-1 max-w-lg text-sm text-muted">
-          Replaces this server's world with a copy of another server's. A backup is taken first, and
-          this server keeps its own datapacks. To copy into a new server, use Clone in Settings.
+          Replaces this world with another server's. A backup is taken first, and datapacks stay.
         </p>
       </div>
       <UButton
@@ -84,8 +83,8 @@ async function copy() {
             <USelect v-model="from" :items="others" class="w-full" />
           </UFormField>
           <p class="text-sm text-muted">
-            {{ fromName }} can stay running. {{ server.displayName }} is restarted, and its current
-            world is kept in Backups.
+            {{ fromName }} can stay running. {{ server.displayName }} restarts, and its world is
+            kept in Backups.
           </p>
           <UFormField :label="`Type ${server.name} to confirm`">
             <UInput v-model="typed" class="w-full font-mono" autocomplete="off" />

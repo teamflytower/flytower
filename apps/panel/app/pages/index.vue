@@ -75,8 +75,8 @@ function closeCharts() {
         "
         :description="
           'problem' in health.agent
-            ? 'Servers can\'t be started, stopped or created until D-Bus is running. On Debian or Ubuntu, run sudo apt install dbus, then restart the machine.'
-            : 'Servers can\'t be started, stopped or created until it\'s back. Restarting the machine usually fixes it.'
+            ? 'Servers can\'t start until D-Bus runs. Run sudo apt install dbus, then restart.'
+            : 'Servers can\'t start until it\'s back. Try restarting the machine.'
         "
       />
       <!-- A failed load isn't an empty panel, so it says so and offers another go. -->
@@ -99,7 +99,7 @@ function closeCharts() {
         v-else-if="servers.length === 0"
         icon="i-lucide-drama"
         title="Nothing on stage yet."
-        description="Create your first server to get started."
+        description="Create your first server."
       />
       <template v-else>
         <MemoryBudget class="mb-6 max-w-md" />

@@ -136,15 +136,10 @@ function until(iso: string) {
   <UCard>
     <template #header>
       <h2 class="font-semibold">Past worlds</h2>
-      <p class="text-sm text-muted">
-        Old worlds kept when the world was reset. Each opens as a singleplayer world, and is kept
-        until you delete it.
-      </p>
+      <p class="text-sm text-muted">Worlds kept after a reset. Each opens in singleplayer.</p>
     </template>
 
-    <p v-if="worlds.length === 0" class="text-sm text-muted">
-      None yet. When you reset the world, you can keep the old one here.
-    </p>
+    <p v-if="worlds.length === 0" class="text-sm text-muted">None yet.</p>
     <ul v-else class="divide-y divide-default">
       <ActionTarget
         v-for="w in worlds"

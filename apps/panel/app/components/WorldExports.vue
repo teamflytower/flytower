@@ -123,9 +123,7 @@ function until(iso: string) {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 class="font-semibold">Export world</h2>
-          <p class="text-sm text-muted">
-            A zip that opens as a singleplayer world. Exports are deleted after 7 days.
-          </p>
+          <p class="text-sm text-muted">Singleplayer zips, kept for 7 days.</p>
         </div>
         <UButton
           label="Export now"

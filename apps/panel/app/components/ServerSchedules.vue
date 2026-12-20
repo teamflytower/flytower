@@ -366,8 +366,7 @@ useOpenFromQuery('addTrim', () => {
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
-        Restarts, commands, announcements and chunk trims that run by themselves. They're in the
-        server's YAML as
+        Restarts, commands, announcements and trims that run by themselves. YAML:
         <code class="font-mono">schedules</code>.
       </p>
       <UButton
@@ -500,9 +499,8 @@ useOpenFromQuery('addTrim', () => {
             <USelect v-model="form.kind" :items="kindItems" class="w-56" />
           </UFormField>
           <p v-if="form.kind === 'trim'" class="text-sm text-muted">
-            Trims with the rules saved under <strong>World</strong>, <strong>Tools</strong>, after a
-            safety backup, stopping the server while it runs. Use the preview there to check what
-            would go. At most once a day.
+            Uses the rules under <strong>World</strong>, <strong>Tools</strong>, after a backup. The
+            server stops while it runs. At most once a day.
           </p>
           <UFormField v-if="form.kind === 'command'" label="Command" help="Without the slash.">
             <UInput
@@ -563,16 +561,13 @@ useOpenFromQuery('addTrim', () => {
           </p>
 
           <template v-if="countsDown(form.kind)">
-            <UFormField
-              label="Warn players"
-              help="How long before, like 15m, 5m, 1m, 10s. The last 10 seconds also show on screen. Leave it empty for no warnings."
-            >
+            <UFormField label="Warn players" help="Like 15m, 5m, 1m. Empty for none.">
               <UInput v-model="form.warn" class="w-full font-mono" />
             </UFormField>
             <UCheckbox
               v-model="form.skipWhenEmpty"
               :label="`${form.kind === 'trim' ? 'Trim' : 'Restart'} straight away when nobody is online`"
-              description="Skips the countdown, so the restart can happen up to the first warning early."
+              description="Skips the countdown."
             />
           </template>
 

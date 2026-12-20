@@ -73,7 +73,7 @@ const sinceLabel = computed(() =>
       variant="subtle"
       icon="i-lucide-pause"
       title="Player stats are off"
-      description="Nothing new is being kept for this server. What was kept before is still shown."
+      description="Older stats are still shown."
       :actions="
         can('community.manage', server.name)
           ? [
@@ -91,10 +91,10 @@ const sinceLabel = computed(() =>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
         <template v-if="data?.updatedAt">
-          From the stats Minecraft keeps, read once a day at 03:30. Last read
+          Read daily at 03:30. Last read
           {{ formatDateTime(data.updatedAt) }}.
         </template>
-        <template v-else>From the stats Minecraft keeps, read once a day at 03:30.</template>
+        <template v-else>Read daily at 03:30.</template>
       </p>
       <div class="flex items-center gap-2">
         <UButton
@@ -129,9 +129,7 @@ const sinceLabel = computed(() =>
       icon="i-lucide-trophy"
       :title="data.updatedAt ? 'Nothing for this period yet' : 'No stats yet'"
       :description="
-        data.updatedAt
-          ? 'Nobody has played since it began, or the next daily read hasn\'t happened yet.'
-          : 'The first figures arrive after the next daily read at 03:30, once someone has played.'
+        data.updatedAt ? 'Nobody has played in this period.' : 'Stats are read daily at 03:30.'
       "
     />
 

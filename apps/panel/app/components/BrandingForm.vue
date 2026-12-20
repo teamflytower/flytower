@@ -222,10 +222,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="text-base font-semibold">Name, colour and font</h2>
-          <p class="text-sm text-muted">
-            Used across the panel, on the sign-in page, in Discord notifications and in in-game
-            messages. You're asked for your passkey when you save.
-          </p>
+          <p class="text-sm text-muted">Shown in the panel, on sign-in, in Discord and in game.</p>
         </div>
       </div>
     </template>
@@ -253,7 +250,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
       <UFormField
         label="Accent colour"
         data-doc="branding.colour"
-        description="Pick your brand colour. Flytower works out lighter and darker shades and uses the ones that are easy to read."
+        description="Shades are worked out for you."
         :error="problem ?? undefined"
       >
         <div class="flex flex-wrap items-center gap-2">
@@ -368,8 +365,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
     <template #header>
       <h2 class="text-base font-semibold">Logo and favicon</h2>
       <p class="text-sm text-muted">
-        SVG or PNG, up to {{ maxKb }} KB once cleaned. Anything that could run or load something is
-        taken out of SVGs, and metadata out of PNGs. PNGs can be up to 1024 pixels a side.
+        SVG or PNG, up to {{ maxKb }} KB, PNGs up to 1024 px. Scripts and metadata are removed.
       </p>
     </template>
     <div class="grid gap-6 sm:grid-cols-2">
@@ -414,10 +410,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
             @change="upload('logo', $event)"
           />
         </div>
-        <p class="text-xs text-muted">
-          Shown next to the name. Square or a little wide works best. A PNG logo also becomes the
-          avatar on Discord notifications.
-        </p>
+        <p class="text-xs text-muted">Square or a little wide. A PNG is also the Discord avatar.</p>
       </div>
       <div class="space-y-3">
         <p class="text-sm font-medium">Favicon</p>
@@ -459,9 +452,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
             @change="upload('favicon', $event)"
           />
         </div>
-        <p class="text-xs text-muted">
-          The browser tab's icon. Without one, the logo is used. Keep it simple and square.
-        </p>
+        <p class="text-xs text-muted">The tab icon. Falls back to the logo.</p>
       </div>
     </div>
   </UCard>
@@ -470,9 +461,7 @@ const maxKb = MAX_IMAGE_BYTES / 1024
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="text-base font-semibold">Reset</h2>
-        <p class="text-sm text-muted">
-          Go back to Flytower's own name, amber, font and logo. Uploaded images are deleted.
-        </p>
+        <p class="text-sm text-muted">Back to Flytower's own look. Uploads are deleted.</p>
       </div>
       <UButton
         label="Reset to Flytower"
