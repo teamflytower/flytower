@@ -87,13 +87,11 @@ async function loadDiagnostics() {
   const server = route.path.startsWith('/servers/') ? String(route.params.name ?? '') : ''
   try {
     const d = await $fetch<Diagnostics>('/api/feedback/diagnostics', {
-      query: {
-        kind: kind.value,
+      query: diagnosticsQuery({
+        kind: kind.value === 'idea' ? 'idea' : 'bug',
+        server,
         page: page.value,
-        ...(server ? { server } : {}),
-        screen: `${window.screen.width}x${window.screen.height}`,
-        theme: useColorMode().value,
-      },
+      }),
     })
     sections.value = d.sections.map((s) => ({
       id: s.id,
