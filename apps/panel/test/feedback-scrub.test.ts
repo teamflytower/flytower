@@ -146,3 +146,19 @@ describe('server names', () => {
     )
   })
 })
+
+describe('people', () => {
+  test('account names, service accounts too, become numbered people', () => {
+    const s = new Scrubber({ people: ['Olive Ward', 'CI bot', 'Al'] })
+    expect(s.scrub('olive ward invited someone; CI bot (key deploy) restarted it')).toBe(
+      '<person-1> invited someone; <person-2> (key deploy) restarted it',
+    )
+    expect(s.scrub('Olive Ward again')).toBe('<person-1> again')
+  })
+
+  test('names inside words stay, and short names match only as written', () => {
+    expect(scrub('Oliver and Al, not al or Alan', { people: ['Olive', 'Al'] })).toBe(
+      'Oliver and <person-1>, not al or Alan',
+    )
+  })
+})
