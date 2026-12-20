@@ -327,7 +327,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'files.write': { label: 'Change files', help: 'Upload, edit, rename and delete.' },
   'settings.edit': {
     label: 'Change settings',
-    help: 'Properties, MOTD, icon, memory and address.',
+    help: 'Properties, memory, recovery, address and more.',
   },
   'content.manage': {
     label: 'Manage content',

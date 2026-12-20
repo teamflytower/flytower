@@ -129,7 +129,9 @@ const sinceLabel = computed(() =>
       icon="i-lucide-trophy"
       :title="data.updatedAt ? 'Nothing for this period yet' : 'No stats yet'"
       :description="
-        data.updatedAt ? 'Nobody has played in this period.' : 'Stats are read daily at 03:30.'
+        data.updatedAt
+          ? 'Nobody has played yet, or the 03:30 read hasn\'t run.'
+          : 'Stats are read daily at 03:30.'
       "
     />
 

@@ -208,7 +208,7 @@ const when = (at: string) => formatDateTime(at)
         variant="subtle"
         icon="i-lucide-info"
         title="The Native channel has ended"
-        :description="`Every release includes it since 1.5.0. Choose a channel above to hide this.`"
+        :description="`Native builds aren't needed since 1.5.0. You're now offered ${data.channel === 'beta' ? 'betas and stable releases' : 'stable releases'}. Choose a channel above to hide this.`"
         :actions="[
           {
             label: `Keep ${data.channel === 'beta' ? 'Beta' : 'Stable'}`,

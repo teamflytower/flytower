@@ -352,7 +352,6 @@ function summary(c: ChannelView) {
         </div>
       </ActionTarget>
     </ul>
-    <p v-else-if="personal" class="text-sm text-muted">None yet.</p>
     <p v-else class="text-sm text-muted">None yet.</p>
 
     <USlideover
