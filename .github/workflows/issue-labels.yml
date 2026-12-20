@@ -1,0 +1,23 @@
+name: Issue labels
+
+# Reports sent from the panel's report form end with the marker line "Sent from the Flytower
+# panel". Issue forms can't set labels from a URL, so this adds `from:panel` to those issues,
+# which lets us count how many reports come through the panel.
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  from-panel:
+    if: contains(github.event.issue.body, 'Sent from the Flytower panel')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: gh api -X POST "repos/$REPO/issues/$NUMBER/labels" -f 'labels[]=from:panel'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
