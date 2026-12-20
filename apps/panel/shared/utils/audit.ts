@@ -23,7 +23,7 @@ export function auditKind(action: string): AuditKind {
     return 'content'
   }
   if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
-  if (/^(update|runtime|notify|branding|discord|disk)\./.test(action)) return 'system'
+  if (/^(update|runtime|notify|branding|discord|disk|feedback)\./.test(action)) return 'system'
   return 'servers'
 }
 
@@ -213,6 +213,10 @@ export function describeAudit(
         : d.channel === 'native'
           ? 'Chose to be offered native builds'
           : 'Chose stable releases only'
+    case 'feedback.sent':
+      return `Sent ${d.kind === 'idea' ? 'an idea' : 'a bug report'} to Flytower: “${str(d.title)}” (${str(d.reference)})`
+    case 'feedback.told':
+      return `Told admins about ${d.kind === 'idea' ? 'an idea' : 'a problem'}: “${str(d.title)}”`
     case 'branding.update':
       return `Changed the branding${d.name ? ` (${str(d.name)}, ${str(d.accent)})` : ''}`
     case 'branding.reset':

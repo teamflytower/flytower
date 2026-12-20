@@ -48,6 +48,10 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'keys/index.post.ts': 'signed-in',
   'keys/[id].delete.ts': 'signed-in',
   'jobs/[id].get.ts': 'signed-in',
+  // Reports (#410): anyone can search for similar issues and tell an admin.
+  'feedback/similar.get.ts': 'signed-in',
+  'feedback/tell.post.ts': 'signed-in',
+  'feedback/send.post.ts': 'system.feedback',
   'loaders/[id]/minecraft.get.ts': 'signed-in',
   'loaders/[id]/versions.get.ts': 'signed-in',
   'loaders/index.get.ts': 'signed-in',
