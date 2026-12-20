@@ -462,11 +462,7 @@ function errorMessage(err: unknown) {
 
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
-        <UTooltip
-          text="Clear form"
-          :content="{ side: 'top' }"
-          class="me-auto"
-        >
+        <UTooltip text="Clear form" :content="{ side: 'top' }" class="me-auto">
           <UButton
             icon="i-lucide-eraser"
             color="neutral"
