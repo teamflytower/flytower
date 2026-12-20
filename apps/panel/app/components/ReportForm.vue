@@ -463,7 +463,7 @@ function errorMessage(err: unknown) {
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
         <UTooltip
-          text="Clear the form. Until you send it or clear it, what you’ve written is kept in this browser."
+          text="Clear form"
           :content="{ side: 'top' }"
           class="me-auto"
         >
