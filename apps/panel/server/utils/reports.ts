@@ -22,6 +22,11 @@ export function reportTargets() {
   }
 }
 
+/** Whether this install offers reports to Flytower and GitHub (System, on by default). */
+export function reportsOffered(): boolean {
+  return getSetting(useDb(), 'feedback.offered') !== false
+}
+
 /** This install's random report id, made the first time it's needed. */
 export function reportInstallId(): string {
   const db = useDb()

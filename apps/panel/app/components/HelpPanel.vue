@@ -63,7 +63,10 @@ watch(
           <USkeleton class="h-4 w-full" />
           <USkeleton class="h-4 w-5/6" />
         </div>
-        <ContentRenderer v-else-if="page" :value="page" class="help-prose" />
+        <template v-else-if="page">
+          <ContentRenderer :value="page" class="help-prose" />
+          <HelpReportFoot :page="page.title" />
+        </template>
         <UEmpty
           v-else
           icon="i-lucide-file-question"

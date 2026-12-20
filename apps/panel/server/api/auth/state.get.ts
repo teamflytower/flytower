@@ -27,5 +27,7 @@ export default defineEventHandler(async (event) => {
     access,
     mustEnrolPasskey: Boolean(session.mustEnrolPasskey),
     elevated: Boolean(session.elevatedUntil && session.elevatedUntil > Date.now()),
+    /** Whether Report a problem offers Flytower and GitHub, or only Tell an admin (#411). */
+    reportsOffered: reportsOffered(),
   }
 })

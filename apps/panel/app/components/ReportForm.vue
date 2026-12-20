@@ -26,8 +26,14 @@ const toast = useToast()
 const copy = useCopy()
 const config = useRuntimeConfig().public
 const repo = String(config.reportRepo)
-const toFlytower = computed(() => !!config.feedbackUrl && can('system.feedback'))
+const reporting = useReporting()
+const toFlytower = computed(() => !!config.feedbackUrl && reporting.canReport.value)
 const mayReport = computed(() => can('system.feedback'))
+const heading = computed(() =>
+  reporting.label.value === 'Report a problem'
+    ? 'Report a problem or an idea'
+    : 'Report a problem or an idea for Flytower',
+)
 
 const { data: health } = useFetch('/api/health', { key: 'palette-health', server: false })
 const version = computed(() => health.value?.version ?? 'unknown')
@@ -116,6 +122,7 @@ watch(isOpen, (open) => {
   replyTo.value = saved?.replyTo ?? ''
   page.value = saved?.page || (route.fullPath.split('#')[0] ?? '')
   void loadDiagnostics()
+  void loadMods(prefill.value.crashed)
 })
 
 /** Empties the form and forgets the saved draft. */
@@ -132,6 +139,28 @@ function clearForm() {
   page.value = route.fullPath.split('#')[0] ?? ''
   forgetDraft()
   void loadDiagnostics()
+  // A fresh start, so not about the crash any more: the question and its picker go together.
+  prefill.value = {}
+  void loadMods()
+}
+
+// ------------------------------------------------------------------ after a crash
+
+/** The crashed server's mods and plugins that have a page to report on. */
+const mods = ref<{ label: string; value: string }[]>([])
+const suspect = ref<string | undefined>()
+async function loadMods(server?: string) {
+  mods.value = []
+  suspect.value = undefined
+  if (!server) return
+  const listing = await $fetch<{
+    items: { title: string; kind: string; page: string | null }[]
+  }>(`/api/servers/${encodeURIComponent(server)}/content`).catch(() => null)
+  mods.value = (listing?.items ?? [])
+    .filter((i) => i.kind !== 'datapack')
+    .map((i) => ({ label: i.title, value: i.page ?? '' }))
+    .filter((i) => i.value)
+    .sort((a, b) => a.label.localeCompare(b.label))
 }
 
 // ------------------------------------------------------------------ diagnostics
@@ -321,7 +350,7 @@ function errorMessage(err: unknown) {
 <template>
   <UModal
     v-model:open="isOpen"
-    title="Report a problem or an idea"
+    :title="heading"
     :description="
       mayReport
         ? 'Choose where it goes once you’ve written it. Nothing is sent until you press a button.'
@@ -341,6 +370,34 @@ function errorMessage(err: unknown) {
           data-e2e="report-kind"
         />
 
+        <UAlert
+          v-if="prefill.crashed && kind === 'bug' && !reference && told === null"
+          color="info"
+          variant="subtle"
+          icon="i-lucide-puzzle"
+          title="Does a mod or plugin look at fault?"
+          description="If the crash report names one, its makers are the ones who can fix it: report it on their page first. Report it here if it looks like Flytower’s doing, or you can’t tell."
+          data-e2e="report-crash-mods"
+        >
+          <template v-if="mods.length" #actions>
+            <USelectMenu
+              v-model="suspect"
+              :items="mods"
+              value-key="value"
+              placeholder="Pick the mod or plugin"
+              class="w-60"
+            />
+            <UButton
+              v-if="suspect"
+              :to="suspect"
+              target="_blank"
+              label="Open its page"
+              icon="i-lucide-external-link"
+              color="info"
+              variant="outline"
+            />
+          </template>
+        </UAlert>
         <UAlert
           v-if="reference"
           color="success"
@@ -483,6 +540,7 @@ function errorMessage(err: unknown) {
           @click="copyText"
         />
         <UButton
+          v-if="reporting.offered.value"
           label="Open on GitHub"
           icon="i-lucide-external-link"
           color="neutral"

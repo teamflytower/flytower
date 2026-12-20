@@ -11,6 +11,7 @@ interface Item {
   asked: boolean
   enabled: boolean
   requiredBy: string[]
+  page: string | null
 }
 type Wanted = (
   | { modrinth: string; version?: string; kind?: Kind }

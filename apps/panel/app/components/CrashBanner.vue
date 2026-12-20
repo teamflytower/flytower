@@ -3,6 +3,8 @@ const { server, health, status } = useServerContext()
 const toast = useToast()
 
 const crash = computed(() => health.value.crash)
+const report = useReportForm()
+const reporting = useReporting()
 const when = (iso: string) => formatDateTime(iso)
 
 const title = computed(() => {
@@ -62,6 +64,24 @@ const actions = computed(() => {
       variant: 'outline' as const,
       to: { path: `/servers/${name}`, query: { logs: 'crashes' } },
     },
+    // Asks first whether a mod looks at fault, then reports it (#411).
+    ...(reporting.visible.value
+      ? [
+          {
+            label: 'Report this',
+            icon: 'i-lucide-message-square-warning',
+            color: 'neutral' as const,
+            variant: 'ghost' as const,
+            onClick: () =>
+              report.open({
+                kind: 'bug',
+                title: title.value,
+                text: description.value,
+                crashed: name,
+              }),
+          },
+        ]
+      : []),
   ]
 })
 </script>

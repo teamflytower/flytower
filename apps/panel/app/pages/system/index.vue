@@ -57,4 +57,7 @@ const flytower = computed(() => updates.value?.flytower?.summary?.latest ?? null
   <UCard data-doc="system.disk">
     <DiskUse />
   </UCard>
+  <UCard v-if="can('system.feedback')" data-doc="system.reports">
+    <ReportsSetting />
+  </UCard>
 </template>

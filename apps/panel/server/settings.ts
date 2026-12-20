@@ -47,6 +47,11 @@ export interface Settings {
    * Made the first time a report is sent; linked to nothing else.
    */
   'feedback.installId': string
+  /**
+   * Whether the panel offers sending reports to Flytower and GitHub (#411). Off leaves only
+   * Tell an admin. Unset means on.
+   */
+  'feedback.offered': boolean
 }
 
 export interface StoredImage {

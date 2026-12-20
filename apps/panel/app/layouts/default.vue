@@ -66,13 +66,18 @@ const items = computed<NavigationMenuItem[]>(() => [
 ])
 // Under Help, apart from the pages: it opens the report form wherever you are (#410).
 const report = useReportForm()
-const helpItems = computed<NavigationMenuItem[]>(() => [
-  {
-    label: 'Report a problem',
-    icon: 'i-lucide-message-square-warning',
-    onSelect: () => report.open(),
-  },
-])
+const reporting = useReporting()
+const helpItems = computed<NavigationMenuItem[]>(() =>
+  reporting.visible.value
+    ? [
+        {
+          label: reporting.label.value,
+          icon: 'i-lucide-message-square-warning',
+          onSelect: () => report.open(),
+        },
+      ]
+    : [],
+)
 
 // Search (Ctrl+K or ⌘K) finds servers, their tabs and actions, panel pages and help pages. The docs index only
 // loads the first time it opens.

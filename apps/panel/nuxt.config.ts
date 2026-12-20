@@ -113,10 +113,16 @@ export default defineNuxtConfig({
     /** Pins the passkey domain; empty means the request's host. */
     rpId: '',
     public: {
-      /** Where Open on GitHub files issues and similar issues are searched (#410). */
-      reportRepo: 'teamflytower/flytower',
-      /** Flytower's report intake. Empty hides Send to Flytower. */
-      feedbackUrl: 'https://api.flytower.dev/v1/feedback',
+      /**
+       * Where Open on GitHub files issues and similar issues are searched (#410). A fork sets
+       * FLYTOWER_REPORT_REPO when building.
+       */
+      reportRepo: process.env.FLYTOWER_REPORT_REPO || 'teamflytower/flytower',
+      /**
+       * Flytower's report intake. A fork sets FLYTOWER_FEEDBACK_URL when building; set but
+       * empty hides Send to Flytower (and, later, telemetry).
+       */
+      feedbackUrl: process.env.FLYTOWER_FEEDBACK_URL ?? 'https://api.flytower.dev/v1/feedback',
     },
     session: {
       name: 'flytower-session',

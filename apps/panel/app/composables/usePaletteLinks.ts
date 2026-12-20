@@ -13,6 +13,7 @@ export function usePaletteLinks(navigation: Ref<{ label: string; icon: string; t
   const { data: health } = useFetch('/api/health', { key: 'palette-health', server: false })
   const sheet = useShortcutSheet()
   const report = useReportForm()
+  const reporting = useReporting()
   const actionsFor = useServerActions(() => health.value?.agent?.ok ?? true)
 
   const current = computed(() =>
@@ -62,11 +63,15 @@ export function usePaletteLinks(navigation: Ref<{ label: string; icon: string; t
       ? [{ label: 'Notifications', icon: 'i-lucide-bell', to: '/system/notifications' }]
       : []),
     { label: 'Your account', icon: 'i-lucide-user', to: '/account' },
-    {
-      label: 'Report a problem or an idea',
-      icon: 'i-lucide-message-square-warning',
-      onSelect: () => report.open(),
-    },
+    ...(reporting.visible.value
+      ? [
+          {
+            label: `${reporting.label.value} or an idea`,
+            icon: 'i-lucide-message-square-warning',
+            onSelect: () => report.open(),
+          },
+        ]
+      : []),
     {
       label: 'Keyboard shortcuts',
       icon: 'i-lucide-keyboard',

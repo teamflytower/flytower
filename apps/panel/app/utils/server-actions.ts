@@ -1,4 +1,5 @@
 import type { Permission } from '../../shared/permissions'
+import { contentPage } from '../../shared/content-page'
 
 /**
  * The actions for one server, as menu groups. The ⋯ button on a server card and its
@@ -163,12 +164,7 @@ export function serverActions(ctx: ServerActionContext): ActionItem[][] {
   return groups
 }
 
-/** Where to read about an installed mod, plugin or datapack, if it has a page. */
-export function contentPage(item: { source: string; slug: string }): string | null {
-  if (item.source === 'modrinth') return `https://modrinth.com/project/${item.slug}`
-  if (item.source === 'vanillatweaks') return 'https://vanillatweaks.net/picker/datapacks/'
-  return null
-}
+export { contentPage }
 
 export interface ContentActionContext {
   item: {
@@ -179,6 +175,8 @@ export interface ContentActionContext {
     asked: boolean
     /** Left out by older callers, meaning on. */
     enabled?: boolean
+    /** The project page the server worked out from the lock; left out by older callers. */
+    page?: string | null
   }
   /** The version an update would bring, if there is one. */
   updateTo: string | null
@@ -193,7 +191,7 @@ export interface ContentActionContext {
 /** Actions for one installed item on Content, for its ⋯ button and right-click menu. */
 export function contentActions(ctx: ContentActionContext): ActionItem[][] {
   const { item } = ctx
-  const page = contentPage(item)
+  const page = item.page !== undefined ? item.page : contentPage(item)
   const groups: ActionItem[][] = []
   if (ctx.updateTo) {
     groups.push([

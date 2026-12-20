@@ -95,6 +95,7 @@ onMounted(async () => {
               class="mb-2"
             />
             <ContentRenderer :value="page" class="help-prose" />
+            <HelpReportFoot :page="page.title" />
           </div>
           <UContentSurround :surround="neighbours" class="mt-10" />
         </template>

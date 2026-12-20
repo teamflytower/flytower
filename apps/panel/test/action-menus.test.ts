@@ -181,6 +181,21 @@ describe('contentActions', () => {
       labels(contentActions({ ...base, item: { ...item, source: 'url' }, updateTo: null })),
     ).not.toContain('Open project page')
   })
+  test('uses the page the server worked out, such as a Hangar one', () => {
+    const page = 'https://hangar.papermc.io/EssentialsX/Essentials'
+    let opened = ''
+    const groups = contentActions({
+      ...base,
+      openInNewTab: (url) => (opened = url),
+      item: { ...item, source: 'hangar', slug: 'Essentials', page },
+      updateTo: null,
+    })
+    groups
+      .flat()
+      .find((i) => i.label === 'Open project page')
+      ?.onSelect?.()
+    expect(opened).toBe(page)
+  })
   test('items another needs cannot be removed on their own', () => {
     expect(labels(contentActions({ ...base, item, updateTo: null }))).toContain('Remove…')
     expect(

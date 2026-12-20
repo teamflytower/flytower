@@ -215,6 +215,10 @@ export function describeAudit(
           : 'Chose stable releases only'
     case 'feedback.sent':
       return `Sent ${d.kind === 'idea' ? 'an idea' : 'a bug report'} to Flytower: “${str(d.title)}” (${str(d.reference)})`
+    case 'feedback.offered':
+      return d.offered
+        ? 'Switched on reporting to Flytower and GitHub'
+        : 'Switched off reporting to Flytower and GitHub; people can still tell an admin'
     case 'feedback.told':
       return `Told admins about ${d.kind === 'idea' ? 'an idea' : 'a problem'}: “${str(d.title)}”`
     case 'branding.update':

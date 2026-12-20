@@ -12,6 +12,8 @@ export interface AuthState {
   dateTime: DateTimePrefs
   mustEnrolPasskey: boolean
   elevated: boolean
+  /** Whether Report a problem offers Flytower and GitHub, or only Tell an admin. */
+  reportsOffered: boolean
 }
 
 /** Shared auth state; `refresh()` after anything that changes the session. */

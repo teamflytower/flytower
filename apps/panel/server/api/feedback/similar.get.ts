@@ -9,6 +9,7 @@ const Query = z.object({ q: z.string().max(300) })
 export default defineEventHandler(async (event) => {
   await requireSignedIn(event)
   const { q } = await getValidatedQuery(event, Query.parse)
+  if (!reportsOffered()) return { issues: [] }
   const { repo } = reportTargets()
   const similar = useSimilarIssues()
   if (!similar.cached(repo, q)) {
