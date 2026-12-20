@@ -18,7 +18,9 @@ export default defineAppConfig({
     },
     /** The optional paid and free services, and where people join their waitlist. */
     services: {
-      name: 'Connected services',
+      name: 'Flytower Connect',
+      /** In the header, where Flytower is already named. */
+      shortName: 'Connect',
       signIn: 'https://account.flytower.dev/sign-in',
     },
     install:
