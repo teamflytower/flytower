@@ -2,6 +2,7 @@
  * Plans and applies specs. A plan is kept for a while under an id with a fingerprint of
  * what it was based on, so apply does exactly what was shown or refuses.
  */
+import { contentPage } from '../../shared/content-page'
 import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
@@ -105,7 +106,12 @@ export interface ContentListing {
   items: (Pick<
     LockedItem,
     'source' | 'projectId' | 'slug' | 'title' | 'versionNumber' | 'kind' | 'path' | 'requiredBy'
-  > & { asked: boolean; enabled: boolean })[]
+  > & {
+    asked: boolean
+    enabled: boolean
+    /** Its page on Modrinth, Hangar or Vanilla Tweaks, if it has one. */
+    page: string | null
+  })[]
   pending: ServerSpec['content']
   unmanaged: UnmanagedFile[]
 }
@@ -228,6 +234,7 @@ export class SpecService {
         asked: isAsked(l),
         enabled: l.enabled !== false,
         requiredBy: l.requiredBy,
+        page: contentPage(l),
       })),
       // Asked for, but not installed yet (say, a spec pasted in that hasn't been applied).
       pending: asked.filter((a) => !lock.content.some((l) => askedFor(a, l))),

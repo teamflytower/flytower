@@ -139,6 +139,8 @@ function clearForm() {
   page.value = route.fullPath.split('#')[0] ?? ''
   forgetDraft()
   void loadDiagnostics()
+  // A fresh start, so not about the crash any more: the question and its picker go together.
+  prefill.value = {}
   void loadMods()
 }
 
@@ -152,11 +154,11 @@ async function loadMods(server?: string) {
   suspect.value = undefined
   if (!server) return
   const listing = await $fetch<{
-    items: { source: string; slug: string; title: string; kind: string }[]
+    items: { title: string; kind: string; page: string | null }[]
   }>(`/api/servers/${encodeURIComponent(server)}/content`).catch(() => null)
   mods.value = (listing?.items ?? [])
     .filter((i) => i.kind !== 'datapack')
-    .map((i) => ({ label: i.title, value: contentPage(i) ?? '' }))
+    .map((i) => ({ label: i.title, value: i.page ?? '' }))
     .filter((i) => i.value)
     .sort((a, b) => a.label.localeCompare(b.label))
 }

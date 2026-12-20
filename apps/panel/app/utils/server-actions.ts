@@ -1,4 +1,5 @@
 import type { Permission } from '../../shared/permissions'
+import { contentPage } from '../../shared/content-page'
 
 /**
  * The actions for one server, as menu groups. The ⋯ button on a server card and its
@@ -163,16 +164,7 @@ export function serverActions(ctx: ServerActionContext): ActionItem[][] {
   return groups
 }
 
-/** Where to read about an installed mod, plugin or datapack, if it has a page. */
-export function contentPage(item: { source: string; slug: string }): string | null {
-  if (item.source === 'modrinth') return `https://modrinth.com/project/${item.slug}`
-  if (item.source === 'vanillatweaks') return 'https://vanillatweaks.net/picker/datapacks/'
-  // Hangar pages are owner/project; a bare project name has no page address of its own.
-  if (item.source === 'hangar' && /^[\w.-]+\/[\w.-]+$/.test(item.slug)) {
-    return `https://hangar.papermc.io/${item.slug}`
-  }
-  return null
-}
+export { contentPage }
 
 export interface ContentActionContext {
   item: {

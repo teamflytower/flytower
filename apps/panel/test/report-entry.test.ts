@@ -24,9 +24,14 @@ describe('reporting a crash to a mod first', () => {
     expect(contentPage({ source: 'modrinth', slug: 'lithium' })).toBe(
       'https://modrinth.com/project/lithium',
     )
-    expect(contentPage({ source: 'hangar', slug: 'ViaVersion/ViaVersion' })).toBe(
-      'https://hangar.papermc.io/ViaVersion/ViaVersion',
-    )
+    // As the Hangar provider locks it: the project's slug alone, and its download address.
+    const locked = {
+      source: 'hangar',
+      slug: 'ViaVersion',
+      url: 'https://hangarcdn.papermc.io/plugins/ViaVersion/ViaVersion/versions/5.2.1/PAPER/ViaVersion-5.2.1.jar',
+    }
+    expect(contentPage(locked)).toBe('https://hangar.papermc.io/ViaVersion/ViaVersion')
+    expect(contentPage({ ...locked, url: 'https://example.com/ViaVersion.jar' })).toBeNull()
     expect(contentPage({ source: 'hangar', slug: 'ViaVersion' })).toBeNull()
     expect(contentPage({ source: 'url', slug: 'x' })).toBeNull()
   })
