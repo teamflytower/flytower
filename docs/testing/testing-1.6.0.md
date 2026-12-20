@@ -89,5 +89,5 @@ New in beta.3. Sign in as an Owner or Admin unless a step says otherwise.
 - [ ] Leave a half-written report, reload, and the draft is still there. **Clear form** empties it.
 - [ ] Make something fail (start a server with a broken mod, say): the error toast has **Report this**, and a crash banner asks about mods first. Every help page ends with a report link.
 - [ ] Sign in as an Operator: only **Tell an admin** is offered, and the admin gets it in their own notifications.
-- [ ] Switch reporting off on **System**: only Tell an admin is left.
+- [ ] Switch reporting off on **System**: Report a problem disappears for Owners and Admins, and an Operator still has **Tell an admin**.
 - [ ] **Send to Flytower** needs the reports service, which isn't live yet, so expect it to fail for now.
