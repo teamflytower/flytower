@@ -69,34 +69,41 @@ export function reportText(d: ReportDraft): string {
 
 /**
  * A pre-filled "new issue" link for the repo's bug or idea form (.github/ISSUE_TEMPLATE, field
- * ids kept stable for this). Diagnostics are left out when they'd make the link too long, and
- * `diagnosticsLeftOut` says so, so the form can put them on the clipboard instead.
+ * ids kept stable for this), never longer than GITHUB_URL_MAX. What doesn't fit goes in
+ * `clipboard`, for the form to copy and ask the person to paste: the diagnostics first, and
+ * if the link is still too long, the description too (as the whole report in plain text).
  */
 export function githubIssueUrl(
   repo: string,
   d: ReportDraft,
-): { url: string; diagnosticsLeftOut: boolean } {
+): { url: string; clipboard: { text: string; what: 'diagnostics' | 'report' } | null } {
   const base = `https://github.com/${repo}/issues/new`
-  const text = d.text.trim()
-  const fields: Record<string, string> =
-    d.kind === 'bug'
-      ? { template: 'bug.yml', title: d.title.trim(), version: d.version, what: text }
-      : { template: 'idea.yml', title: d.title.trim(), version: d.version, idea: text }
+  const field = d.kind === 'bug' ? 'what' : 'idea'
   const page = d.page ? `\n\nOn ${d.page}` : ''
-  if (d.kind === 'bug') fields.what += page
-  else fields.idea += page
-  const build = (extra: Record<string, string>) =>
-    `${base}?${new URLSearchParams({ ...fields, ...extra }).toString()}`
+  const build = (body: string, diagnostics?: string) =>
+    `${base}?${new URLSearchParams({
+      template: d.kind === 'bug' ? 'bug.yml' : 'idea.yml',
+      title: d.title.trim(),
+      version: d.version,
+      [field]: body,
+      ...(diagnostics ? { diagnostics } : {}),
+    }).toString()}`
+  const body = `${d.text.trim()}${page}`
   const diagnostics = d.diagnostics.trim()
+  const pasted = 'Pasted below from the clipboard.'
+  const full = build(body, diagnostics)
+  if (full.length <= GITHUB_URL_MAX) return { url: full, clipboard: null }
   if (diagnostics) {
-    const full = build({ diagnostics })
-    if (full.length <= GITHUB_URL_MAX) return { url: full, diagnosticsLeftOut: false }
-    return {
-      url: build({ diagnostics: 'Pasted below from the clipboard.' }),
-      diagnosticsLeftOut: true,
+    const url = build(body, pasted)
+    if (url.length <= GITHUB_URL_MAX) {
+      return { url, clipboard: { text: diagnostics, what: 'diagnostics' } }
     }
   }
-  return { url: build({}), diagnosticsLeftOut: false }
+  // Still too long: the description goes to the clipboard as well, with everything else.
+  return {
+    url: build(pasted).slice(0, GITHUB_URL_MAX),
+    clipboard: { text: reportText(d), what: 'report' },
+  }
 }
 
 /** An open issue that may already cover what someone's writing about. */

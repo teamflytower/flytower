@@ -40,6 +40,8 @@ const screenshots = ref<File[]>([])
 const reference = ref<string | null>(null)
 const told = ref<number | null>(null)
 const busy = ref(false)
+/** Bumped whenever the similar issues are cleared, so a late answer can't bring them back. */
+let searchSeq = 0
 /** The page it's about: where the form was opened from. */
 const page = ref('')
 
@@ -104,6 +106,7 @@ watch(isOpen, (open) => {
   told.value = null
   screenshots.value = []
   similar.value = []
+  searchSeq++
   const start = prefill.value
   // Opened from an error or a crash, it starts from that; otherwise from the saved draft.
   const saved = start.title || start.text ? null : readDraft()
@@ -123,6 +126,7 @@ function clearForm() {
   replyTo.value = ''
   screenshots.value = []
   similar.value = []
+  searchSeq++
   reference.value = null
   told.value = null
   page.value = route.fullPath.split('#')[0] ?? ''
@@ -177,11 +181,11 @@ const diagnostics = computed(() => (mayReport.value ? joinDiagnostics(sections.v
 
 const similar = ref<SimilarIssue[]>([])
 let searchTimer: ReturnType<typeof setTimeout> | undefined
-let searchSeq = 0
 watch(title, (q) => {
   clearTimeout(searchTimer)
   if (q.trim().length < 4) {
     similar.value = []
+    searchSeq++
     return
   }
   // Only once typing pauses: each search may go to GitHub.
@@ -286,13 +290,18 @@ async function tellAdmin() {
 }
 
 async function openOnGitHub() {
-  const { url, diagnosticsLeftOut } = githubIssueUrl(repo, draft.value)
-  if (diagnosticsLeftOut) {
+  const { url, clipboard } = githubIssueUrl(repo, draft.value)
+  if (clipboard) {
     // Copy first: the new tab takes focus, and the clipboard needs this one to have it.
-    await copy(diagnostics.value, 'Diagnostics')
+    const diagnosticsOnly = clipboard.what === 'diagnostics'
+    await copy(clipboard.text, diagnosticsOnly ? 'Diagnostics' : 'Report')
     toast.add({
-      title: 'Paste the diagnostics into the issue',
-      description: 'They were too long for the link, so they’re on your clipboard.',
+      title: diagnosticsOnly
+        ? 'Paste the diagnostics into the issue'
+        : 'Paste the report into the issue',
+      description: diagnosticsOnly
+        ? 'They were too long for the link, so they’re on your clipboard.'
+        : 'It was too long for the link, so it’s on your clipboard.',
       icon: 'i-lucide-clipboard',
     })
   }
