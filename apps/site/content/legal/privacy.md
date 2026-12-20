@@ -1,12 +1,13 @@
 ---
 title: Privacy Policy
 description: What personal data the Flytower website collects, why, who it is shared with, and the rights you have over it.
-lastUpdated: '2026-12-18'
+lastUpdated: '2026-12-19'
 ---
 
 This policy explains what personal data is collected when you use the Flytower website at
 `https://flytower.dev`, join the mailing list, join the waitlist at `https://account.flytower.dev`,
-sponsor the project, or get in touch, and what happens to that data.
+sponsor the project, get in touch, send us feedback from the Flytower software, or switch on its
+telemetry, and what happens to that data.
 
 The short version:
 
@@ -16,8 +17,9 @@ The short version:
 - The waitlist for our optional connected services is opt-in too. We keep your email address, the
   services you said you were interested in and a record of your consent, and you can leave at any time.
 - It uses cookieless, aggregate analytics so we can see which pages are useful. You can opt out.
-- The Flytower software you install on your own server has **no telemetry**. Your server's data stays
-  on your server.
+- The Flytower software you install on your own server sends us **nothing unless you choose to**. Telemetry
+  is off until the panel's owner switches it on, and feedback is sent only when someone presses Send.
+  Your server's data stays on your server.
 - We never sell personal data.
 
 ## Who is responsible for your data
@@ -211,6 +213,49 @@ correspondence so we can discuss, arrange and invoice the placement. The basis i
 and then performing, a contract with you or your organisation, plus our legal obligation to keep
 business records.
 
+### When you send feedback from the panel
+
+From Flytower 1.6.0, the panel has a form for reporting a problem or suggesting a feature. You choose where each
+report goes. If you open it on GitHub, it becomes a public issue that you submit yourself, and GitHub's
+terms apply (see Community spaces). If you choose **Send to Flytower**, the panel sends that one report
+to us, privately, and nothing else. Sending feedback does not switch telemetry on.
+
+A report sent to us contains:
+
+- what you wrote: the kind of report, a title and your description;
+- the diagnostics you left switched on, which you can read and edit before sending. The panel removes domains, IP addresses, email addresses, secrets, player names, panel account names, server names and the folder names in file paths from them first. The
+  fields are listed in the Flytower documentation;
+- any screenshots you attach, and your email address if you give one so we can reply;
+- the Flytower version and the page you were on.
+
+We use it to understand and fix the problem or consider the idea, and to reply if you asked us to. The
+basis is your consent, given by sending the report. We may copy a report into a public GitHub issue, but
+we leave out your email address and screenshots when we do. To stop abuse we count reports per IP address and per panel, using a random identifier the panel makes for this alone. The basis for this is our legitimate interest in keeping the form free of abuse. The counts are kept for 24 hours, and we never store the IP address with the report.
+
+### When you switch on telemetry
+
+Telemetry arrives in a Flytower release after 1.6.0, and is off by default. Only the owner of a panel can switch it on, under
+System, Settings, Telemetry, and they can switch it off at any time. There are two separate switches:
+
+- **Usage statistics:** once a day, the Flytower version and update channel, the operating system,
+  processor type and number of cores, memory rounded to the nearest gigabyte, the number of servers,
+  each server's type and its Minecraft, loader and Java versions, which features are in use, and counts
+  of crashes and failed jobs.
+- **Automatic error reports:** when the panel or its agent hits an unexpected error, the error's type,
+  message and stack trace, the page or task it happened in, and the version, with the same details
+  removed as for feedback.
+
+Telemetry is designed never to include the names of servers, people or players, domains, IP addresses, lists of mods or plugins, or anything typed into the panel. Each send reaches us from your server's IP address. We use it only to limit how often one address can send, on the basis of our legitimate interest in keeping the service free of abuse, keep it for no more than 24 hours for that, and never store it with the telemetry. Each panel sends under a random identifier that is not
+linked to any account or to the feedback identifier. The panel shows you exactly what it sends, and the
+Flytower documentation lists every field.
+
+We use telemetry to decide what to support and fix, for example which versions are still in use and
+which errors happen most. The basis is the panel owner's consent. Usage statistics are stored only as
+totals that do not identify a panel. Switching telemetry off offers to delete the error reports sent
+under that panel's identifier. Because telemetry describes software and machines, not people, it should
+not contain personal data; if a panel owner thinks something slipped through, they can ask us to delete
+it.
+
 ### Community spaces
 
 The project's source code, issues and discussions are on GitHub, and any community chat we run is on
@@ -243,14 +288,14 @@ it earned. They do not normally tell us who you are. See the
 We share personal data only with the service providers needed to run the project, and only as far as
 they need it.
 
-| Recipient                                   | What for                                                                                                                                                           | Role                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
-| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list and the waitlist, and hosting, sending and receiving our email | Processor              |
-| Anthropic                                   | AI-assisted drafting of email replies                                                                                                                              | Processor              |
-| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                                               | Independent controller |
-| Ko-fi and its payment partners              | One-off donations                                                                                                                                                  | Independent controller |
-| Discord                                     | Community chat                                                                                                                                                     | Independent controller |
-| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                                             | Independent controller |
+| Recipient                                   | What for                                                                                                                                                                                                         | Role                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list and the waitlist, receiving and storing feedback and telemetry, and hosting, sending and receiving our email | Processor              |
+| Anthropic                                   | AI-assisted drafting of email replies                                                                                                                                                                            | Processor              |
+| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                                                                                             | Independent controller |
+| Ko-fi and its payment partners              | One-off donations                                                                                                                                                                                                | Independent controller |
+| Discord                                     | Community chat                                                                                                                                                                                                   | Independent controller |
+| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                                                                                           | Independent controller |
 
 We may also disclose data if the law requires it, for example in response to a valid court order, or
 where it is needed to establish or defend a legal claim.
@@ -273,6 +318,10 @@ that applies to a particular provider.
 | Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
 | Waitlist                                      | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                               |
 | Waitlist invites                              | Until you use the invite, leave the waitlist, or we close it. Once you have used an invite, the record is kept with your account.    |
+| Feedback sent from the panel                  | 90 days after we close the report. Screenshots are deleted when the report is closed or copied to GitHub.                            |
+| Telemetry error reports                       | 90 days, or until the panel owner asks us to delete them.                                                                            |
+| Telemetry usage statistics                    | 90 days, as totals that do not identify a panel.                                                                                     |
+| Abuse counts for feedback and telemetry       | 24 hours, including the IP address they are counted against.                                                                         |
 | Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
 | Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
 | Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
@@ -339,12 +388,17 @@ you live.
 Flytower is software that you download and run on your own server. This section describes how it is
 designed, so that you can make your own privacy decisions when you run it.
 
-- **No telemetry.** The software does not send us usage statistics, crash reports, server names, player
-  names or any other data about you or your server.
+- **Telemetry is off unless you switch it on.** Out of the box, the software sends us no usage
+  statistics, error reports, server names, player names or any other data about you or your server.
+  If you switch telemetry on, it sends only what is described under
+  [When you switch on telemetry](#when-you-switch-on-telemetry), which is designed to include no player data, so switching it on should not change what you need to tell your players.
+- **Feedback is your choice, one report at a time.** A report reaches us only if someone with
+  permission presses Send to Flytower, or submits it on GitHub themselves.
 - **Your data stays with you.** Accounts, passkeys, player lists, logs, backups and settings are stored
   on your own server, or in storage that you configure, such as your own backup bucket.
 - **It does make some outbound connections,** all to do the job you asked for. It checks GitHub for new
-  Flytower releases. It downloads server software, mods, plugins, datapacks and Java from the sources
+  Flytower releases, and searches Flytower's public GitHub issues for similar reports when you open the
+  feedback form. It downloads server software, mods, plugins, datapacks and Java from the sources
   you choose, such as Mojang, Fabric, PaperMC, Modrinth, Hangar, Vanilla Tweaks and Adoptium. It may
   look up player names and skins with Mojang's public services. It sends notifications and backups, and
   connects to Discord, only if you set those up and only to the destinations you choose. Each of those services sees your server's IP address and handles it under its
@@ -352,7 +406,7 @@ designed, so that you can make your own privacy decisions when you run it.
 - **You are the controller for your server.** If you run a server for other people, you decide what is
   collected about your players and staff, such as usernames, IP addresses in server logs and chat, and
   you are responsible for telling them and for following the law where you are. We are not a processor
-  for you, because nothing is sent to us.
+  for you, because we receive no player data from your server.
 
 ## Things we might add later
 
@@ -361,9 +415,6 @@ None of these exists today, and we will update this policy **before** any of the
 - **Accounts and paid connected services.** The optional connected services described under the waitlist
   will need an account, and some will be paid for. This policy will cover accounts and payments before
   anyone is invited to create one.
-- **Opt-in telemetry in the software.** It would be off by default, switched on only by the server
-  owner, limited to anonymous technical information such as version numbers, and documented field by
-  field. It would never include player data.
 - **An advertising network on the website.** It would be a contextual network that does not use cookies
   or track people. The [Advertising and referrals policy](/legal/advertising) explains the standards we
   hold ads to.
