@@ -223,7 +223,8 @@ export type BuiltInRole = 'owner' | 'admin' | 'operator' | 'viewer'
 /** The roles every install has. Their permissions live here, so an update can widen them. */
 export const BUILT_IN_ROLES: Record<BuiltInRole, { name: string; permissions: Permission[] }> = {
   owner: { name: 'Owner', permissions: [...ALL_PERMISSIONS] },
-  // Everything on their servers except bringing people in, which Admins never had.
+  // Everything on their servers except bringing people in, which Admins never had, and
+  // sending reports to Flytower (#409).
   admin: {
     name: 'Admin',
     permissions: [

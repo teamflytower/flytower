@@ -346,6 +346,15 @@ export const verbs = {
     params: z.object({}).strict(),
     result: z.object({}),
   },
+  /**
+   * The last `lines` lines the panel's and the agent's own units wrote to the systemd journal,
+   * oldest first, for a report's diagnostics. Never another unit's. A line over 2,000
+   * characters is cut. The panel scrubs them before anyone sees them.
+   */
+  'journal.tail': {
+    params: z.object({ lines: z.number().int().min(1).max(500) }).strict(),
+    result: z.object({ lines: z.array(z.string()).max(500) }),
+  },
 } as const
 
 export type Verb = keyof typeof verbs

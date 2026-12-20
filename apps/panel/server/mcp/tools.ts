@@ -239,6 +239,23 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'gather_diagnostics',
+    title: 'Gather diagnostics for a report',
+    description:
+      "What a bug report or idea for Flytower would include: Flytower's version and machine, recent panel errors, the server's setup and content, and the panel's and agent's last log lines. Names, addresses, players and secrets are already scrubbed. Each section says whether the report form includes it by default; nothing is sent anywhere.",
+    needs: 'system.feedback',
+    readOnly: true,
+    input: z.object({
+      kind: z.enum(['bug', 'idea']).default('bug').describe('A bug report or an idea'),
+      server: z.string().min(1).max(40).optional().describe('The server it is about, if any'),
+    }),
+    run: (a, api) => {
+      const q = new URLSearchParams({ kind: String(a.kind) })
+      if (a.server) q.set('server', String(a.server))
+      return api(`/api/feedback/diagnostics?${q}`)
+    },
+  },
+  {
     name: 'delete_server',
     title: 'Delete a server',
     description:
