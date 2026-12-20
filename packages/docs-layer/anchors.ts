@@ -360,6 +360,13 @@ export const docAnchors = {
     kind: 'card',
     icon: 'i-lucide-hard-drive',
   },
+  'system.reports': {
+    label: 'Reports',
+    route: '/system',
+    kind: 'card',
+    icon: 'i-lucide-message-square-warning',
+    need: 'system.feedback',
+  },
   'disk.measure-now': {
     label: 'Measure now',
     route: '/system',

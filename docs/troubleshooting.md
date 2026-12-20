@@ -61,4 +61,6 @@ To restore them on a new machine: install Flytower, stop the panel (`systemctl s
 
 ## Reporting a problem
 
-Open an issue on [GitHub](https://github.com/teamflytower/flytower/issues/new?template=feedback.yml), with what you did, what happened, and the logs above if you can.
+Use **Report a problem** at the foot of the sidebar. Owners and Admins can send it privately to Flytower with diagnostics they can check first, or open it on GitHub; everyone else can tell an admin. See [Reporting a problem](reporting.md) for what a report holds and how it's scrubbed.
+
+If the panel won't load at all, open an issue on [GitHub](https://github.com/teamflytower/flytower/issues/new?template=bug.yml) with what you did, what happened, and the logs above if you can. Report security problems privately, as [SECURITY.md](https://github.com/teamflytower/flytower/blob/main/SECURITY.md) explains.

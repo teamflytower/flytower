@@ -167,6 +167,10 @@ export function serverActions(ctx: ServerActionContext): ActionItem[][] {
 export function contentPage(item: { source: string; slug: string }): string | null {
   if (item.source === 'modrinth') return `https://modrinth.com/project/${item.slug}`
   if (item.source === 'vanillatweaks') return 'https://vanillatweaks.net/picker/datapacks/'
+  // Hangar pages are owner/project; a bare project name has no page address of its own.
+  if (item.source === 'hangar' && /^[\w.-]+\/[\w.-]+$/.test(item.slug)) {
+    return `https://hangar.papermc.io/${item.slug}`
+  }
   return null
 }
 

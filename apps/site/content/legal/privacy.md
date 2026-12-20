@@ -215,8 +215,8 @@ business records.
 
 ### When you send feedback from the panel
 
-From Flytower 1.6.0, the panel has a form for reporting a problem or suggesting a feature. You choose where each
-report goes. If you open it on GitHub, it becomes a public issue that you submit yourself, and GitHub's
+From Flytower 1.6.0, the panel has a form for reporting a problem or suggesting a feature, described in
+[Reporting a problem](/docs/reporting). You choose where each report goes. If you open it on GitHub, it becomes a public issue that you submit yourself, and GitHub's
 terms apply (see Community spaces). If you choose **Send to Flytower**, the panel sends that one report
 to us, privately, and nothing else. Sending feedback does not switch telemetry on.
 
@@ -224,7 +224,7 @@ A report sent to us contains:
 
 - what you wrote: the kind of report, a title and your description;
 - the diagnostics you left switched on, which you can read and edit before sending. The panel removes domains, IP addresses, email addresses, secrets, player names, panel account names, server names and the folder names in file paths from them first. The
-  fields are listed in the Flytower documentation;
+  fields and the scrubbing rules are listed in [Reporting a problem](/docs/reporting#diagnostics);
 - any screenshots you attach, and your email address if you give one so we can reply;
 - the Flytower version and the page you were on.
 

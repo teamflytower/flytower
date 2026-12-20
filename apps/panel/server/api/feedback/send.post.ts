@@ -7,6 +7,12 @@ import { ReportError, SendBody, sendReport } from '../../reports'
 export default defineEventHandler(async (event) => {
   const { session } = await requirePermission(event, 'system.feedback')
   const { feedbackUrl } = reportTargets()
+  if (!reportsOffered()) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: 'Reporting is switched off on this panel.',
+    })
+  }
   if (!feedbackUrl) {
     throw createError({
       statusCode: 404,
