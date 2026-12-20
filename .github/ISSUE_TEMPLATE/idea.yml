@@ -1,0 +1,34 @@
+name: An idea or request
+description: Suggest a feature or a change. The panel's Suggest a feature form fills this in for you.
+labels: [type:idea, needs-triage]
+# The panel pre-fills these fields by id (?template=idea.yml&problem=…), so keep the ids stable.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you're trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: How you'd like it to work. Rough is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who it helps
+      description: For example server owners, moderators, or players.
+  - type: input
+    id: version
+    attributes:
+      label: Version (optional)
+      placeholder: 1.6.0
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Details from the panel (optional)
+      render: text
