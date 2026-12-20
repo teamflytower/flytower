@@ -75,8 +75,7 @@ const day = (iso: string) => formatDate(iso)
     <UAlert v-if="error" color="error" variant="subtle" :title="errorMessage(error)" />
     <template v-else-if="account">
       <p class="text-sm text-muted">
-        Add a passkey on a second device (or a security key) so losing one device doesn't lock you
-        out.
+        Add a second passkey so losing a device doesn't lock you out.
       </p>
       <ul class="mt-3 divide-y divide-default rounded-md border border-default">
         <li
@@ -131,9 +130,7 @@ const day = (iso: string) => formatDate(iso)
         />
       </div>
       <div v-if="codes" class="mt-4" data-e2e="new-codes">
-        <p class="text-sm text-muted">
-          Save these now. This is the only time they're shown, and your old codes no longer work.
-        </p>
+        <p class="text-sm text-muted">Save these now. They're only shown once.</p>
         <ol class="mt-2 grid grid-cols-2 gap-2 rounded-md bg-elevated p-4 font-mono text-sm">
           <li v-for="c in codes" :key="c">{{ c }}</li>
         </ol>
@@ -152,7 +149,7 @@ const day = (iso: string) => formatDate(iso)
     <UModal
       :open="!!removing"
       :title="`Remove ${removingName}?`"
-      description="That device won't be able to sign in any more. Your other devices are signed out too, so sign in again on the ones you still use."
+      description="That device can't sign in any more, and your other devices are signed out."
       @update:open="(v) => !v && (removing = null)"
     >
       <template #footer>

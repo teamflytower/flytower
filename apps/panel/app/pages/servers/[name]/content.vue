@@ -403,10 +403,10 @@ const pendingText = computed(() => {
       <p class="text-sm text-muted">
         {{
           server.loader === 'paper'
-            ? `Plugins and datapacks from Modrinth, matched to Paper and Minecraft ${server.mcVersion}.`
+            ? `From Modrinth, for Paper ${server.mcVersion}.`
             : server.loader !== 'fabric'
-              ? 'Datapacks from Modrinth, kept in the world folder.'
-              : `Mods and datapacks from Modrinth, matched to Fabric and Minecraft ${server.mcVersion}.`
+              ? 'Datapacks from Modrinth.'
+              : `From Modrinth, for Fabric ${server.mcVersion}.`
         }}
       </p>
       <div class="flex gap-2">
@@ -602,10 +602,10 @@ const pendingText = computed(() => {
       title="Nothing installed yet"
       :description="
         server.loader === 'paper'
-          ? 'Add plugins for tools, protection or new things to do.'
+          ? 'Add plugins from Modrinth.'
           : server.loader !== 'fabric'
-            ? 'Add a datapack to change how the world plays.'
-            : 'Add mods for performance, tools or new things to do.'
+            ? 'Add datapacks from Modrinth.'
+            : 'Add mods from Modrinth.'
       "
     />
     <p v-if="updatesStatus === 'pending'" class="text-xs text-dimmed">Checking for updates…</p>
@@ -659,10 +659,7 @@ const pendingText = computed(() => {
 
     <section v-if="data?.unmanaged.length" class="space-y-2">
       <h2 class="text-sm font-semibold">Added by hand</h2>
-      <p class="text-sm text-muted">
-        Flytower leaves these alone. Manage them in Files, or remove them and add the same thing
-        here to keep it updated.
-      </p>
+      <p class="text-sm text-muted">Added by hand, so Flytower doesn't update them.</p>
       <ul class="space-y-0.5 font-mono text-xs text-muted">
         <li v-for="u in data.unmanaged" :key="u.path">
           {{ u.path }}
@@ -710,7 +707,7 @@ const pendingText = computed(() => {
             v-model="clientOnly"
             size="sm"
             label="Show client-only"
-            description="Modrinth marks these as running only on players' computers. Add one only if a server mod needs it."
+            description="Client-only. Add one only if a server mod needs it."
           />
           <UAlert v-if="searchError" color="error" variant="subtle" :title="searchError" />
           <ul class="divide-y divide-default">
@@ -759,9 +756,7 @@ const pendingText = computed(() => {
     <USlideover
       v-model:open="vtOpen"
       title="Vanilla Tweaks"
-      :description="
-        vt ? `Packs for Minecraft ${vt.version}. Tick what you want, untick to remove.` : undefined
-      "
+      :description="vt ? `For Minecraft ${vt.version}.` : undefined"
       :ui="{ content: 'w-full sm:max-w-xl' }"
     >
       <template #body>

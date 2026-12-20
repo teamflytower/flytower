@@ -51,15 +51,14 @@ const channels = computed(() => [
   {
     value: 'beta',
     label: 'Beta',
-    description: 'Also betas, to try new features early. They may have rough edges.',
+    description: 'New features early, with rough edges.',
   },
   ...(data.value?.experimentsEnabled || onNightly.value
     ? [
         {
           value: 'nightly',
           label: 'Nightly',
-          description:
-            'Every experiment pull request together, built each night. Leaving puts the database back as it was.',
+          description: 'Every experiment, built nightly.',
         },
       ]
     : []),
@@ -200,12 +199,8 @@ const when = (at: string) => formatDateTime(at)
         @update:model-value="(v) => setChannel(v as Status['channel'] | 'nightly')"
       />
       <p v-if="data.experiment" class="text-xs text-muted">
-        {{
-          onNightly
-            ? 'On Nightly, each newer nightly is offered here.'
-            : `Running a pull request's test build, so no updates are offered.`
-        }}
-        To change the channel, go back from it first (under Experiments).
+        {{ onNightly ? 'Each newer nightly is offered here.' : `Test builds get no updates.` }}
+        Go back under Experiments to change channel.
       </p>
       <UAlert
         v-if="data.nativeRetired"
@@ -213,7 +208,7 @@ const when = (at: string) => formatDateTime(at)
         variant="subtle"
         icon="i-lucide-info"
         title="The Native channel has ended"
-        :description="`Since 1.5.0 every release has the Rust system helper that native builds were for, so there are no more native builds. You're now offered ${data.channel === 'beta' ? 'betas and stable releases' : 'stable releases'}, like the release you're running. Choose a channel above to keep it and hide this.`"
+        :description="`Native builds aren't needed since 1.5.0. You're now offered ${data.channel === 'beta' ? 'betas and stable releases' : 'stable releases'}. Choose a channel above to hide this.`"
         :actions="[
           {
             label: `Keep ${data.channel === 'beta' ? 'Beta' : 'Stable'}`,
@@ -226,8 +221,7 @@ const when = (at: string) => formatDateTime(at)
         data-e2e="native-retired"
       />
       <p v-if="onBetaStable" class="text-xs text-muted">
-        You're running a beta. Flytower will offer the next stable release that's newer than it; to
-        leave the beta sooner, go back to the version you had before.
+        You're on a beta. The next newer stable release will be offered.
       </p>
 
       <div v-if="data.latest" class="space-y-3 rounded-md border border-default p-3">
@@ -263,8 +257,7 @@ const when = (at: string) => formatDateTime(at)
           you care about first; you can go back afterwards.
         </p>
         <p class="text-xs text-muted">
-          Minecraft servers keep running. The panel restarts and comes back in under a minute; if
-          the new version doesn't start properly, Flytower goes back by itself.
+          Servers keep running. If the update fails, Flytower goes back by itself.
         </p>
       </div>
 

@@ -75,9 +75,7 @@ const playersLine = computed(() => {
 <template>
   <div v-if="error" class="py-16 text-center" data-e2e="status-missing">
     <h1 class="font-display text-3xl tracking-wide uppercase">Nothing here</h1>
-    <p class="mt-2 text-muted">
-      There's no public page at this address. It may have been turned off.
-    </p>
+    <p class="mt-2 text-muted">There's no public page here.</p>
   </div>
   <article v-else-if="data && state" class="space-y-6" data-e2e="status-page">
     <header class="space-y-3">
@@ -129,8 +127,7 @@ const playersLine = computed(() => {
         />
       </div>
       <p class="mt-2 text-sm text-muted">
-        In Minecraft, choose <strong>Multiplayer</strong>, then <strong>Add Server</strong>, and
-        paste this as the server address.
+        In Minecraft: <strong>Multiplayer</strong>, <strong>Add Server</strong>, paste this.
       </p>
       <p v-if="data.version" class="mt-3 text-sm text-muted" data-e2e="status-version">
         {{ data.version.loader }}, Minecraft {{ data.version.minecraft }}
@@ -140,9 +137,8 @@ const playersLine = computed(() => {
     <section v-if="data.pack" class="rounded-lg border border-default p-5" data-e2e="status-pack">
       <h2 class="font-semibold">Mods for players</h2>
       <p class="mt-1 text-sm text-muted">
-        This server uses mods you need too. The modpack sets up everything at the right versions:
-        open it in the <strong>Modrinth app</strong> or <strong>Prism Launcher</strong> (Add
-        Instance, Import), then play from that instance.
+        You need this server's mods. Open the modpack in the <strong>Modrinth app</strong> or
+        <strong>Prism Launcher</strong> and play from there.
       </p>
       <UButton
         class="mt-3"
@@ -157,9 +153,7 @@ const playersLine = computed(() => {
 
     <section v-if="data.map" class="rounded-lg border border-default p-5" data-e2e="status-map">
       <h2 class="font-semibold">Map</h2>
-      <p class="mt-1 text-sm text-muted">
-        A map of the world, drawn as people explore, showing where everyone is right now.
-      </p>
+      <p class="mt-1 text-sm text-muted">Where everyone is right now.</p>
       <UButton
         class="mt-3"
         :href="data.map.url"

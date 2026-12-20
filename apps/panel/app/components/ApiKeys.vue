@@ -210,8 +210,8 @@ async function revoke() {
           </div>
           <p class="text-xs text-muted">
             Send it as <code>Authorization: Bearer …</code>. See
-            <HelpLink to="api-keys">API keys</HelpLink> for examples. For an AI assistant, the MCP
-            address is <code>{{ mcpUrl }}</code
+            <HelpLink to="api-keys">API keys</HelpLink> for examples. MCP address:
+            <code>{{ mcpUrl }}</code
             >.
           </p>
           <div class="flex justify-end">
@@ -286,14 +286,11 @@ async function revoke() {
           <USwitch
             v-model="form.destructive"
             label="Allow destructive actions"
-            description="Things the panel asks a passkey for: restoring and deleting backups, deleting servers, system changes. Leave off unless the key needs them."
+            description="Restoring and deleting backups, deleting servers, system changes. Leave off unless needed."
             data-e2e="api-key-destructive"
           />
 
-          <p class="text-xs text-muted">
-            A key never has more access than its owner, and can't manage people, roles or access, or
-            open SSH. Making it asks for your passkey.
-          </p>
+          <p class="text-xs text-muted">A key can't do more than you, manage people or open SSH.</p>
           <div class="flex justify-end gap-2">
             <UButton label="Cancel" color="neutral" variant="ghost" @click="making = false" />
             <UButton

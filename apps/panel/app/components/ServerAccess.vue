@@ -125,8 +125,7 @@ const cancelInvite = (id: number) =>
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Who has access</h2>
           <p class="mt-1 text-sm text-muted">
-            Everyone who can reach this server, and the roles they have on it. Roles given for all
-            servers are changed on
+            Who can reach this server. Roles for all servers are on
             <ULink v-if="can('people.manage')" to="/access" class="underline">Access</ULink
             ><span v-else>Access</span>.
           </p>
@@ -233,7 +232,7 @@ const cancelInvite = (id: number) =>
           </UFormField>
           <UFormField
             label="Roles on this server"
-            help="Only roles you could have here yourself. None takes them off this server."
+            help="Only roles you have yourself. None removes them."
           >
             <USelectMenu
               v-model="editing.roles"

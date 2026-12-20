@@ -68,9 +68,7 @@ useOpenFromQuery('clone', () => void begin())
       <div>
         <h2 class="text-base font-semibold">Clone</h2>
         <p class="mt-1 max-w-lg text-sm text-muted">
-          A new server with the same mods, datapacks and settings, and a copy of the world if you
-          like. Handy for trying something out without touching this one. It's fine while this
-          server is running.
+          A new server with the same mods, datapacks and settings.
         </p>
       </div>
       <UButton
@@ -121,7 +119,7 @@ useOpenFromQuery('clone', () => void begin())
           <USwitch
             v-model="form.withWorld"
             label="Copy the world too"
-            description="Off starts the copy on a new world from the same seed settings."
+            description="Off makes a new world."
           />
           <UCheckbox v-model="form.acceptEula">
             <template #label>

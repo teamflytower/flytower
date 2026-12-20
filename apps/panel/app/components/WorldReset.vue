@@ -82,8 +82,7 @@ async function reset() {
       <h2 class="text-base font-semibold text-error">Reset the world</h2>
       <div class="mt-3 flex flex-wrap items-center justify-between gap-4">
         <p class="max-w-lg text-sm text-muted">
-          Starts a brand new world. A backup is taken first, and the old world can be kept as a past
-          world to download, share or start a server from. Installed datapacks stay.
+          Starts a new world. A backup is taken first, and datapacks stay.
         </p>
         <UButton
           label="Reset world"
@@ -113,7 +112,7 @@ async function reset() {
             <UCheckbox
               v-model="keepWorld"
               label="Keep the old world as a past world"
-              description="A zip that opens in singleplayer, listed under Past worlds until you delete it."
+              description="Saved under Past worlds."
               data-e2e="keep-world"
             />
             <UFormField v-if="keepWorld" label="Name" class="pl-6">
@@ -128,7 +127,7 @@ async function reset() {
             <UCheckbox
               v-model="keepBackup"
               label="Keep the final backup forever"
-              description="The whole server (mods, settings and world) as it is now. Retention never deletes it."
+              description="Mods, settings and world, kept until you delete it."
             />
           </div>
           <URadioGroup
@@ -150,9 +149,7 @@ async function reset() {
           <UFormField :label="`Type ${server.name} to confirm`">
             <UInput v-model="typed" class="w-full font-mono" autocomplete="off" />
           </UFormField>
-          <p class="text-xs text-muted">
-            Players are disconnected while it resets. You'll be asked for your passkey.
-          </p>
+          <p class="text-xs text-muted">Players are disconnected while it resets.</p>
         </div>
       </template>
       <template #footer>

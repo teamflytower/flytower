@@ -172,7 +172,7 @@ const nextText = computed(() => (props.schedule.next ? formatDayTime(props.sched
           </UFormField>
         </div>
         <p v-if="form.preset === 'custom'" id="cron-help" class="text-xs text-muted">
-          Five parts: minute, hour, day of the month, month, day of the week. For example,
+          Minute, hour, day, month, weekday.
           <code class="font-mono">30 3 * * 1-5</code> is 03:30 on weekdays.
         </p>
         <p v-if="preview.error && form.custom.trim()" class="text-sm text-error">
@@ -185,7 +185,7 @@ const nextText = computed(() => (props.schedule.next ? formatDayTime(props.sched
 
       <div v-if="form.preset !== 'off'" data-doc="backups.keep">
         <p class="mb-2 text-sm text-muted">
-          Which scheduled backups to keep. Backups you make yourself are kept until you delete them.
+          Scheduled backups to keep. Your own are kept until deleted.
           <HelpLink to="backups#how-many-are-kept" />
         </p>
         <div class="flex flex-wrap items-start gap-3">

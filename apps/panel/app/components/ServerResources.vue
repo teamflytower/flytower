@@ -55,7 +55,7 @@ defineShortcuts({
     <div class="mt-4 grid gap-6 sm:grid-cols-[1fr_auto]">
       <UFormField
         label="Memory"
-        :description="`${(memoryMb / 1024).toFixed(1)} GB of heap, plus about 1 GB for Java itself.`"
+        :description="`${(memoryMb / 1024).toFixed(1)} GB, plus about 1 GB for Java.`"
       >
         <USlider v-model="memoryMb" :min="1024" :max="maxMemory" :step="512" class="mt-2" />
       </UFormField>

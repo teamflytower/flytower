@@ -102,7 +102,7 @@ onMounted(async () => {
           v-else
           icon="i-lucide-file-question"
           title="No help page here"
-          description="It may have moved in this version of Flytower."
+          description="It may have moved."
           :actions="[{ label: 'All help', to: base, icon: 'i-lucide-book-open' }]"
         />
 

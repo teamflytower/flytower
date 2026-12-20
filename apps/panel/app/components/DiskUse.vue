@@ -236,7 +236,7 @@ async function measureNow() {
           ? `Over ${DISK_URGENT}%: scheduled backups are paused`
           : `Over ${DISK_WARN}%: time to free up some space`
       "
-      description="Old backups and world exports are the usual culprits. Lower how many backups each server keeps, or delete exports you've downloaded."
+      description="Usually old backups and exports."
     />
 
     <div class="overflow-x-auto">
@@ -340,8 +340,7 @@ async function measureNow() {
     >
       <p class="max-w-xl text-muted">
         <span class="text-default">{{ trimTip.displayName }}'s world</span> is the biggest thing on
-        this disk, at {{ humanBytes(trimTip.bytes) }}. Trimming chunks nobody has spent time in can
-        make it smaller.
+        this disk, at {{ humanBytes(trimTip.bytes) }}. Trimming unused chunks can shrink it.
       </p>
       <UButton
         :to="`/servers/${trimTip.server}/world?trim#tools`"

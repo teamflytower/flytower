@@ -276,12 +276,10 @@ function summary(c: ChannelView) {
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Notifications</h2>
           <p v-if="personal" class="mt-1 text-sm text-muted">
-            Your own alerts, just for you: to your Discord or to your phone with ntfy. You only hear
-            about servers you can see. These are as well as anything set up for everyone on System.
+            Alerts just for you, about servers you can see.
           </p>
           <p v-else class="mt-1 text-sm text-muted">
-            Hear about failed backups, a filling disk and new versions without watching the panel.
-            Send them to Discord, to your phone with ntfy, or anywhere as JSON.
+            Failed backups, a filling disk and new versions, to Discord, ntfy or a webhook.
           </p>
         </div>
         <UButton
@@ -354,12 +352,7 @@ function summary(c: ChannelView) {
         </div>
       </ActionTarget>
     </ul>
-    <p v-else-if="personal" class="text-sm text-muted">
-      None yet. An ntfy topic is the quickest way to get alerts on your phone.
-    </p>
-    <p v-else class="text-sm text-muted">
-      None yet. A Discord webhook is the quickest start: it takes a minute to make one.
-    </p>
+    <p v-else class="text-sm text-muted">None yet.</p>
 
     <USlideover
       v-model:open="open"
@@ -390,7 +383,7 @@ function summary(c: ChannelView) {
             label="Address"
             :required="!editing"
             :description="HELP[form.kind].url"
-            :help="editing ? 'Leave blank to keep the saved address.' : undefined"
+            :help="editing ? 'Leave blank to keep it.' : undefined"
           >
             <UInput
               v-model="form.url"
@@ -402,7 +395,7 @@ function summary(c: ChannelView) {
           <UFormField
             v-if="HELP[form.kind].secret"
             :label="HELP[form.kind].secret"
-            :help="editing?.hasSecret ? 'Leave blank to keep the saved one.' : 'Stored encrypted.'"
+            :help="editing?.hasSecret ? 'Leave blank to keep it.' : 'Stored encrypted.'"
           >
             <div class="flex gap-2">
               <UInput
@@ -441,9 +434,7 @@ function summary(c: ChannelView) {
           <UFormField
             label="Servers"
             :description="
-              personal
-                ? 'Leave empty for every server you can see, including ones you’re given later.'
-                : 'Leave empty for every server, including new ones.'
+              personal ? 'Empty means every server you can see.' : 'Empty means every server.'
             "
           >
             <USelectMenu

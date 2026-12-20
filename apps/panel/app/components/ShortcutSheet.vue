@@ -10,7 +10,7 @@ const key = (k: string) => (k === 'Ctrl' ? 'meta' : k)
   <UModal
     v-model:open="open"
     title="Keyboard shortcuts"
-    description="They don't fire while you're typing in a field, the console or an editor."
+    description="Not while typing."
     :ui="{ content: 'sm:max-w-2xl' }"
   >
     <template #body>
@@ -21,7 +21,7 @@ const key = (k: string) => (k === 'Ctrl' ? 'meta' : k)
         variant="subtle"
         icon="i-lucide-keyboard-off"
         title="Single-key shortcuts are off in this browser"
-        description="Ctrl + K still works. Turn them back on under This browser on Your account."
+        description="Turn them back on in Your account."
       />
       <div class="grid gap-6 sm:grid-cols-2" data-e2e="shortcut-sheet">
         <section v-for="group in SHEET" :key="group.title">

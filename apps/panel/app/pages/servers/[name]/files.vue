@@ -380,9 +380,7 @@ function onDrop(e: DragEvent) {
         </tbody>
       </table>
     </div>
-    <p v-if="canWrite" class="mt-2 text-xs text-muted">
-      Drop files anywhere here to upload them to this folder.
-    </p>
+    <p v-if="canWrite" class="mt-2 text-xs text-muted">Drop files here to upload.</p>
 
     <div
       v-if="dragging"
@@ -404,7 +402,7 @@ function onDrop(e: DragEvent) {
           color="warning"
           variant="subtle"
           icon="i-lucide-info"
-          description="The Settings tab is the safer way to change these. Flytower manages the RCON lines."
+          description="Safer to change in Settings."
         />
         <textarea
           v-if="editing"

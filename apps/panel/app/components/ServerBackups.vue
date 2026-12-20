@@ -354,9 +354,7 @@ function menu(b: BackupRow) {
               autofocus
             />
           </UFormField>
-          <p class="mt-3 text-sm text-muted">
-            Players can stay on. Autosave pauses while the world is copied.
-          </p>
+          <p class="mt-3 text-sm text-muted">Players can stay on.</p>
           <UAlert
             v-if="disk?.level === 'urgent'"
             class="mt-3"
@@ -364,7 +362,7 @@ function menu(b: BackupRow) {
             variant="subtle"
             icon="i-lucide-hard-drive"
             :title="`The disk is ${Math.round(disk.percent ?? 0)}% full`"
-            description="A backup needs room, and if the disk fills up the server can corrupt its world while saving. Delete old backups or exports first if you can."
+            description="A full disk can corrupt the world. Free some space first if you can."
           />
         </form>
       </template>

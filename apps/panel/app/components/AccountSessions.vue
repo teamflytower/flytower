@@ -26,9 +26,7 @@ async function signOutEverywhere() {
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h2 class="text-base font-semibold">Signed-in devices</h2>
-        <p class="mt-1 text-sm text-muted">
-          Lost a phone or signed in on a shared computer? Sign out everywhere except here.
-        </p>
+        <p class="mt-1 text-sm text-muted">Sign out everywhere except here.</p>
       </div>
       <UButton
         label="Sign out everywhere else"

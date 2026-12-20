@@ -68,10 +68,7 @@ const confirm = () =>
     <template v-if="step === 'passkey'">
       <h1 class="text-lg font-semibold">{{ props.heading }}</h1>
       <slot />
-      <p class="mt-1 text-sm text-muted">
-        You'll sign in with this passkey instead of a password. Your device will ask for your
-        fingerprint, face or PIN.
-      </p>
+      <p class="mt-1 text-sm text-muted">Your device will ask for your fingerprint, face or PIN.</p>
       <UForm :state="{ name }" class="mt-6 space-y-4" @submit="createPasskey">
         <UFormField
           label="Your name"
@@ -95,8 +92,7 @@ const confirm = () =>
     <template v-else-if="step === 'codes'">
       <h1 class="text-lg font-semibold">Save your recovery codes</h1>
       <p class="mt-1 text-sm text-muted">
-        If you lose every passkey, one of these codes gets you back in. Each code works once. This
-        is the only time they're shown.
+        Each gets you in once if you lose every passkey. They're only shown now.
       </p>
       <ol class="mt-4 grid grid-cols-2 gap-2 rounded-md bg-elevated p-4 font-mono text-sm">
         <li v-for="c in codes" :key="c">{{ c }}</li>

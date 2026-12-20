@@ -14,7 +14,7 @@ const FIELDS: Field[] = [
     key: 'motd',
     label: 'Message of the day',
     type: 'motd',
-    help: 'Shown under the server in the multiplayer list. Select text and pick a colour or style, or turn on Show codes to type § codes.',
+    help: 'Shown in the server list. Select text to style it.',
   },
   {
     key: 'difficulty',
@@ -77,7 +77,7 @@ const FIELDS: Field[] = [
     key: 'online-mode',
     label: 'Online mode',
     type: 'bool',
-    help: 'Checks accounts with Mojang. Turning this off lets anyone join as anyone.',
+    help: 'Off lets anyone join as anyone.',
   },
   { key: 'white-list', label: 'Whitelist', type: 'bool', help: 'Only listed players can join.' },
   {

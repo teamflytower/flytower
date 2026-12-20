@@ -48,8 +48,8 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
       <p class="text-sm text-muted">
         {{
           server
-            ? 'Sampled every minute while the server runs, kept for a week.'
-            : 'The whole machine, sampled every minute and kept for a week.'
+            ? 'Every minute, kept for a week.'
+            : 'The whole machine, every minute, kept for a week.'
         }}
       </p>
       <div class="flex gap-1" role="group" aria-label="Time range">
@@ -65,9 +65,7 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
         />
       </div>
     </div>
-    <p v-if="empty && server" class="text-sm text-muted">
-      Nothing yet. Charts fill in once the server has been running for a minute or two.
-    </p>
+    <p v-if="empty && server" class="text-sm text-muted">Nothing yet.</p>
     <div class="grid gap-4 sm:grid-cols-2">
       <MetricChart label="CPU" :points="pick('cpu')" :format="pct" :max="100" />
       <MetricChart

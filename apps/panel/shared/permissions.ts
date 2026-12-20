@@ -314,7 +314,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'backups.create': { label: 'Take backups', help: 'Back up now and send backups off-site.' },
   'backups.download': {
     label: 'Download worlds',
-    help: 'Backups, exports and share links hold the whole world.',
+    help: 'They hold the whole world.',
   },
   'backups.restore': { label: 'Restore backups', help: 'Replaces the world.' },
   'backups.delete': { label: 'Delete backups', help: 'Backups, exports and past worlds.' },
@@ -327,7 +327,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'files.write': { label: 'Change files', help: 'Upload, edit, rename and delete.' },
   'settings.edit': {
     label: 'Change settings',
-    help: 'Properties, MOTD, icon, memory, recovery, address and time zone.',
+    help: 'Properties, memory, recovery, address and more.',
   },
   'content.manage': {
     label: 'Manage content',
@@ -341,7 +341,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'spec.edit': { label: 'Edit the YAML', help: 'Change any part of the server in one go.' },
   'access.manage': {
     label: 'Manage who has access',
-    help: 'Give and take roles on this server, and invite people to it.',
+    help: 'Roles and invites on this server.',
   },
   'server.delete': { label: 'Delete the server', help: 'Gone for good, after a passkey check.' },
   'servers.create': { label: 'Create servers', help: 'New, imported and cloned servers.' },
@@ -349,7 +349,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'people.manage': { label: 'Manage people', help: "Change people's roles and remove them." },
   'roles.manage': {
     label: 'Manage roles',
-    help: 'Make and change custom roles, and map Discord roles to them.',
+    help: 'Custom roles and Discord role links.',
   },
   'system.updates': { label: 'Update Flytower', help: 'Updates, the update channel and disk use.' },
   'system.notifications': { label: 'Manage notifications', help: 'Where alerts are sent.' },
@@ -361,7 +361,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'system.ssh': { label: 'Open SSH', help: 'A shell on the machine Flytower runs on.' },
   'system.network': {
     label: 'Manage addresses',
-    help: 'One address for every server, and the firewall that goes with it.',
+    help: 'One address for every server, and its firewall.',
   },
   'activity.all': { label: 'See all activity', help: 'Otherwise only for servers they can see.' },
   'system.feedback': {
