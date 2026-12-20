@@ -40,6 +40,7 @@ export const INSTALL_PERMISSIONS = [
   'system.ssh',
   'system.network',
   'activity.all',
+  'system.feedback',
 ] as const
 
 export type ServerPermission = (typeof SERVER_PERMISSIONS)[number]
@@ -176,6 +177,7 @@ export const PERMISSION_AREAS: { label: string; install: boolean; permissions: P
       'system.branding',
       'system.ssh',
       'system.network',
+      'system.feedback',
     ],
   },
 ]
@@ -221,10 +223,15 @@ export type BuiltInRole = 'owner' | 'admin' | 'operator' | 'viewer'
 /** The roles every install has. Their permissions live here, so an update can widen them. */
 export const BUILT_IN_ROLES: Record<BuiltInRole, { name: string; permissions: Permission[] }> = {
   owner: { name: 'Owner', permissions: [...ALL_PERMISSIONS] },
-  // Everything on their servers except bringing people in, which Admins never had.
+  // Everything on their servers except bringing people in, which Admins never had, and
+  // sending reports to Flytower (#409).
   admin: {
     name: 'Admin',
-    permissions: [...SERVER_PERMISSIONS.filter((p) => p !== 'access.manage'), 'servers.create'],
+    permissions: [
+      ...SERVER_PERMISSIONS.filter((p) => p !== 'access.manage'),
+      'servers.create',
+      'system.feedback',
+    ],
   },
   operator: {
     name: 'Operator',
@@ -357,4 +364,8 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
     help: 'One address for every server, and the firewall that goes with it.',
   },
   'activity.all': { label: 'See all activity', help: 'Otherwise only for servers they can see.' },
+  'system.feedback': {
+    label: 'Send reports',
+    help: 'Bug reports and ideas, with diagnostics from this install.',
+  },
 }
