@@ -14,7 +14,6 @@ import {
   githubIssueUrl,
   joinDiagnostics,
   reportText,
-  securityReportUrl,
   type Diagnostics,
   type FeedbackKind,
   type SimilarIssue,
@@ -33,8 +32,7 @@ const mayReport = computed(() => can('system.feedback'))
 const { data: health } = useFetch('/api/health', { key: 'palette-health', server: false })
 const version = computed(() => health.value?.version ?? 'unknown')
 
-type Choice = FeedbackKind | 'security'
-const kind = ref<Choice>('bug')
+const kind = ref<FeedbackKind>('bug')
 const title = ref('')
 const text = ref('')
 const replyTo = ref('')
@@ -48,11 +46,6 @@ const page = ref('')
 const kindItems = [
   { value: 'bug', label: FEEDBACK_KINDS.bug, description: 'An error, or something not working.' },
   { value: 'idea', label: FEEDBACK_KINDS.idea, description: 'Something Flytower could do.' },
-  {
-    value: 'security',
-    label: 'A security problem',
-    description: 'Reported privately, never in public.',
-  },
 ]
 
 // Start afresh each time it opens, from whatever opened it.
@@ -82,13 +75,13 @@ const sections = ref<Section[]>([])
 const diagnosticsState = ref<'idle' | 'loading' | 'ready' | 'missing'>('idle')
 
 async function loadDiagnostics() {
-  if (!mayReport.value || kind.value === 'security') return
+  if (!mayReport.value) return
   diagnosticsState.value = 'loading'
   const server = route.path.startsWith('/servers/') ? String(route.params.name ?? '') : ''
   try {
     const d = await $fetch<Diagnostics>('/api/feedback/diagnostics', {
       query: diagnosticsQuery({
-        kind: kind.value === 'idea' ? 'idea' : 'bug',
+        kind: kind.value,
         server,
         page: page.value,
       }),
@@ -105,8 +98,8 @@ async function loadDiagnostics() {
     diagnosticsState.value = 'missing'
   }
 }
-watch(kind, (k, was) => {
-  if (isOpen.value && k !== 'security' && (was === 'security' || !sections.value.length)) {
+watch(kind, () => {
+  if (isOpen.value && !sections.value.length) {
     void loadDiagnostics()
   }
 })
@@ -137,9 +130,8 @@ onScopeDispose(() => clearTimeout(searchTimer))
 
 // ------------------------------------------------------------------ sending
 
-const reportKind = computed<FeedbackKind>(() => (kind.value === 'idea' ? 'idea' : 'bug'))
 const draft = computed(() => ({
-  kind: reportKind.value,
+  kind: kind.value,
   title: title.value,
   text: text.value,
   page: page.value,
@@ -267,150 +259,130 @@ function errorMessage(err: unknown) {
           :items="kindItems"
           variant="card"
           orientation="horizontal"
-          :ui="{ fieldset: 'grid gap-2 sm:grid-cols-3' }"
+          :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2' }"
           data-e2e="report-kind"
         />
 
         <UAlert
-          v-if="kind === 'security'"
-          color="warning"
+          v-if="reference"
+          color="success"
           variant="subtle"
-          icon="i-lucide-shield-alert"
-          title="Report it privately"
-          description="Please don’t describe a security problem in a public issue or here. GitHub’s private reporting goes only to Flytower’s maintainers, who will reply there."
-          :actions="[
-            {
-              label: 'Report privately on GitHub',
-              icon: 'i-lucide-external-link',
-              to: securityReportUrl(repo),
-              target: '_blank',
-              color: 'warning',
-            },
-          ]"
+          icon="i-lucide-circle-check"
+          :title="`Sent. Your reference is ${reference}.`"
+          description="Flytower’s maintainers read every report. It’s in Activity too, with its reference."
+          data-e2e="report-sent"
+        />
+        <UAlert
+          v-else-if="told !== null"
+          :color="told ? 'success' : 'warning'"
+          variant="subtle"
+          :icon="told ? 'i-lucide-circle-check' : 'i-lucide-bell-off'"
+          :title="told ? 'Sent to the admins' : 'No admin will be notified'"
+          :description="
+            told
+              ? 'It went to their notifications. They may come back to you to ask more.'
+              : 'It’s in Activity, but no admin has their own notifications set up for this yet, so tell one directly too.'
+          "
+          data-e2e="report-told"
         />
 
-        <template v-else>
-          <UAlert
-            v-if="reference"
-            color="success"
-            variant="subtle"
-            icon="i-lucide-circle-check"
-            :title="`Sent. Your reference is ${reference}.`"
-            description="Flytower’s maintainers read every report. It’s in Activity too, with its reference."
-            data-e2e="report-sent"
-          />
-          <UAlert
-            v-else-if="told !== null"
-            :color="told ? 'success' : 'warning'"
-            variant="subtle"
-            :icon="told ? 'i-lucide-circle-check' : 'i-lucide-bell-off'"
-            :title="told ? 'Sent to the admins' : 'No admin will be notified'"
-            :description="
-              told
-                ? 'It went to their notifications. They may come back to you to ask more.'
-                : 'It’s in Activity, but no admin has their own notifications set up for this yet, so tell one directly too.'
+        <UFormField label="Title" required>
+          <UInput
+            v-model="title"
+            :maxlength="TITLE_MAX"
+            class="w-full"
+            :placeholder="
+              kind === 'bug' ? 'Backups page won’t load' : 'Let me pick a backup time per server'
             "
-            data-e2e="report-told"
+            data-e2e="report-title"
           />
+        </UFormField>
 
-          <UFormField label="Title" required>
-            <UInput
-              v-model="title"
-              :maxlength="TITLE_MAX"
-              class="w-full"
-              :placeholder="
-                kind === 'bug' ? 'Backups page won’t load' : 'Let me pick a backup time per server'
-              "
-              data-e2e="report-title"
-            />
-          </UFormField>
+        <div v-if="similar.length" class="rounded-md border border-default p-3">
+          <p class="mb-2 text-sm text-muted">
+            These open issues might be the same thing. Adding to one helps more than a new one.
+          </p>
+          <ul class="space-y-1 text-sm" data-e2e="report-similar">
+            <li v-for="i in similar" :key="i.number">
+              <ULink :to="i.url" target="_blank" class="text-primary hover:underline">
+                #{{ i.number }} {{ i.title }}
+              </ULink>
+            </li>
+          </ul>
+        </div>
 
-          <div v-if="similar.length" class="rounded-md border border-default p-3">
-            <p class="mb-2 text-sm text-muted">
-              These open issues might be the same thing. Adding to one helps more than a new one.
+        <UFormField
+          :label="kind === 'bug' ? 'What happened' : 'Your idea'"
+          :description="
+            kind === 'bug'
+              ? 'What you did, what you saw, and what you expected instead.'
+              : 'The problem it solves, and who it helps.'
+          "
+          required
+        >
+          <UTextarea
+            v-model="text"
+            :maxlength="TEXT_MAX"
+            :rows="5"
+            autoresize
+            class="w-full"
+            data-e2e="report-text"
+          />
+        </UFormField>
+
+        <section v-if="mayReport" class="space-y-3" data-e2e="report-diagnostics">
+          <div>
+            <h3 class="text-sm font-semibold">Diagnostics</h3>
+            <p class="text-sm text-muted">
+              Scrubbed on this server first: addresses, emails, secrets, players and server names
+              are replaced. Read them, edit anything, and switch off what you’d rather keep.
             </p>
-            <ul class="space-y-1 text-sm" data-e2e="report-similar">
-              <li v-for="i in similar" :key="i.number">
-                <ULink :to="i.url" target="_blank" class="text-primary hover:underline">
-                  #{{ i.number }} {{ i.title }}
-                </ULink>
-              </li>
-            </ul>
           </div>
-
-          <UFormField
-            :label="kind === 'bug' ? 'What happened' : 'Your idea'"
-            :description="
-              kind === 'bug'
-                ? 'What you did, what you saw, and what you expected instead.'
-                : 'The problem it solves, and who it helps.'
-            "
-            required
-          >
+          <p v-if="diagnosticsState === 'loading'" class="text-sm text-muted">
+            Gathering diagnostics…
+          </p>
+          <p v-else-if="diagnosticsState === 'missing'" class="text-sm text-muted">
+            No diagnostics are available right now. You can still send the report.
+          </p>
+          <div v-for="s in sections" :key="s.id" class="space-y-2">
+            <USwitch v-model="s.on" :label="s.title" :data-e2e="`report-section-${s.id}`" />
             <UTextarea
-              v-model="text"
-              :maxlength="TEXT_MAX"
-              :rows="5"
+              v-if="s.on"
+              v-model="s.text"
+              :rows="4"
               autoresize
+              :maxrows="12"
+              class="w-full font-mono text-xs"
+            />
+          </div>
+        </section>
+
+        <template v-if="toFlytower && !reference">
+          <UFormField
+            label="Screenshots"
+            :description="`Up to ${SCREENSHOT_MAX}, PNG or JPEG, 2 MB each. Only sent to Flytower, not to GitHub.`"
+          >
+            <UFileUpload
+              v-model="screenshots"
+              multiple
+              accept="image/png,image/jpeg"
+              layout="list"
+              label="Drop screenshots here"
               class="w-full"
-              data-e2e="report-text"
+              @reject="onReject"
             />
           </UFormField>
-
-          <section v-if="mayReport" class="space-y-3" data-e2e="report-diagnostics">
-            <div>
-              <h3 class="text-sm font-semibold">Diagnostics</h3>
-              <p class="text-sm text-muted">
-                Scrubbed on this server first: addresses, emails, secrets, players and server names
-                are replaced. Read them, edit anything, and switch off what you’d rather keep.
-              </p>
-            </div>
-            <p v-if="diagnosticsState === 'loading'" class="text-sm text-muted">
-              Gathering diagnostics…
-            </p>
-            <p v-else-if="diagnosticsState === 'missing'" class="text-sm text-muted">
-              No diagnostics are available right now. You can still send the report.
-            </p>
-            <div v-for="s in sections" :key="s.id" class="space-y-2">
-              <USwitch v-model="s.on" :label="s.title" :data-e2e="`report-section-${s.id}`" />
-              <UTextarea
-                v-if="s.on"
-                v-model="s.text"
-                :rows="4"
-                autoresize
-                :maxrows="12"
-                class="w-full font-mono text-xs"
-              />
-            </div>
-          </section>
-
-          <template v-if="toFlytower && !reference">
-            <UFormField
-              label="Screenshots"
-              :description="`Up to ${SCREENSHOT_MAX}, PNG or JPEG, 2 MB each. Only sent to Flytower, not to GitHub.`"
-            >
-              <UFileUpload
-                v-model="screenshots"
-                multiple
-                accept="image/png,image/jpeg"
-                layout="list"
-                label="Drop screenshots here"
-                class="w-full"
-                @reject="onReject"
-              />
-            </UFormField>
-            <UFormField
-              label="Email for a reply"
-              description="Optional. Only Flytower’s maintainers see it, to ask you more."
-            >
-              <UInput v-model="replyTo" type="email" class="w-full" autocomplete="email" />
-            </UFormField>
-          </template>
+          <UFormField
+            label="Email for a reply"
+            description="Optional. Only Flytower’s maintainers see it, to ask you more."
+          >
+            <UInput v-model="replyTo" type="email" class="w-full" autocomplete="email" />
+          </UFormField>
         </template>
       </div>
     </template>
 
-    <template v-if="kind !== 'security'" #footer>
+    <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
         <UButton
           label="Copy as text"

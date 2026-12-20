@@ -99,11 +99,6 @@ export function githubIssueUrl(
   return { url: build({}), diagnosticsLeftOut: false }
 }
 
-/** Where GitHub takes private security reports for `repo`. */
-export function securityReportUrl(repo: string): string {
-  return `https://github.com/${repo}/security/advisories/new`
-}
-
 /** An open issue that may already cover what someone's writing about. */
 export interface SimilarIssue {
   number: number
