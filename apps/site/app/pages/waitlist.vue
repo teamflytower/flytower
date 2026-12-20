@@ -15,8 +15,10 @@ usePageSeo({
     'Optional services for Flytower panels. Join the waitlist to hear first and get an invite.',
 })
 
-const { data: status, pending } = useFetch('/api/waitlist/open', { server: false, lazy: true })
-const open = computed(() => status.value?.open === true)
+const { data, status } = useFetch('/api/waitlist/open', { server: false, lazy: true })
+// Unknown until the browser has asked, which is also what the prerendered page shows.
+const checking = computed(() => status.value === 'idle' || status.value === 'pending')
+const open = computed(() => data.value?.open === true)
 
 const serviceItems = Object.entries(WAITLIST_SERVICES).map(([value, label]) => ({ value, label }))
 const email = ref('')
@@ -59,6 +61,8 @@ async function join() {
       },
     })
     state.value = 'done'
+    // Tokens work once; get a fresh one ready in case they sign up another address.
+    turnstile.reset()
   } catch (e) {
     const code = (e as { data?: { data?: { code?: string } } }).data?.data?.code ?? ''
     state.value = 'idle'
@@ -81,7 +85,12 @@ async function join() {
           <h2 class="font-display text-2xl">Join the waitlist</h2>
         </template>
 
-        <USkeleton v-if="pending" class="h-40 w-full" />
+        <USkeleton v-if="checking" class="h-40 w-full" />
+
+        <div v-else-if="!open" class="space-y-2">
+          <p class="font-medium">The waitlist opens soon.</p>
+          <p class="text-sm text-muted">Join the mailing list below to hear when it does.</p>
+        </div>
 
         <div v-else-if="state === 'done'" class="space-y-3" role="status">
           <p class="font-medium">Check your email.</p>
@@ -94,12 +103,14 @@ async function join() {
           />
         </div>
 
-        <div v-else-if="!open" class="space-y-2">
-          <p class="font-medium">The waitlist opens soon.</p>
-          <p class="text-sm text-muted">Join the mailing list below to hear when it does.</p>
-        </div>
-
-        <form v-else class="space-y-5" novalidate @submit.prevent="join">
+        <!-- Kept mounted after a sign-up so the bot check's widget survives "Use another address". -->
+        <form
+          v-if="open && !checking"
+          v-show="state !== 'done'"
+          class="space-y-5"
+          novalidate
+          @submit.prevent="join"
+        >
           <UFormField label="Email address" name="email">
             <UInput
               v-model="email"
