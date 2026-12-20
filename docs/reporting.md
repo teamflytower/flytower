@@ -25,6 +25,8 @@ Owners and Admins (anyone with the **Send reports** permission) choose one of th
 
 While you type a title, the form shows open GitHub issues that look similar. If one is the same thing, adding to it helps more than a new issue. The search runs on your panel's server, not in your browser, and sends GitHub only a few words from the title.
 
+What you write is kept in your browser until you send it, so you can close the form and come back to it. The eraser button at the bottom left clears the form and forgets the draft. Screenshots aren't kept.
+
 Sending a report never switches on telemetry. The form isn't for security problems: report those privately, as [SECURITY.md](https://github.com/teamflytower/flytower/blob/main/SECURITY.md) explains.
 
 ## Telling an admin
