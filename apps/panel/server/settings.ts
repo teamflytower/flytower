@@ -42,6 +42,11 @@ export interface Settings {
   'backups.key': StoredBackupKey
   /** Servers that switch to a newer Java at their next start (#99). */
   'java.pending': PendingSwitches
+  /**
+   * A random id sent with reports to Flytower (#410), so its rate limits count per install.
+   * Made the first time a report is sent; linked to nothing else.
+   */
+  'feedback.installId': string
 }
 
 export interface StoredImage {

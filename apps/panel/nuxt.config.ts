@@ -112,6 +112,12 @@ export default defineNuxtConfig({
     devSetupToken: '',
     /** Pins the passkey domain; empty means the request's host. */
     rpId: '',
+    public: {
+      /** Where Open on GitHub files issues and similar issues are searched (#410). */
+      reportRepo: 'teamflytower/flytower',
+      /** Flytower's report intake. Empty hides Send to Flytower. */
+      feedbackUrl: 'https://api.flytower.dev/v1/feedback',
+    },
     session: {
       name: 'flytower-session',
       maxAge: 12 * 60 * 60,

@@ -53,6 +53,11 @@ export const EVENT_KINDS = {
     perServer: true,
   },
   'disk.full': { group: 'problems', label: 'The disk is nearly full (85% and 95%)' },
+  'feedback.told': {
+    group: 'problems',
+    label: 'Someone told admins about a problem or an idea',
+    personalOnly: true,
+  },
   'update.flytower': { group: 'updates', label: 'A new version of Flytower is out' },
   'update.content': {
     group: 'updates',
@@ -73,8 +78,19 @@ export const EVENT_KINDS = {
     label: 'Unused chunks were trimmed from a world',
     perServer: true,
   },
-} as const satisfies Record<string, { group: EventGroup; label: string; perServer?: boolean }>
+} as const satisfies Record<
+  string,
+  { group: EventGroup; label: string; perServer?: boolean; personalOnly?: boolean }
+>
 export type EventKind = keyof typeof EVENT_KINDS
+
+/**
+ * Events only a person's own channels carry: what someone wrote to the admins shouldn't land
+ * in a shared channel that others read.
+ */
+export function personalOnly(kind: EventKind): boolean {
+  return !!(EVENT_KINDS[kind] as { personalOnly?: boolean }).personalOnly
+}
 
 /** What a new channel starts with ticked: the problems and updates, not the chatter. */
 export const DEFAULT_EVENTS: EventKind[] = (Object.keys(EVENT_KINDS) as EventKind[]).filter(
@@ -103,11 +119,13 @@ export interface ChannelView {
 /**
  * Whether a person with `access` may hear about an event on their own channels. Server events
  * need `server.view` on that server (with no server: on any, for offering it in the form).
- * Flytower's own updates need `system.updates`; the disk card is shown to everyone signed in,
+ * Flytower's own updates need `system.updates`, and reports passed to admins `system.feedback`; the disk card is shown to everyone signed in,
  * so its warnings are too.
  */
 export function canHear(access: Access, kind: EventKind, server?: string | null): boolean {
   if (kind === 'update.flytower') return can(access, 'system.updates')
+  // "Tell an admin" from the report form reaches whoever may send reports on (#410).
+  if (kind === 'feedback.told') return can(access, 'system.feedback')
   if (!(EVENT_KINDS[kind] as { perServer?: boolean }).perServer) return true
   if (server) return can(access, 'server.view', server)
   return access.all.includes('server.view') || Object.keys(access.servers).length > 0

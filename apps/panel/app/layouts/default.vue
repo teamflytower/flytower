@@ -64,6 +64,15 @@ const items = computed<NavigationMenuItem[]>(() => [
   },
   { label: 'Help', icon: 'i-lucide-book-open', to: '/help' },
 ])
+// Under Help, apart from the pages: it opens the report form wherever you are (#410).
+const report = useReportForm()
+const helpItems = computed<NavigationMenuItem[]>(() => [
+  {
+    label: 'Report a problem',
+    icon: 'i-lucide-message-square-warning',
+    onSelect: () => report.open(),
+  },
+])
 
 // Search (Ctrl+K or ⌘K) finds servers, their tabs and actions, panel pages and help pages. The docs index only
 // loads the first time it opens.
@@ -104,6 +113,13 @@ useShortcuts()
         <template #default="{ collapsed }">
           <UContentSearchButton :collapsed="collapsed" label="Search" class="w-full" />
           <UNavigationMenu :collapsed="collapsed" :items="items" orientation="vertical" />
+          <UNavigationMenu
+            :collapsed="collapsed"
+            :items="helpItems"
+            orientation="vertical"
+            class="mt-auto"
+            data-e2e="report-open"
+          />
         </template>
         <template #footer="{ collapsed }">
           <div class="flex w-full flex-col gap-2">
@@ -147,6 +163,7 @@ useShortcuts()
         :files="searchFiles"
       />
       <ShortcutSheet />
+      <ReportForm />
     </UDashboardGroup>
   </div>
 </template>

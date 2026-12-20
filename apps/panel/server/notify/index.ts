@@ -17,6 +17,7 @@ import {
   PERSONAL_KINDS,
   PERSONAL_LIMIT,
   canHear,
+  personalOnly,
   type ChannelKind,
   type ChannelView,
   type EventKind,
@@ -642,12 +643,29 @@ export class NotifyService {
     }
   }
 
-  private dispatch(e: NotifyEvent) {
+  /**
+   * Sends an event straight away, with no quiet period, and says how many of people's own
+   * channels it went to. For messages people send each other, like "Tell an admin".
+   */
+  tell(e: NotifyEvent & { kind: EventKind }): number {
+    try {
+      return this.dispatch(e)
+    } catch (err) {
+      console.error('[flytower] notification failed', err)
+      return 0
+    }
+  }
+
+  /** Starts delivery to every channel that wants `e`; returns how many personal ones. */
+  private dispatch(e: NotifyEvent): number {
     const wanted = (c: { enabled: boolean; events: string[]; servers: string[] }) =>
       c.enabled &&
       c.events.includes(e.kind) &&
       (!e.server || c.servers.length === 0 || c.servers.includes(e.server))
-    const system = this.deps.db.select().from(schema.notifyChannels).all().filter(wanted)
+    const shared = e.kind === 'test' || !personalOnly(e.kind)
+    const system = shared
+      ? this.deps.db.select().from(schema.notifyChannels).all().filter(wanted)
+      : []
     const personal = this.personalFor(e, wanted)
     const names = [
       ...system.map((c) => c.name),
@@ -657,7 +675,7 @@ export class NotifyService {
     console.log(
       `[flytower] notification "${e.title}"${where}: ${names.length ? `sending to ${names.join(', ')}` : 'no channel wants it'}`,
     )
-    if (!names.length) return
+    if (!names.length) return 0
     const msg = this.message(e)
     for (const ref of [
       ...system.map((c) => ({ personal: false, id: c.id })),
@@ -671,6 +689,7 @@ export class NotifyService {
         if (this.chains.get(key) === next) this.chains.delete(key)
       })
     }
+    return personal.length
   }
 
   /** People's own channels that want this event, if their owner may hear about it now. */

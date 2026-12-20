@@ -11,6 +11,7 @@ import {
   EVENT_KINDS,
   PERSONAL_KINDS,
   canHear,
+  personalOnly,
   type ChannelKind,
   type ChannelView,
   type EventGroup,
@@ -28,7 +29,7 @@ const { data: channels, refresh } = await useFetch<ChannelView[]>(api, {
 })
 /** On Your account, only the events this person can hear about. */
 const offered = (k: EventKind) =>
-  !props.personal || (!!auth.value?.access && canHear(auth.value.access, k))
+  props.personal ? !!auth.value?.access && canHear(auth.value.access, k) : !personalOnly(k)
 const { data: servers } = await useFetch<Server[]>('/api/servers', { default: () => [] })
 const serverItems = computed(() =>
   servers.value.map((s) => ({ label: s.displayName, value: s.name })),
