@@ -3,7 +3,7 @@
  * `Scrubber` on the server before the browser sees it, so the preview a person reads is what
  * would be sent. Names are swapped for numbered stand-ins, the same one each time within a
  * report, so the text still makes sense ("<player-1> joined", "/srv/flytower/servers/server-1").
- * Each rule has its own test in test/feedback-scrub.test.ts.
+ * People's account names become `<person-N>`. Each rule has its own test in test/feedback-scrub.test.ts.
  */
 
 export interface ScrubContext {
@@ -11,6 +11,8 @@ export interface ScrubContext {
   domains?: readonly string[]
   /** Server short names and display names. */
   servers?: readonly { name: string; displayName?: string | null }[]
+  /** People with panel accounts, service accounts included, by name. */
+  people?: readonly string[]
   /** Players the panel knows, by name and UUID. */
   players?: readonly { name: string; uuid?: string | null }[]
 }
@@ -78,10 +80,12 @@ const undash = (uuid: string) => uuid.replace(/-/g, '').toLowerCase()
 export class Scrubber {
   private readonly players = new Map<string, number>()
   private readonly servers = new Map<string, number>()
+  private readonly people = new Map<string, number>()
   private playerCount = 0
   private serverCount = 0
   private readonly domainRules: Rule[]
   private readonly playerPattern: RegExp | null
+  private readonly peoplePattern: RegExp | null
   private readonly serverPattern: RegExp | null
   /** Player name or UUID, lower case without dashes, to the key it's numbered under. */
   private readonly playerKey = new Map<string, string>()
@@ -90,6 +94,16 @@ export class Scrubber {
 
   constructor(ctx: ScrubContext = {}) {
     this.domainRules = domainRules(ctx.domains ?? [])
+
+    const people = [...new Set((ctx.people ?? []).map((n) => n.trim()))].filter(
+      (n) => n.length >= 3,
+    )
+    this.peoplePattern = people.length
+      ? new RegExp(
+          `(?<![\\p{L}\\p{N}_])(?:${longestFirst(people).map(escape).join('|')})(?![\\p{L}\\p{N}_])`,
+          'giu',
+        )
+      : null
 
     for (const p of ctx.players ?? []) {
       if (!/^\w{3,16}$/.test(p.name)) continue
@@ -133,11 +147,19 @@ export class Scrubber {
     for (const rule of this.domainRules) out = apply(out, rule)
     out = apply(out, [IPV6, (m) => (isIpv6(m) ? '<ip>' : m)])
     out = apply(out, [IPV4, (m) => (isIpv4(m) ? '<ip>' : m)])
+    if (this.peoplePattern) out = apply(out, [this.peoplePattern, (m) => this.person(m)])
     out = apply(out, [UUID, (m) => this.uuid(m)])
     if (this.playerPattern) out = apply(out, [this.playerPattern, (m) => this.player(m)])
     out = apply(out, HOME)
     if (this.serverPattern) out = apply(out, [this.serverPattern, (m) => this.server(m)])
     return out
+  }
+
+  private person(m: string): string {
+    const key = m.toLowerCase()
+    let n = this.people.get(key)
+    if (!n) this.people.set(key, (n = this.people.size + 1))
+    return `<person-${n}>`
   }
 
   private uuid(m: string): string {

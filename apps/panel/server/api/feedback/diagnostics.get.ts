@@ -91,6 +91,11 @@ export default defineEventHandler(async (event) => {
     .selectDistinct({ name: schema.playerNames.name, uuid: schema.playerNames.uuid })
     .from(schema.playerNames)
     .all()
+  const people = db
+    .select({ name: schema.users.name })
+    .from(schema.users)
+    .all()
+    .map((u) => u.name)
   const server =
     q.server && can(access, 'server.view', q.server)
       ? (servers.find((s) => s.name === q.server) ?? null)
@@ -101,6 +106,7 @@ export default defineEventHandler(async (event) => {
   const scrubber = new Scrubber({
     domains: [host, config.rpId, ...servers.map((s) => s.hostname)].filter((d): d is string => !!d),
     servers,
+    people,
     players,
   })
 

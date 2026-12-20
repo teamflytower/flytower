@@ -220,7 +220,7 @@ describe('GET /api/feedback/diagnostics', () => {
       .run()
     owner = api.person('Olive', [['owner', null]])
     journal = async () => ({
-      lines: ['flytower-panel[7]: survival: Notch joined from 198.51.100.4'],
+      lines: ['flytower-panel[7]: survival: Notch joined from 198.51.100.4, Olive watching'],
     })
     restore = setGlobals({
       agentHello: async () => ({
@@ -281,7 +281,9 @@ describe('GET /api/feedback/diagnostics', () => {
       text: 'In this browser:\n2026-12-20T09:00:00Z 502 fetch https://<panel-domain>/api/x failed',
     })
     expect(section(d, 'server').defaultOn).toBe(true)
-    expect(section(d, 'logs').text).toBe('flytower-panel[7]: server-1: <player-1> joined from <ip>')
+    expect(section(d, 'logs').text).toBe(
+      'flytower-panel[7]: server-1: <player-1> joined from <ip>, <person-1> watching',
+    )
   })
 
   test('ignores what it can’t read, and a server they can’t see', async () => {
