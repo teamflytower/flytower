@@ -16,6 +16,11 @@ export default defineAppConfig({
       text: 'Roles and permissions, Discord chat',
       to: '/changelog',
     },
+    /** The optional paid and free services, and where people join their waitlist. */
+    services: {
+      name: 'Connected services',
+      signIn: 'https://account.flytower.dev/sign-in',
+    },
     install:
       'curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --domain panel.example.com',
   },
