@@ -85,7 +85,7 @@ export class Scrubber {
   private serverCount = 0
   private readonly domainRules: Rule[]
   private readonly playerPattern: RegExp | null
-  private readonly peoplePattern: RegExp | null
+  private readonly peoplePatterns: RegExp[]
   private readonly serverPattern: RegExp | null
   /** Player name or UUID, lower case without dashes, to the key it's numbered under. */
   private readonly playerKey = new Map<string, string>()
@@ -95,15 +95,26 @@ export class Scrubber {
   constructor(ctx: ScrubContext = {}) {
     this.domainRules = domainRules(ctx.domains ?? [])
 
-    const people = [...new Set((ctx.people ?? []).map((n) => n.trim()))].filter(
-      (n) => n.length >= 3,
-    )
-    this.peoplePattern = people.length
-      ? new RegExp(
-          `(?<![\\p{L}\\p{N}_])(?:${longestFirst(people).map(escape).join('|')})(?![\\p{L}\\p{N}_])`,
-          'giu',
-        )
-      : null
+    // Every account name goes. Short ones ("Al") match only as written, so they don't take
+    // ordinary words with them; longer ones match in any case.
+    const people = [...new Set((ctx.people ?? []).map((n) => n.trim()))].filter(Boolean)
+    const wordsOf = (names: string[], flags: string) =>
+      names.length
+        ? new RegExp(
+            `(?<![\\p{L}\\p{N}_])(?:${longestFirst(names).map(escape).join('|')})(?![\\p{L}\\p{N}_])`,
+            flags,
+          )
+        : null
+    this.peoplePatterns = [
+      wordsOf(
+        people.filter((n) => n.length >= 3),
+        'giu',
+      ),
+      wordsOf(
+        people.filter((n) => n.length < 3),
+        'gu',
+      ),
+    ].filter((p): p is RegExp => !!p)
 
     for (const p of ctx.players ?? []) {
       if (!/^\w{3,16}$/.test(p.name)) continue
@@ -147,7 +158,7 @@ export class Scrubber {
     for (const rule of this.domainRules) out = apply(out, rule)
     out = apply(out, [IPV6, (m) => (isIpv6(m) ? '<ip>' : m)])
     out = apply(out, [IPV4, (m) => (isIpv4(m) ? '<ip>' : m)])
-    if (this.peoplePattern) out = apply(out, [this.peoplePattern, (m) => this.person(m)])
+    for (const p of this.peoplePatterns) out = apply(out, [p, (m) => this.person(m)])
     out = apply(out, [UUID, (m) => this.uuid(m)])
     if (this.playerPattern) out = apply(out, [this.playerPattern, (m) => this.player(m)])
     out = apply(out, HOME)
