@@ -190,7 +190,10 @@ describe('contentActions', () => {
       item: { ...item, source: 'hangar', slug: 'Essentials', page },
       updateTo: null,
     })
-    groups.flat().find((i) => i.label === 'Open project page')?.onSelect?.()
+    groups
+      .flat()
+      .find((i) => i.label === 'Open project page')
+      ?.onSelect?.()
     expect(opened).toBe(page)
   })
   test('items another needs cannot be removed on their own', () => {
