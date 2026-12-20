@@ -51,7 +51,7 @@ describe('report text and links', () => {
   })
 
   it('fills the bug form by its field ids', () => {
-    const { url, diagnosticsLeftOut } = githubIssueUrl(
+    const { url, clipboard } = githubIssueUrl(
       'teamflytower/flytower',
       draft({ diagnostics: 'abc' }),
     )
@@ -62,7 +62,7 @@ describe('report text and links', () => {
     expect(u.searchParams.get('version')).toBe('1.6.0')
     expect(u.searchParams.get('what')).toBe('It spins for ever.\n\nOn /servers/survival/backups')
     expect(u.searchParams.get('diagnostics')).toBe('abc')
-    expect(diagnosticsLeftOut).toBe(false)
+    expect(clipboard).toBeNull()
   })
 
   it('fills the idea form', () => {
@@ -73,13 +73,24 @@ describe('report text and links', () => {
   })
 
   it('leaves long diagnostics for the clipboard', () => {
-    const { url, diagnosticsLeftOut } = githubIssueUrl(
+    const { url, clipboard } = githubIssueUrl(
       'a/b',
       draft({ diagnostics: 'x'.repeat(GITHUB_URL_MAX) }),
     )
-    expect(diagnosticsLeftOut).toBe(true)
+    expect(clipboard).toEqual({ text: 'x'.repeat(GITHUB_URL_MAX), what: 'diagnostics' })
     expect(url.length).toBeLessThan(GITHUB_URL_MAX)
     expect(new URL(url).searchParams.get('diagnostics')).toBe('Pasted below from the clipboard.')
+  })
+
+  it('moves a long description to the clipboard too, so the link always fits', () => {
+    for (const diagnostics of ['', 'short diagnostics']) {
+      const d = draft({ text: 'é'.repeat(15_000), diagnostics })
+      const { url, clipboard } = githubIssueUrl('a/b', d)
+      expect(url.length).toBeLessThanOrEqual(GITHUB_URL_MAX)
+      expect(new URL(url).searchParams.get('what')).toBe('Pasted below from the clipboard.')
+      expect(new URL(url).searchParams.has('diagnostics')).toBe(false)
+      expect(clipboard).toEqual({ text: reportText(d), what: 'report' })
+    }
   })
 
   it('searches with plain words only, so nothing becomes a qualifier', () => {
