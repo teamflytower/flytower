@@ -72,8 +72,7 @@ const daysLeft = computed(() => {
       </dl>
       <div v-if="data.command" class="space-y-2">
         <p class="text-muted">
-          To change how certificates are got, or to give a new DNS token, run the installer again
-          with the options you want. It keeps your version, servers and settings.
+          To change this, run the installer again. It keeps everything.
           <HelpLink to="install#behind-nat-or-on-a-private-network" />
         </p>
         <div class="flex items-start gap-2">

@@ -68,9 +68,8 @@ onBeforeUnmount(() => clearTimeout(timer))
       <div class="min-w-0 flex-1">
         <h3 class="font-semibold">Chat from Discord</h3>
         <p class="mt-1 text-muted">
-          Shows messages from a server's Discord chat channel in the game, as
-          <code>[Discord] name: message</code>. Pick the servers under their
-          <strong>Settings</strong>, <strong>Community</strong>, <strong>Discord chat</strong>.
+          Shows Discord chat in game. Turn it on per server under <strong>Settings</strong>,
+          <strong>Community</strong>.
         </p>
       </div>
       <UBadge

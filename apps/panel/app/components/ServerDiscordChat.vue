@@ -137,9 +137,7 @@ const when = (ms: number | null) => (ms ? formatDateTime(ms) : '')
       <div>
         <h2 class="font-display text-lg tracking-wide uppercase">Discord chat</h2>
         <p class="mt-1 text-sm text-muted">
-          Posts what players say in game to a Discord channel, under their name with their face as
-          the picture, and when they join, leave, die or make an advancement. Nothing they type can
-          ping anyone.
+          Posts chat, joins, leaves, deaths and advancements to Discord. Nobody can be pinged.
         </p>
       </div>
       <UBadge
@@ -157,7 +155,7 @@ const when = (ms: number | null) => (ms ? formatDateTime(ms) : '')
       variant="subtle"
       icon="i-lucide-circle-alert"
       title="Discord refused the chat, so it has stopped"
-      :description="`${relay.lastError ?? ''} Paste the webhook again, or save to try the same one.`"
+      :description="`${relay.lastError ?? ''}  Paste the webhook again.`"
       data-e2e="discord-chat-broken"
     />
     <UAlert
@@ -177,8 +175,8 @@ const when = (ms: number | null) => (ms ? formatDateTime(ms) : '')
       :ui="{ description: '[overflow-wrap:anywhere]' }"
       :description="
         relay.configured
-          ? `Saved: ${relay.target}. Paste a new one to change it.`
-          : 'In Discord: the channel’s settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.'
+          ? `Saved: ${relay.target}.`
+          : 'Channel settings, Integrations, Webhooks, Copy Webhook URL.'
       "
     >
       <UInput
@@ -209,19 +207,19 @@ const when = (ms: number | null) => (ms ? formatDateTime(ms) : '')
       <USwitch
         v-model="deaths"
         label="Deaths"
-        description="Minecraft's own death message, like “was slain by Zombie”."
+        description="Like “was slain by Zombie”."
         data-e2e="discord-chat-deaths"
       />
       <USwitch
         v-model="advancements"
         label="Advancements"
-        description="When someone makes an advancement, reaches a goal or completes a challenge."
+        description="Goals and challenges too."
         data-e2e="discord-chat-advancements"
       />
       <USwitch
         v-model="fromDiscord"
         label="Chat from Discord"
-        description="Shows messages from this channel in game, as [Discord] name: message. Plain text only."
+        description="Shows this channel's messages in game."
         data-e2e="discord-chat-from-discord"
       />
       <UAlert

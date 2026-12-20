@@ -101,8 +101,7 @@ async function addChunky() {
   <section v-if="server" class="rounded-lg border border-default p-5">
     <h2 class="text-base font-semibold">Pre-generate</h2>
     <p class="mt-1 text-sm text-muted">
-      Generates the world ahead of time with Chunky, so exploring doesn't lag. It runs in the
-      background; after a restart, Continue paused picks it up again.
+      Generates the world ahead with Chunky, so exploring doesn't lag.
     </p>
 
     <UAlert
@@ -112,7 +111,7 @@ async function addChunky() {
       variant="subtle"
       icon="i-lucide-info"
       title="Needs Fabric or Paper"
-      description="Chunky runs on Fabric or Paper. Change the loader in Settings to use it."
+      description="Needs Fabric or Paper."
       :actions="[
         {
           label: 'Settings',
@@ -131,8 +130,8 @@ async function addChunky() {
       title="Chunky isn't installed"
       :description="
         server.loader === 'paper'
-          ? 'Add the Chunky plugin to pre-generate the world.'
-          : 'Add it (and Fabric API, which it needs) to pre-generate the world.'
+          ? 'Add the Chunky plugin to use this.'
+          : 'Add Chunky and Fabric API to use this.'
       "
       :actions="[{ label: 'Add Chunky', icon: 'i-lucide-plus', onClick: addChunky }]"
     />
@@ -209,9 +208,7 @@ async function addChunky() {
           </template>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-muted">
-            About {{ chunks.toLocaleString() }} chunks. Players can stay on while it runs.
-          </p>
+          <p class="text-xs text-muted">About {{ chunks.toLocaleString() }} chunks.</p>
           <div class="flex gap-2">
             <UButton
               label="Continue paused"

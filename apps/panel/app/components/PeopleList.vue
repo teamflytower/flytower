@@ -176,10 +176,7 @@ async function remove() {
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
           <h2 class="text-base font-semibold">People</h2>
-          <p class="mt-1 text-sm text-muted">
-            Who can sign in, and what they can do. Invite someone with a one-time link, for one
-            server or all of them.
-          </p>
+          <p class="mt-1 text-sm text-muted">Who can sign in, and what they can do.</p>
         </div>
         <UButton
           icon="i-lucide-user-plus"
@@ -299,10 +296,7 @@ async function remove() {
             <UInput :model-value="link.url" readonly class="w-full font-mono" />
             <UButton icon="i-lucide-copy" label="Copy" @click="copyLink" />
           </div>
-          <p class="text-xs text-muted">
-            They choose their name, create a passkey and save recovery codes. You can cancel the
-            link here until they do.
-          </p>
+          <p class="text-xs text-muted">You can cancel the link until they use it.</p>
         </div>
         <form v-else class="space-y-4" @submit.prevent="createInvite">
           <UFormField label="Who it's for" hint="Optional" description="Only you see this.">
@@ -359,9 +353,7 @@ async function remove() {
             size="sm"
             @click="rows.push({ roleId: 'viewer', scope: '*' })"
           />
-          <p class="text-xs text-muted">
-            Roles add up. Changes apply straight away, and saving asks for your passkey.
-          </p>
+          <p class="text-xs text-muted">Roles add up.</p>
           <div class="flex justify-end gap-2">
             <UButton label="Cancel" color="neutral" variant="ghost" @click="editing = null" />
             <UButton type="submit" label="Save" :loading="busy" />

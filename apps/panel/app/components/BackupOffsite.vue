@@ -57,8 +57,7 @@ async function save() {
     <template #header>
       <h2 class="font-semibold">Off-site copies</h2>
       <p class="mt-1 text-sm text-muted">
-        A copy somewhere else survives this machine being lost. Deleting a backup here deletes its
-        copy too.
+        Survives this machine being lost. Deleting a backup deletes its copy.
       </p>
     </template>
     <div v-if="targets?.length" class="flex flex-wrap items-end gap-3">
@@ -78,7 +77,7 @@ async function save() {
       variant="subtle"
       icon="i-lucide-cloud"
       title="No storage set up yet"
-      description="Add an S3-compatible bucket (Backblaze B2, Cloudflare R2, Wasabi, AWS) in System first."
+      description="Add storage in System first."
       :actions="[
         { label: 'Set up storage', to: '/system/storage', color: 'neutral', variant: 'outline' },
       ]"

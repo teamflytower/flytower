@@ -46,10 +46,7 @@ async function copy() {
   >
     <template #body>
       <div v-if="!link" class="space-y-4">
-        <p class="text-sm text-muted">
-          Anyone with the link can download the world, without an account, until it ends or you turn
-          it off.
-        </p>
+        <p class="text-sm text-muted">Anyone with the link can download it until it expires.</p>
         <UFormField label="Link works for">
           <URadioGroup v-model="ttl" :items="ttls" orientation="horizontal" />
         </UFormField>

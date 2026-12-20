@@ -125,9 +125,7 @@ const lastLine = computed(() => {
   >
     <h2 class="text-base font-semibold">Web map</h2>
     <p class="mt-1 text-sm text-muted">
-      A map of the world to open in the browser, drawn by Flytower from the world files as players
-      explore. Nothing is added to the server, and only the parts of the world that changed are
-      drawn again.
+      A map of the world, drawn as players explore. Nothing is added to the server.
     </p>
 
     <div class="mt-4 space-y-4">
@@ -136,7 +134,7 @@ const lastLine = computed(() => {
         :loading="saving"
         :disabled="saving || !canConfigure"
         label="Draw a web map"
-        description="Off, nothing is drawn and the map's files are removed."
+        description="Off deletes the map."
         data-e2e="map-enabled"
         data-doc="map.enable"
         @update:model-value="
@@ -169,8 +167,7 @@ const lastLine = computed(() => {
             >.
           </p>
           <p v-if="status?.lastPass?.colours === 'built-in'" class="text-muted">
-            Drawn with simpler colours, because the game's couldn't be fetched. The next drawing
-            tries again.
+            Drawn in simpler colours this time.
           </p>
         </div>
         <UAlert
@@ -232,8 +229,8 @@ const lastLine = computed(() => {
           label="Show players"
           :description="
             server.map.public && pageOn && server.publicPage.show.players !== 'names'
-              ? 'Only for people signed in. The public page hides player names, so the public map does too.'
-              : 'Where each online player is, while someone has the map open. Without signing in, only when the public page shows player names.'
+              ? 'Signed-in only, as the public page hides names.'
+              : 'Public only when the public page shows names.'
           "
           data-e2e="map-players"
           @update:model-value="
@@ -248,8 +245,8 @@ const lastLine = computed(() => {
           label="Anyone can open it"
           :description="
             pageOn
-              ? 'Linked from the public page, with no sign-in. Off, only people who can see this server in the panel can.'
-              : 'Turn on the public page in Settings first. Until then, only people who can see this server in the panel can open it.'
+              ? 'Linked from the public page, no sign-in needed.'
+              : 'Turn on the public page first.'
           "
           data-e2e="map-public"
           @update:model-value="

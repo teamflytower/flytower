@@ -90,10 +90,7 @@ const ports = computed(() => ssh.value?.ports.join(', ') ?? '22')
           SSH on port {{ ports }} is open to the internet. Now Flytower works and you have a
           passkey, you can close it: that removes the most-attacked door on the machine.
         </p>
-        <p class="text-muted">
-          If Flytower itself ever breaks, you'd get back in through your provider's web console, or
-          by opening SSH here for a while.
-        </p>
+        <p class="text-muted">If Flytower breaks, use your provider's web console.</p>
         <UButton
           label="Close SSH"
           icon="i-lucide-lock"

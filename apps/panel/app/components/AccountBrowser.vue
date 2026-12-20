@@ -13,14 +13,14 @@ const sheet = useShortcutSheet()
       <USwitch
         :model-value="rightClick.enabled.value"
         label="Use Flytower's right-click menus"
-        description="Right-click a server card for its actions. Shift + right-click always shows the browser's menu, and the ⋯ buttons work either way."
+        description="Right-click a server card for its actions."
         data-e2e="right-click-switch"
         @update:model-value="rightClick.set"
       />
       <USwitch
         :model-value="shortcuts.enabled.value"
         label="Use single-key shortcuts"
-        description="Keys like G then S for Servers, J and K to move through a list, and ? to list them all. Ctrl + K and Ctrl + S work either way."
+        description="Like G then S for Servers. Press ? for all."
         data-e2e="shortcuts-switch"
         @update:model-value="shortcuts.set"
       />

@@ -25,9 +25,7 @@ async function add() {
 <template>
   <UCard>
     <h1 class="text-lg font-semibold">Add a new passkey</h1>
-    <p class="mt-1 text-sm text-muted">
-      You signed in with a recovery code. Add a passkey on this device before carrying on.
-    </p>
+    <p class="mt-1 text-sm text-muted">Add a passkey on this device to carry on.</p>
     <UButton
       class="mt-6"
       block

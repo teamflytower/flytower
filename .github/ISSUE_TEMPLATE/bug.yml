@@ -1,0 +1,37 @@
+name: Something broke
+description: Report a bug in Flytower. The panel's Report a problem form fills this in for you.
+labels: [type:bug, needs-triage]
+# The panel pre-fills these fields by id (?template=bug.yml&version=…&what=…), so keep the ids stable.
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown on the System page.
+      placeholder: 1.6.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did and what you saw. Screenshots welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open …
+        2. Press …
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: From the panel's report form, or `journalctl -u flytower-panel -u flytower-agent -n 200 --no-pager`. Check it for anything private before submitting.
+      render: text

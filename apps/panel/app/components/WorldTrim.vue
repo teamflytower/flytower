@@ -171,9 +171,7 @@ async function trim() {
       <div class="max-w-lg">
         <h2 class="text-base font-semibold">Trim unused chunks</h2>
         <p class="mt-1 text-sm text-muted">
-          Removes the parts of the world nobody has spent time in, so it takes less space. They're
-          generated again, fresh, if anyone goes back. You see what would go before anything
-          changes.
+          Removes parts of the world nobody has spent time in. They regenerate if someone goes back.
         </p>
       </div>
       <UButton
@@ -209,7 +207,6 @@ async function trim() {
         <UIcon name="i-lucide-calendar-plus" class="size-4" />
         Trim on a schedule
       </ULink>
-      once you're happy with what the preview shows.
     </p>
     <WorldTrimRules class="mt-5" />
 
@@ -236,10 +233,7 @@ async function trim() {
             <UIcon name="i-lucide-loader-circle" class="mt-0.5 size-5 shrink-0 animate-spin" />
             <div>
               <p class="font-medium">Looking at every chunk…</p>
-              <p class="text-muted">
-                Nothing is changed and the server keeps running. This takes a few seconds, or
-                several minutes on a big world. You can close this and come back.
-              </p>
+              <p class="text-muted">Nothing changes yet. You can close this.</p>
               <p v-if="progress" class="mt-1 text-muted tabular-nums" data-e2e="trim-progress">
                 {{ count(progress.done) }} of {{ count(progress.total) }} region files looked at
               </p>
@@ -330,7 +324,7 @@ async function trim() {
               variant="subtle"
               icon="i-lucide-triangle-alert"
               title="This world looks pre-generated"
-              description="Most of its chunks have never had a player near them, as after a Chunky run. Trimming removes them, so players will wait for them to generate again. Add protected areas or raise the radii to keep them."
+              description="Most of it was never visited. Add protected areas or raise the radii to keep more."
               data-e2e="trim-pregenerated"
             />
             <UAlert
@@ -339,7 +333,7 @@ async function trim() {
               variant="subtle"
               icon="i-lucide-file-warning"
               :title="`${plural(totals.errors, 'chunk or file', 'chunks or files')} couldn't be read`"
-              description="They're always kept, never removed. A backup restore or the server's own repair may fix them."
+              description="They're kept."
             />
             <ul
               v-if="preview.warnings.length"
@@ -349,25 +343,21 @@ async function trim() {
               <li v-for="w in preview.warnings" :key="w">{{ w }}</li>
             </ul>
             <p v-if="preview.running" class="text-xs text-muted">
-              The server is running, so these figures may move a little by the time it's trimmed.
+              Figures may shift while the server runs.
             </p>
           </template>
 
           <p v-if="preview && !previewing" class="text-xs text-muted">
-            To keep more or less, close this, change the rules under Trim unused chunks, and preview
-            again.
+            Change the rules to keep more or less.
           </p>
 
           <div v-if="preview && totals && totals.removed > 0" class="space-y-2">
             <UCheckbox
               v-model="keepBackup"
               label="Keep the backup forever"
-              description="A backup of the whole server is taken first either way. Retention never deletes this one."
+              description="A backup is taken either way."
             />
-            <p class="text-xs text-muted">
-              Players are disconnected while it trims, and the server starts again after. The web
-              map redraws by itself. You'll be asked for your passkey.
-            </p>
+            <p class="text-xs text-muted">Players are disconnected while it trims.</p>
           </div>
         </div>
       </template>

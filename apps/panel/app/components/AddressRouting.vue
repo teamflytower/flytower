@@ -198,10 +198,7 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
               class="w-40"
             />
           </UFormField>
-          <p class="text-muted">
-            A server already on this port moves to the next free one. Servers listen only inside the
-            machine from their next restart.
-          </p>
+          <p class="text-muted">A server on this port moves to the next free one.</p>
           <UButton
             label="Turn on"
             icon="i-lucide-route"
@@ -276,10 +273,8 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
               {{ data.status.refused }} were turned away (a ban, a limit or not Minecraft).
             </p>
             <p class="mt-2 text-muted">
-              Fabric and Paper servers see each player's real address, for bans and logs, from their
-              next restart. Fabric servers get Flytower's small proxy mod for this; Paper does it by
-              itself. Vanilla servers see every player as 127.0.0.1, so the router enforces their IP
-              bans for them.
+              Fabric and Paper see real player addresses after a restart. Vanilla sees 127.0.0.1, so
+              the router enforces its IP bans.
             </p>
           </div>
           <UAlert
@@ -287,7 +282,7 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
             color="warning"
             variant="subtle"
             title="The router isn't answering"
-            description="Players may not be able to join. It restarts by itself; check again in a moment."
+            description="Players may not be able to join. It restarts by itself."
           />
           <UButton
             label="Turn off"
@@ -306,10 +301,7 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
         <h2 class="font-semibold">What players see</h2>
       </template>
       <div class="space-y-3 text-sm">
-        <p class="text-muted">
-          When the router answers for a server. § codes add colour, a new line starts a second line,
-          and {hostname} becomes the address the player typed.
-        </p>
+        <p class="text-muted">Shown when the router answers. § codes and {hostname} work.</p>
         <UFormField v-for="f in FIELDS" :key="f.key" :label="f.label">
           <UTextarea v-model="messages[f.key]" :rows="f.motd ? 2 : 1" autoresize class="w-full" />
         </UFormField>

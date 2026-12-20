@@ -164,9 +164,7 @@ async function deleteRole() {
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
           <h2 class="text-base font-semibold">Roles</h2>
-          <p class="mt-1 text-sm text-muted">
-            What each role lets someone do. Make your own from any mix of permissions.
-          </p>
+          <p class="mt-1 text-sm text-muted">What each role can do.</p>
         </div>
         <UButton
           v-if="can('roles.manage')"
@@ -226,7 +224,7 @@ async function deleteRole() {
       </li>
     </ul>
     <p v-if="can('roles.manage')" class="mt-3 text-xs text-muted">
-      Built-in roles can't be changed, but you can copy one and change the copy.
+      Copy a built-in role to change it.
     </p>
 
     <USlideover
@@ -302,9 +300,7 @@ async function deleteRole() {
               </p>
             </fieldset>
           </section>
-          <p class="text-xs text-muted">
-            Changes apply straight away to everyone with this role. Saving asks for your passkey.
-          </p>
+          <p class="text-xs text-muted">Applies straight away to everyone with this role.</p>
           <div class="flex justify-end gap-2">
             <UButton label="Cancel" color="neutral" variant="ghost" @click="roleForm = null" />
             <UButton

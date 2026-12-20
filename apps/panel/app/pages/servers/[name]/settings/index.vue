@@ -100,7 +100,7 @@ async function restart() {
           variant="subtle"
           icon="i-lucide-rotate-cw"
           title="Restart to apply"
-          description="The server reads its settings when it starts. Anyone playing will be disconnected briefly."
+          description="Players will be disconnected briefly."
           :actions="[
             { label: 'Restart now', color: 'warning', loading: restarting, onClick: restart },
             {

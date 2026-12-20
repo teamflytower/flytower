@@ -333,7 +333,7 @@ function size(n: number) {
                 ? 'A world, ready to become a new server'
                 : `A ${meta!.detected!.loader === 'vanilla' ? 'vanilla' : LOADERS[meta!.detected!.loader].label} server${meta!.detected!.hasMods ? ' with mods' : ''}`
             "
-            :description="`From ${meta!.label}. The server jar is downloaded fresh; everything else is kept.`"
+            :description="`From ${meta!.label}.`"
           />
           <UAlert
             v-for="w in meta!.detected!.warnings"
@@ -424,10 +424,7 @@ function size(n: number) {
 
         <!-- 1. Source -->
         <template v-else>
-          <p class="text-muted">
-            Bring a server from another host or a singleplayer world. Zip, .tar.gz and .tar.zst
-            files work. Vanilla, Fabric, Paper and Spigot servers can be imported.
-          </p>
+          <p class="text-muted">A server or singleplayer world, as .zip, .tar.gz or .tar.zst.</p>
           <URadioGroup
             v-model="source"
             :items="sources"
@@ -479,9 +476,7 @@ function size(n: number) {
           </form>
 
           <div v-else-if="source === 'past'" class="space-y-2">
-            <p v-if="!pastWorlds.length" class="text-sm text-muted">
-              No past worlds yet. They're kept when you reset a server's world.
-            </p>
+            <p v-if="!pastWorlds.length" class="text-sm text-muted">No past worlds yet.</p>
             <button
               v-for="w in pastWorlds"
               :key="w.id"

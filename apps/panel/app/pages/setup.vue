@@ -35,9 +35,7 @@ onMounted(() => {
   <UCard>
     <template v-if="step === 'token'">
       <h1 class="text-lg font-semibold">Set up Flytower</h1>
-      <p class="mt-1 text-sm text-muted">
-        Open the setup link the installer printed, or enter the setup token it showed.
-      </p>
+      <p class="mt-1 text-sm text-muted">Use the link or token the installer printed.</p>
       <UForm :state="{ token }" class="mt-6 space-y-4" @submit="submitToken">
         <UFormField label="Setup token" name="token">
           <UInput v-model="token" autocomplete="off" autofocus class="w-full font-mono" />
