@@ -127,6 +127,7 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'experiment.get.ts': 'signed-in',
   'system/updates/java.post.ts': 'system.updates',
   'system/updates/index.get.ts': 'system.updates',
+  'feedback/diagnostics.get.ts': 'system.feedback',
   'system/updates/index.post.ts': 'system.updates',
 
   // One server.
