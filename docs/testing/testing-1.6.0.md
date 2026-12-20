@@ -77,3 +77,17 @@ Follow [Testing experiments](testing-experiments.md). In short:
 - [ ] Switch Experiments on (System, Updates), label an open pull request `experiment`, and try its build. The banner names it.
 - [ ] Change something, then go **Back to Beta**: the change is gone and the panel is on the newest beta.
 - [ ] Run the **Nightly** workflow once from Actions, then try the nightly from the panel.
+
+## 9. Reporting a problem
+
+New in beta.3. Sign in as an Owner or Admin unless a step says otherwise.
+
+- [ ] Open **Report a problem** from Help in the sidebar, and again from search. Type a title: similar open issues show underneath.
+- [ ] Look through the diagnostics: names, addresses, players and secrets show as stand-ins such as `<person-1>`. Switch a section off and edit the preview.
+- [ ] Choose **Open on GitHub**: a pre-filled issue opens with the `from:panel` label. Close it without creating it, or create it and close it.
+- [ ] Choose **Copy as text** and paste it somewhere.
+- [ ] Leave a half-written report, reload, and the draft is still there. **Clear form** empties it.
+- [ ] Make something fail (start a server with a broken mod, say): the error toast has **Report this**, and a crash banner asks about mods first. Every help page ends with a report link.
+- [ ] Sign in as an Operator: only **Tell an admin** is offered, and the admin gets it in their own notifications.
+- [ ] Switch reporting off on **System**: only Tell an admin is left.
+- [ ] **Send to Flytower** needs the reports service, which isn't live yet, so expect it to fail for now.
