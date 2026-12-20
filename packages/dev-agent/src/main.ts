@@ -307,6 +307,12 @@ const handlers: Handlers = {
     fakeSystem.temp -= freed
     return { freedBytes: freed }
   },
+  // There's no journal to read in development, so say what a real agent would show.
+  'journal.tail': async ({ lines }) => ({
+    lines: [
+      `${new Date().toISOString()} dev flytower-agent[1]: dev agent running (journal.tail asked for ${lines} lines)`,
+    ],
+  }),
   'disk.prune-flytower': async () => {
     const freed = fakeFree.oldReleases
     fakeFree.oldReleases = 0

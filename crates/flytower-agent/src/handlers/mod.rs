@@ -4,6 +4,7 @@
 pub mod disk;
 pub mod experiment;
 pub(crate) mod files;
+pub mod journal;
 pub mod router;
 pub mod runtime;
 pub mod server;
@@ -111,6 +112,7 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
         Params::ServerExpose(p) => server::expose(&p.name, p.port, p.public, ctx),
         Params::RouterEnable(p) => router::enable(p.port, ctx),
         Params::RouterDisable => router::disable(ctx),
+        Params::JournalTail(p) => journal::tail(p.lines, ctx),
     }
 }
 
