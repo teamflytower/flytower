@@ -55,20 +55,88 @@ const kindItems = [
 ]
 
 // Start afresh each time it opens, from whatever opened it.
+// What someone has written is kept in this browser until they send it or clear it, so closing
+// the form (or the tab) loses nothing. Screenshots and diagnostics are gathered afresh.
+const { state: auth } = useAuthState()
+const draftKey = computed(() => `flytower:report-draft:${auth.value?.user?.id ?? 'anyone'}`)
+interface SavedDraft {
+  kind: FeedbackKind
+  title: string
+  text: string
+  replyTo: string
+  page: string
+}
+function readDraft(): SavedDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey.value) ?? 'null') as SavedDraft | null
+    return d && (d.kind === 'bug' || d.kind === 'idea') ? d : null
+  } catch {
+    return null
+  }
+}
+function forgetDraft() {
+  try {
+    localStorage.removeItem(draftKey.value)
+  } catch {
+    // Storage refused (private window): nothing was kept.
+  }
+}
+const hasContent = computed(
+  () => !!(title.value.trim() || text.value.trim() || replyTo.value.trim()),
+)
+watch([kind, title, text, replyTo], () => {
+  // Only while writing: once sent, the fields stay on screen but the draft is done.
+  if (!isOpen.value || reference.value || told.value !== null) return
+  try {
+    if (!hasContent.value) localStorage.removeItem(draftKey.value)
+    else {
+      const d: SavedDraft = {
+        kind: kind.value,
+        title: title.value,
+        text: text.value,
+        replyTo: replyTo.value,
+        page: page.value,
+      }
+      localStorage.setItem(draftKey.value, JSON.stringify(d))
+    }
+  } catch {
+    // Storage refused or full: the form still works, it just won't be kept.
+  }
+})
+
 watch(isOpen, (open) => {
   if (!open) return
-  kind.value = prefill.value.kind ?? 'bug'
-  title.value = prefill.value.title ?? ''
-  text.value = prefill.value.text ?? ''
-  replyTo.value = ''
-  screenshots.value = []
   reference.value = null
   told.value = null
+  screenshots.value = []
   similar.value = []
-  page.value = route.fullPath.split('#')[0] ?? ''
+  const start = prefill.value
+  // Opened from an error or a crash, it starts from that; otherwise from the saved draft.
+  const saved = start.title || start.text ? null : readDraft()
+  kind.value = start.kind ?? saved?.kind ?? 'bug'
+  title.value = start.title ?? saved?.title ?? ''
+  text.value = start.text ?? saved?.text ?? ''
+  replyTo.value = saved?.replyTo ?? ''
+  page.value = saved?.page || (route.fullPath.split('#')[0] ?? '')
   void loadDiagnostics()
   void loadMods(prefill.value.crashed)
 })
+
+/** Empties the form and forgets the saved draft. */
+function clearForm() {
+  kind.value = 'bug'
+  title.value = ''
+  text.value = ''
+  replyTo.value = ''
+  screenshots.value = []
+  similar.value = []
+  reference.value = null
+  told.value = null
+  page.value = route.fullPath.split('#')[0] ?? ''
+  forgetDraft()
+  void loadDiagnostics()
+  void loadMods()
+}
 
 // ------------------------------------------------------------------ after a crash
 
@@ -211,6 +279,7 @@ async function sendToFlytower() {
       },
     })
     reference.value = res.reference
+    forgetDraft()
   } catch (err) {
     toast.add({
       title: "Couldn't send the report",
@@ -235,6 +304,7 @@ async function tellAdmin() {
       },
     })
     told.value = res.reached
+    forgetDraft()
   } catch (err) {
     toast.add({ title: "Couldn't tell an admin", description: errorMessage(err), color: 'error' })
   } finally {
@@ -438,6 +508,21 @@ function errorMessage(err: unknown) {
 
     <template #footer>
       <div class="flex w-full flex-wrap items-center justify-end gap-2">
+        <UTooltip
+          text="Clear the form. Until you send it or clear it, what you’ve written is kept in this browser."
+          :content="{ side: 'top' }"
+          class="me-auto"
+        >
+          <UButton
+            icon="i-lucide-eraser"
+            color="neutral"
+            variant="ghost"
+            aria-label="Clear the form"
+            :disabled="!hasContent && !screenshots.length"
+            data-e2e="report-clear"
+            @click="clearForm"
+          />
+        </UTooltip>
         <UButton
           label="Copy as text"
           icon="i-lucide-copy"
