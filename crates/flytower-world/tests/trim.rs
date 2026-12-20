@@ -12,7 +12,7 @@ use flytower_anvil::region::{self, HEADER, Region, SECTOR};
 use flytower_anvil::world;
 use flytower_world::facts::{Border, Facts, Place};
 use flytower_world::rules::{Area, Rules};
-use flytower_world::trim::{self, Chunk, Options, World, decide};
+use flytower_world::trim::{self, Chunk, Options, World, decide, read_chunk};
 
 /// A fresh, empty folder for one test.
 fn scratch(name: &str) -> PathBuf {
@@ -852,4 +852,19 @@ fn the_command_reports_and_writes_the_bitmap() {
     let dims: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(dims["dimensions"][0]["trimmed"], true);
     fs::remove_dir_all(root_dir).unwrap();
+}
+
+#[test]
+fn reads_the_status_under_either_name() {
+    // Minecraft 26.4 renamed `Status` to `status`; a world holds both until every chunk is
+    // saved again.
+    for key in ["status", "Status"] {
+        for (status, full) in [("minecraft:full", true), ("minecraft:terrain", false)] {
+            let mut b = Vec::new();
+            string(&mut b, key, status);
+            long(&mut b, "InhabitedTime", 0);
+            let chunk = read_chunk(&root(&b));
+            assert_eq!(chunk.full, full, "{key} {status}");
+        }
+    }
 }
