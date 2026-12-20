@@ -180,6 +180,12 @@ pub struct VacuumParams {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct JournalParams {
+    pub lines: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VersionParam {
     pub version: String,
 }
@@ -236,10 +242,11 @@ pub enum Params {
     ServerExpose(ExposeParams),
     RouterEnable(PortParam),
     RouterDisable,
+    JournalTail(JournalParams),
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 29] = [
+pub const VERBS: [&str; 30] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -269,6 +276,7 @@ pub const VERBS: [&str; 29] = [
     "server.expose",
     "router.enable",
     "router.disable",
+    "journal.tail",
 ];
 
 fn de<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
@@ -426,6 +434,11 @@ impl Params {
                 Self::RouterEnable(p)
             }
             "router.disable" => de::<Empty>(params).map(|_| Self::RouterDisable)?,
+            "journal.tail" => {
+                let p: JournalParams = de(params)?;
+                check((1..=500).contains(&p.lines), "lines must be from 1 to 500")?;
+                Self::JournalTail(p)
+            }
             _ => return Ok(None),
         };
         Ok(Some(p))
@@ -685,6 +698,11 @@ pub struct FreedResult {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JournalResult {
+    pub lines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PruneResult {
     pub freed_bytes: u64,
@@ -720,6 +738,10 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
         "disk.usage" => de::<DiskUsageResult>(result).map(drop),
         "disk.vacuum-journal" | "disk.clean-apt" => de::<FreedResult>(result).map(drop),
         "disk.prune-flytower" => de::<PruneResult>(result).map(drop),
+        "journal.tail" => check(
+            de::<JournalResult>(result)?.lines.len() <= 500,
+            "at most 500 lines",
+        ),
         _ => Err(format!("unknown verb {verb}")),
     }
 }

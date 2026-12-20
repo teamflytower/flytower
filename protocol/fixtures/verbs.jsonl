@@ -156,3 +156,10 @@
 {"verb":"router.disable","kind":"params","valid":false,"note":"unknown key","value":{"port":25565}}
 {"verb":"router.disable","kind":"result","valid":true,"value":{}}
 {"verb":"router.disable","kind":"result","valid":false,"note":"the result is an object, even with nothing in it","value":null}
+{"verb":"journal.tail","kind":"params","valid":true,"value":{"lines":100}}
+{"verb":"journal.tail","kind":"params","valid":false,"note":"no lines","value":{"lines":0}}
+{"verb":"journal.tail","kind":"params","valid":false,"note":"over 500 lines","value":{"lines":501}}
+{"verb":"journal.tail","kind":"params","valid":false,"note":"another unit","value":{"lines":10,"unit":"ssh.service"}}
+{"verb":"journal.tail","kind":"result","valid":true,"value":{"lines":["2026-12-20T10:00:00+00:00 box flytower-panel[1]: Listening on 3000"]}}
+{"verb":"journal.tail","kind":"result","valid":true,"note":"nothing written yet","value":{"lines":[]}}
+{"verb":"journal.tail","kind":"result","valid":false,"note":"missing lines","value":{}}
