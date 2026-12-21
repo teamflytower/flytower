@@ -23,7 +23,8 @@ export function auditKind(action: string): AuditKind {
     return 'content'
   }
   if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
-  if (/^(update|runtime|notify|branding|discord|disk|feedback)\./.test(action)) return 'system'
+  if (/^(update|runtime|notify|branding|discord|disk|feedback|connect)\./.test(action))
+    return 'system'
   return 'servers'
 }
 
@@ -35,6 +36,7 @@ const BY_FLYTOWER = [
   'server.unresponsive',
   'schedule.run',
   'server.java_switched',
+  'connect.unlinked_elsewhere',
 ]
 
 /**
@@ -357,6 +359,14 @@ export function describeAudit(
       return `Changed their own notification channel ${str(d.name)}`
     case 'notify.personal.remove':
       return `Removed their own notification channel ${str(d.name)}`
+    case 'connect.link':
+      return `Linked this panel to Flytower Connect as ${str(d.name)}`
+    case 'connect.unlink':
+      return 'Unlinked this panel from Flytower Connect'
+    case 'connect.unlinked_elsewhere':
+      return 'This panel was unlinked from Flytower Connect in the Connect account'
+    case 'connect.recovery_code':
+      return 'Showed the Flytower Connect recovery code'
     case 'discord.connect':
       return `Connected the Discord app ${str(d.name)}`
     case 'discord.disconnect':

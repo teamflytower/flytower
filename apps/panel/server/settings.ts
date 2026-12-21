@@ -8,6 +8,7 @@ import type { DiscordRoleMapping } from '../shared/discord'
 import type { RouterSettings } from './routing/table'
 import type { StoredBackupKey } from './backups/encryption'
 import type { PendingSwitches } from './java-switch'
+import type { StoredConnect } from './connect/service'
 
 export interface Settings {
   /**
@@ -49,6 +50,8 @@ export interface Settings {
    * Tell an admin. Unset means on.
    */
   'feedback.offered': boolean
+  /** The link to Flytower Connect, with the box's private key and recovery code sealed. */
+  'connect.box': StoredConnect
 }
 
 export interface StoredImage {
