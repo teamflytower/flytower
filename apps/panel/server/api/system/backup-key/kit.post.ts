@@ -9,7 +9,10 @@ export default defineEventHandler(async (event) => {
   // The private key: a person with a passkey, never an API key.
   await requirePerson(event)
   const { user } = await requireElevated(event)
-  const text = await offsiteHttp(() => useBackupKeys().kit(useBranding().settings().name))
+  const connectCode = await useConnect().recoveryCode()
+  const text = await offsiteHttp(() =>
+    useBackupKeys().kit(useBranding().settings().name, connectCode),
+  )
   audit(user.id, 'backup.key.kit', null)
   setResponseHeaders(event, {
     'content-type': 'text/plain; charset=utf-8',

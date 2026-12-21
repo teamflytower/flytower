@@ -337,6 +337,8 @@ export function describeAudit(
         : `Stopped copying ${t}'s backups off-site`
     case 'backup.target.add':
       return `Added the off-site backup target ${str(d.name)}`
+    case 'backup.target.discover':
+      return `Found ${str(d.added)} backups in the off-site backup target ${str(d.name)}`
     case 'backup.target.remove':
       return `Removed the off-site backup target ${str(d.name)}`
     case 'backup.target.encrypt':
