@@ -111,7 +111,7 @@ describe('backup target kinds', () => {
       accessKeyId: 'id',
       secretAccessKey: 'secret',
     })
-    expect(Object.keys(store).sort()).toEqual(['delete', 'get', 'put', 'size'])
+    expect(Object.keys(store).sort()).toEqual(['delete', 'get', 'list', 'put', 'size'])
     expect(() => openStore({} as never, 'tape')).toThrow(RegistryError)
   })
 })

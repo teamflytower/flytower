@@ -310,6 +310,13 @@ export const docAnchors = {
   },
 
   // System
+  'system.connect': {
+    label: 'Flytower Connect',
+    route: '/system/integrations',
+    kind: 'card',
+    icon: 'i-lucide-cloud',
+    need: 'system.integrations',
+  },
   'system.discord': {
     label: 'Discord app',
     route: '/system/integrations',

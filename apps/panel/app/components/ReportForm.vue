@@ -87,8 +87,14 @@ const hasContent = computed(
   () => !!(title.value.trim() || text.value.trim() || replyTo.value.trim()),
 )
 watch([kind, title, text, replyTo], () => {
-  // Only while writing: once sent, the fields stay on screen but the draft is done.
-  if (!isOpen.value || reference.value || told.value !== null) return
+  if (!isOpen.value) return
+  // Once sent, the form is empty for the next one (FB-1002). Writing again starts a new
+  // report, so the "sent" message goes and the buttons come back.
+  if (reference.value || told.value !== null) {
+    if (!hasContent.value) return
+    reference.value = null
+    told.value = null
+  }
   try {
     if (!hasContent.value) localStorage.removeItem(draftKey.value)
     else {
@@ -125,8 +131,8 @@ watch(isOpen, (open) => {
   void loadMods(prefill.value.crashed)
 })
 
-/** Empties the form and forgets the saved draft. */
-function clearForm() {
+/** Empties the fields for a fresh report, leaving any "sent" message on screen. */
+function emptyFields() {
   kind.value = 'bug'
   title.value = ''
   text.value = ''
@@ -134,14 +140,19 @@ function clearForm() {
   screenshots.value = []
   similar.value = []
   searchSeq++
-  reference.value = null
-  told.value = null
   page.value = route.fullPath.split('#')[0] ?? ''
   forgetDraft()
   void loadDiagnostics()
   // A fresh start, so not about the crash any more: the question and its picker go together.
   prefill.value = {}
   void loadMods()
+}
+
+/** Empties the form and forgets the saved draft. */
+function clearForm() {
+  reference.value = null
+  told.value = null
+  emptyFields()
 }
 
 // ------------------------------------------------------------------ after a crash
@@ -285,7 +296,7 @@ async function sendToFlytower() {
       },
     })
     reference.value = res.reference
-    forgetDraft()
+    emptyFields()
   } catch (err) {
     toast.add({
       title: "Couldn't send the report",
@@ -310,7 +321,7 @@ async function tellAdmin() {
       },
     })
     told.value = res.reached
-    forgetDraft()
+    emptyFields()
   } catch (err) {
     toast.add({ title: "Couldn't tell an admin", description: errorMessage(err), color: 'error' })
   } finally {
@@ -364,6 +375,7 @@ function errorMessage(err: unknown) {
         <URadioGroup
           v-model="kind"
           :items="kindItems"
+          :disabled="busy"
           variant="card"
           orientation="horizontal"
           :ui="{ fieldset: 'grid gap-2 sm:grid-cols-2' }"
@@ -425,6 +437,7 @@ function errorMessage(err: unknown) {
           <UInput
             v-model="title"
             :maxlength="TITLE_MAX"
+            :disabled="busy"
             class="w-full"
             :placeholder="
               kind === 'bug' ? 'Backups page won’t load' : 'Let me pick a backup time per server'
@@ -458,6 +471,7 @@ function errorMessage(err: unknown) {
           <UTextarea
             v-model="text"
             :maxlength="TEXT_MAX"
+            :disabled="busy"
             :rows="5"
             autoresize
             class="w-full"
@@ -499,6 +513,7 @@ function errorMessage(err: unknown) {
           >
             <UFileUpload
               v-model="screenshots"
+              :disabled="busy"
               multiple
               accept="image/png,image/jpeg"
               layout="list"
@@ -511,7 +526,13 @@ function errorMessage(err: unknown) {
             label="Email for a reply"
             description="Optional. Only Flytower’s maintainers see it, to ask you more."
           >
-            <UInput v-model="replyTo" type="email" class="w-full" autocomplete="email" />
+            <UInput
+              v-model="replyTo"
+              type="email"
+              class="w-full"
+              autocomplete="email"
+              :disabled="busy"
+            />
           </UFormField>
         </template>
       </div>
