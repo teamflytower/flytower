@@ -135,6 +135,7 @@ async function restart() {
         <ServerRecovery />
         <ServerDisk />
         <ServerClone />
+        <ServerSaveStarter />
         <ServerDangerZone />
       </div>
     </template>
