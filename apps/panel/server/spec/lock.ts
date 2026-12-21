@@ -16,7 +16,7 @@ export const isSafeContentFile = (name: string) =>
   name.length > 0 &&
   name.length <= 160 &&
   !name.startsWith('.') &&
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   !/[/\\\x00-\x1f\x7f]/.test(name)
 
 /**

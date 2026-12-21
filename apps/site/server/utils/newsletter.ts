@@ -20,7 +20,7 @@ export function normaliseEmail(input: unknown): string | null {
   if (typeof input !== 'string') return null
   const email = input.trim().toLowerCase()
   if (!email || email.length > MAX_EMAIL) return null
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(email)) return null
   return EMAIL.test(email) ? email : null
 }

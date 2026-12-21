@@ -236,7 +236,9 @@ function upload(file: File, dir: string) {
         let msg = `Upload failed (${xhr.status || 'network error'})`
         try {
           msg = JSON.parse(xhr.responseText).statusMessage ?? msg
-        } catch {}
+        } catch {
+          // Not JSON: keep the status code message.
+        }
         toast.add({ title: `Couldn't upload ${file.name}`, description: msg, color: 'error' })
       }
       resolve()

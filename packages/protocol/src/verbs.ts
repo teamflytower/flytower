@@ -426,7 +426,7 @@ const ShortText = (max: number) =>
   z
     .string()
     .max(max)
-    // eslint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex
     .regex(/^[^\u0000-\u001f\u007f]*$/)
 /** One window's tick figures: ticks, ticks per second, and tick times in milliseconds. */
 const ProbeWindow = z
