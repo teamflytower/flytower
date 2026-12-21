@@ -436,6 +436,8 @@ const pendingText = computed(() => {
       </div>
     </div>
 
+    <ServerPack :server="name" @applied="applied" />
+
     <UAlert
       v-if="data?.pending.length"
       color="primary"
