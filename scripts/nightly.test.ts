@@ -9,7 +9,6 @@ import {
   gitIn,
   legacyMigrations,
   migrationFolders,
-  nextMinor,
   notesFor,
 } from './nightly.ts'
 
@@ -20,7 +19,7 @@ afterEach(() => {
 
 const M = 'apps/panel/server/db/migrations'
 
-/** A throwaway repository with main holding two migration folders and their bundle. */
+/** A throwaway repository with dev holding two migration folders and their bundle. */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'nightly-'))
   dirs.push(dir)
@@ -34,7 +33,7 @@ function repo() {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
   }
-  run('init', '-q', '-b', 'main')
+  run('init', '-q', '-b', 'dev')
   run('config', 'user.name', 'Test')
   run('config', 'user.email', 'test@example.com')
   /** Stands in for bundle-migrations.ts: one line per migration folder, like its JSON array. */
@@ -53,7 +52,7 @@ function repo() {
   run('add', '-A')
   run('commit', '-qm', 'main')
   const main = run('rev-parse', 'HEAD')
-  /** A branch off main that writes `files`. */
+  /** A branch off dev that writes `files`. */
   const branch = (name: string, files: Record<string, string>) => {
     run('checkout', '-q', '-b', name, main)
     for (const [p, t] of Object.entries(files)) write(p, t)
@@ -61,7 +60,7 @@ function repo() {
     if (Object.keys(files).some((p) => p.endsWith('/migration.sql'))) bundle()
     run('add', '-A')
     run('commit', '-qm', name)
-    run('checkout', '-q', 'main')
+    run('checkout', '-q', 'dev')
     return run('rev-parse', name)
   }
   return { git, run, main, branch, bundle }
@@ -90,7 +89,7 @@ describe('nightly', () => {
     })
     const candidates = [
       c(12, { [`${M}/20261201000000_twelve/migration.sql`]: 'twelve', 'a.txt': 'a' }),
-      // Changes a migration main already has.
+      // Changes a migration dev already has.
       c(13, { [`${M}/20261110090000_more/migration.sql`]: 'changed' }),
       // Still in Drizzle 0.x's layout.
       c(14, { [`${M}/0002_fourteen.sql`]: 'fourteen' }),
@@ -105,16 +104,16 @@ describe('nightly', () => {
     expect(result.skipped).toEqual([
       expect.objectContaining({
         number: 13,
-        reason: 'changes migration 20261110090000_more, which main already has',
+        reason: 'changes migration 20261110090000_more, which dev already has',
       }),
       expect.objectContaining({
         number: 14,
         reason:
-          "adds migration 0002_fourteen.sql in Drizzle 0.x's layout: merge main, then run `bun run drizzle-kit up` in apps/panel",
+          "adds migration 0002_fourteen.sql in Drizzle 0.x's layout: merge dev, then run `bun run drizzle-kit up` in apps/panel",
       }),
       expect.objectContaining({
         number: 16,
-        reason: "doesn't merge cleanly with main and the pull requests before it",
+        reason: "doesn't merge cleanly with dev and the pull requests before it",
       }),
     ])
     // The tree has #12, #15 and #17, a bundle with every folder, and no merge left half done.
@@ -126,11 +125,16 @@ describe('nightly', () => {
     expect(r.run('show', 'HEAD:a.txt')).toBe('a')
   })
 
-  it('works out the version and fingerprint', () => {
-    expect(nextMinor(['v1.5.0', 'v1.5.2', 'v1.6.0-beta.1', 'v1.10.0-beta.1', 'pr-3', ''])).toBe(
-      '1.6.0',
+  it('says which branch it measured from', () => {
+    const r = repo()
+    const head = r.branch('pr-9', { [`${M}/20261110090000_more/migration.sql`]: 'x' })
+    const c = { number: 9, title: 'Nine', head, ref: 'pr-9' }
+    expect(assemble(r.git, r.main, [c], r.bundle, 'main').skipped[0]!.reason).toBe(
+      'changes migration 20261110090000_more, which main already has',
     )
-    expect(nextMinor([])).toBe('0.1.0')
+  })
+
+  it('works out the fingerprint', () => {
     expect(
       fingerprint('m', [
         { number: 9, head: 'b' },
@@ -142,25 +146,26 @@ describe('nightly', () => {
   it('writes notes the panel can read', () => {
     const notes = notesFor(
       '2026-12-18',
-      '1.6.0-nightly.20261218.4',
+      '2027.1.4-nightly.20270112.4',
       'abcdef1234',
       'abcdef1234 12:x',
       {
         included: [{ number: 12, title: 'Twelve', head: 'x' }],
         skipped: [
-          { number: 13, title: 'Thirteen', head: 'y', reason: "doesn't merge cleanly with main" },
+          { number: 13, title: 'Thirteen', head: 'y', reason: "doesn't merge cleanly with dev" },
         ],
       },
       'teamflytower/flytower',
     )
     expect(notes).toContain('- [#12](https://github.com/teamflytower/flytower/pull/12) Twelve')
-    expect(notes).toContain("Thirteen: doesn't merge cleanly with main")
+    expect(notes).toContain('`2027.1.4-nightly.20270112.4`: dev at abcdef1')
+    expect(notes).toContain("Thirteen: doesn't merge cleanly with dev")
     const note = JSON.parse(notes.match(/<!-- flytower-build (\{.*\}) -->/)![1]!)
     expect(note.included[0].number).toBe(12)
     expect(note.skipped[0]).toEqual({
       number: 13,
       title: 'Thirteen',
-      reason: "doesn't merge cleanly with main",
+      reason: "doesn't merge cleanly with dev",
     })
     expect(notes).toContain(`"fingerprint":${JSON.stringify('abcdef1234 12:x')}`)
   })

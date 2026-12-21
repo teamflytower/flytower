@@ -73,10 +73,12 @@ jobs:
 
       - name: Work out the version
         run: |
-          # The next minor after the newest release, marked as this PR's build: 1.1.0-pr.70.3
-          latest="$(git tag -l 'v[0-9]*' --sort=-v:refname | grep -v -- - | head -n1)"
-          IFS=. read -r major minor _ <<<"${latest#v}"
-          version="${major:-0}.$(( ${minor:-0} + 1 )).0-pr.$PR.$GITHUB_RUN_NUMBER"
+          # The next release (YEAR.MONTH.N, as nextVersion in scripts/changeset.ts works it out),
+          # marked as this PR's build: 2027.1.4-pr.440.3. Worked out here rather than by the
+          # script, because an older pull request's checkout may not have it.
+          month="$(date -u +%Y.%-m)"
+          last="$(git tag -l "v$month.*" | sed "s/^v$month\.//" | grep -E '^[0-9]+$' | sort -n | tail -n1 || true)"
+          version="$month.$(( ${last:-0} + 1 ))-pr.$PR.$GITHUB_RUN_NUMBER"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "Building $version"
 
