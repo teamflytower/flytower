@@ -1,12 +1,15 @@
 /**
  * Prints Markdown release notes between two refs.
  *
- *   bun scripts/release-notes.ts v0.1.0 [previous-tag]
+ *   bun scripts/release-notes.ts v0.1.0 [previous-tag] [--json CHANGES.json]
  *
  * A stable release starts from the last stable tag, so it covers its betas too.
  * A written summary in .github/release-notes/<version>.md, if there is one, goes first.
  * Then the changesets added in the range (.changeset/*.md, see scripts/changeset.ts),
- * grouped by type.
+ * grouped by type. Breaking changes lead, as "Before you update", ahead of the summary.
+ *
+ * With --json, the same changesets also go to that file (CHANGES.json, a release asset listed
+ * in the signed SHA256SUMS), which the panel reads to show breaking notes before updating.
  *
  * Work from before changesets (commits that came before the first one) is listed from its
  * Conventional Commit messages instead, in the same sections. A squash merge whose message
@@ -14,10 +17,13 @@
  * commits. Commits that still aren't Conventional Commits are listed under "Other changes".
  */
 import { $ } from 'bun'
-import { changesetsBetween, pullRequestFor, type ChangeType } from './changeset'
+import { changesetsBetween, pullRequestFor, type ChangeType, type ChangesFile } from './changeset'
 
 const REPO = 'https://github.com/teamflytower/flytower'
-const [to = 'HEAD', fromArg] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const jsonAt = args.indexOf('--json')
+const jsonPath = jsonAt >= 0 ? args.splice(jsonAt, 2)[1] : undefined
+const [to = 'HEAD', fromArg] = args
 
 // A stable release lists everything since the last stable one, betas included.
 const stable = /^v?\d+\.\d+\.\d+$/.test(to)
@@ -112,7 +118,7 @@ const CONVENTIONAL = /^(\w+)(?:\(([^)]+)\))?(!)?: (.+)$/
 // Each section: its title, the changeset type it lists (internal ones are left out), and the
 // commits it lists.
 const sections: [string, ChangeType | null, (c: Commit) => boolean][] = [
-  ['Breaking changes', 'breaking', (c) => c.breaking],
+  ['Before you update', 'breaking', (c) => c.breaking],
   ['Features', 'feature', (c) => c.type === 'feat'],
   ['Fixes', 'fix', (c) => c.type === 'fix'],
   ['Performance', 'performance', (c) => c.type === 'perf'],
@@ -126,9 +132,10 @@ const commits = parse(raw)
 const used = new Set<Commit>()
 const out: string[] = []
 const summary = Bun.file(`.github/release-notes/${to.replace(/^(v|native-)/, '')}.md`)
-if (await summary.exists()) out.push((await summary.text()).trim(), '')
 const link = (kind: 'issues' | 'pull', n: number) => `[#${n}](${REPO}/${kind}/${n})`
 for (const [title, type, match] of sections) {
+  // The summary follows "Before you update", so anything to do first is read first.
+  if (type === 'feature' && (await summary.exists())) out.push((await summary.text()).trim(), '')
   const notes = changesets.filter((c) => c.type === type)
   const list = commits.filter((c) => match(c) && !used.has(c))
   if (!notes.length && !list.length) continue
@@ -152,3 +159,19 @@ for (const [title, type, match] of sections) {
 }
 if (previous) out.push(`**Full diff:** ${REPO}/compare/${previous}...${to}`)
 console.log(out.join('\n'))
+
+if (jsonPath) {
+  // Every changeset, internal ones too; the panel picks out what it needs (breaking notes).
+  const file: ChangesFile = {
+    version: to.replace(/^v/, ''),
+    previous: previous ? previous.replace(/^v/, '') : null,
+    changes: changesets.map((c) => ({
+      type: c.type,
+      area: c.area,
+      text: c.text,
+      issues: c.issues,
+      pr: c.pr ?? null,
+    })),
+  }
+  await Bun.write(jsonPath, `${JSON.stringify(file, null, 2)}\n`)
+}

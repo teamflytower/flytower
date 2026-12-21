@@ -149,6 +149,57 @@ describe('release notes from changesets', () => {
     expect(next).not.toContain('before changesets')
   })
 
+  it('leads with Before you update, and writes CHANGES.json', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
+    const script = join(import.meta.dir, 'release-notes.ts')
+    const git = (...args: string[]) =>
+      $`git -c user.name=T -c user.email=t@example.com ${args}`.cwd(dir).quiet()
+    const commit = async (message: string, files: Record<string, string>) => {
+      for (const [path, text] of Object.entries(files)) await Bun.write(join(dir, path), text)
+      await git('add', '-A')
+      await git('commit', '-qm', message)
+    }
+
+    await git('init', '-q', '-b', 'main')
+    await commit('ci: adopt changesets', { '.changeset/README.md': 'Notes go here.' })
+    await git('tag', 'v2026.12.1')
+    await commit('feat: two notes', {
+      '.changeset/maps.md': note('type: feature\narea: panel\nissue: 12', 'Maps load faster.'),
+      '.changeset/java.md': note(
+        'type: breaking\narea: agent',
+        'Needs Java 25. Update Java first.',
+      ),
+      '.github/release-notes/2026.12.2.md': 'A summary.',
+    })
+    await git('tag', 'v2026.12.2')
+
+    const notes = await $`bun ${script} v2026.12.2 --json ${join(dir, 'CHANGES.json')}`
+      .cwd(dir)
+      .quiet()
+      .text()
+    const at = (text: string) => notes.indexOf(text)
+    expect(at('### Before you update')).toBe(0)
+    expect(at('Needs Java 25.')).toBeLessThan(at('A summary.'))
+    expect(at('A summary.')).toBeLessThan(at('### Features'))
+
+    const changes = await Bun.file(join(dir, 'CHANGES.json')).json()
+    expect(changes).toEqual({
+      version: '2026.12.2',
+      previous: '2026.12.1',
+      changes: expect.arrayContaining([
+        {
+          type: 'breaking',
+          area: 'agent',
+          text: 'Needs Java 25. Update Java first.',
+          issues: [],
+          pr: null,
+        },
+        { type: 'feature', area: 'panel', text: 'Maps load faster.', issues: [12], pr: null },
+      ]),
+    })
+    expect(changes.changes).toHaveLength(2)
+  })
+
   it('counts work merged while changesets were being adopted, and lists later work once', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
     const script = join(import.meta.dir, 'release-notes.ts')
