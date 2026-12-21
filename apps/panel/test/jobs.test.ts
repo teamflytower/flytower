@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { AgentError, type Verb } from '@flytower/protocol'
-import type { Fetch, LoaderProvider, ResolvedServer } from '@flytower/providers'
+import {
+  LOADER_IDS,
+  type Fetch,
+  type LoaderId,
+  type LoaderProvider,
+  type ResolvedServer,
+} from '@flytower/providers'
 import { openDb, schema } from '../server/db'
 import { Bus } from '../server/jobs/bus'
 import { defaultProperties, randomSecret } from '../server/jobs/properties'
@@ -66,7 +72,10 @@ function setup(
   const runner = new JobRunner({
     db,
     agent,
-    loaders: { vanilla, fabric: vanilla, paper: vanilla },
+    loaders: Object.fromEntries(LOADER_IDS.map((id) => [id, vanilla])) as Record<
+      LoaderId,
+      LoaderProvider
+    >,
     fetch,
     bus,
     sleep: async () => {},

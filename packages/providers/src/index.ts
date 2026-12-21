@@ -1,6 +1,7 @@
 import { fabricProvider } from './fabric.ts'
 import { Mojang, vanillaProvider } from './mojang.ts'
 import { paperProvider } from './paper.ts'
+import { purpurProvider } from './purpur.ts'
 import type { Fetch, LoaderId, LoaderProvider } from './types.ts'
 
 export * from './types.ts'
@@ -27,11 +28,13 @@ export function createLoaders(
     vanilla: vanillaProvider(mojang),
     fabric: fabricProvider(fetchImpl, mojang),
     paper: paperProvider(fetchImpl, mojang),
+    purpur: purpurProvider(fetchImpl, mojang),
   }
 }
 export * from './content.ts'
 export { contentFamily, LOADERS, PLUGIN_LOADERS, type LoaderInfo } from './loaders.ts'
 export { paperProvider } from './paper.ts'
+export { purpurProvider } from './purpur.ts'
 export { hangarProvider } from './hangar.ts'
 export { loadersFor as modrinthLoaders, modrinthProvider, rankVersions } from './modrinth.ts'
 export { resolveUrl, type UrlRef } from './url.ts'
