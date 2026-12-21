@@ -223,6 +223,10 @@ const ready = computed(
     !!form.value.mcVersion,
 )
 
+const browserZone = import.meta.client
+  ? Intl.DateTimeFormat().resolvedOptions().timeZone
+  : undefined
+
 /** The server this form describes, as a spec. */
 const spec = computed<ServerSpecInput>(() => {
   const f = form.value
@@ -232,6 +236,8 @@ const spec = computed<ServerSpecInput>(() => {
     .map((o) => o.item)
     .filter((i) => !('modrinth' in i) || !f.optionalOff.includes(i.modrinth))
   return {
+    // Schedules run in the browser's time zone rather than UTC, unless a starter says.
+    timezone: browserZone,
     ...rest,
     content: [...(starter.value?.spec.content ?? []), ...optional],
     name: f.name,
