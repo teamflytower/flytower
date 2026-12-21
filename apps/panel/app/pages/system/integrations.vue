@@ -3,5 +3,8 @@ useHead({ title: 'Integrations' })
 </script>
 
 <template>
-  <DiscordApp />
+  <div class="space-y-6">
+    <ConnectCard />
+    <DiscordApp />
+  </div>
 </template>

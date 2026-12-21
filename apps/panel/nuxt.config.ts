@@ -120,6 +120,11 @@ export default defineNuxtConfig({
     devSetupToken: '',
     /** Pins the passkey domain; empty means the request's host. */
     rpId: '',
+    /**
+     * Flytower Connect's API, for linking this panel (off until someone links). A fork sets
+     * FLYTOWER_CONNECT_API when building; NUXT_CONNECT_API changes it at run time, for testing.
+     */
+    connectApi: process.env.FLYTOWER_CONNECT_API ?? 'https://api.flytower.dev',
     public: {
       /**
        * Where Open on GitHub files issues and similar issues are searched (#410). A fork sets

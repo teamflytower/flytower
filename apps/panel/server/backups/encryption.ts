@@ -41,6 +41,25 @@ export async function encryptStream(input: ReadableStream<Uint8Array>, recipient
   return e.encrypt(input)
 }
 
+/**
+ * The plain size of a copy encrypted to `recipient`, from its encrypted size, or null if no plain
+ * size gives exactly that (the copy was made with another key, or isn't an age file).
+ */
+export async function plainSize(cipherSize: number, recipient: string): Promise<number | null> {
+  const sizer = await encryptStream(new Blob([]).stream(), recipient)
+  await sizer.cancel().catch(() => {})
+  let lo = 0
+  let hi = cipherSize
+  while (lo <= hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    const size = sizer.size(mid)
+    if (size === cipherSize) return mid
+    if (size < cipherSize) lo = mid + 1
+    else hi = mid - 1
+  }
+  return null
+}
+
 /** Decrypts a stream with an identity. Tampered or truncated input errors while reading. */
 export async function decryptStream(input: ReadableStream<Uint8Array>, identity: string) {
   const d = new Decrypter()
@@ -119,7 +138,7 @@ export class BackupKeys {
   }
 
   /** The recovery kit's text, and a note that it was downloaded. */
-  async kit(panelName: string): Promise<string> {
+  async kit(panelName: string, connectRecoveryCode?: string | null): Promise<string> {
     const k = this.stored()
     if (!k)
       throw new KeyError(
@@ -128,7 +147,14 @@ export class BackupKeys {
     const secret = await this.deps.unseal(k.secretSealed)
     const at = this.now()
     setSetting(this.deps.db, 'backups.key', { ...k, kitAt: at.toISOString() })
-    return recoveryKit({ panelName, publicKey: k.publicKey, secret, createdAt: k.createdAt, at })
+    return recoveryKit({
+      panelName,
+      publicKey: k.publicKey,
+      secret,
+      createdAt: k.createdAt,
+      at,
+      connectRecoveryCode,
+    })
   }
 
   /**
@@ -189,6 +215,8 @@ export function recoveryKit(o: {
   secret: string
   createdAt: string
   at: Date
+  /** Brings a rebuilt panel back to Flytower Connect as the same box, with its copies. */
+  connectRecoveryCode?: string | null
 }): string {
   const lines = [
     `# Flytower backup recovery kit`,
@@ -204,12 +232,20 @@ export function recoveryKit(o: {
     `# Flytower's developers, can recover them.`,
     `#`,
     `# To restore on a rebuilt panel: System > Storage > Use a recovery kit, and paste this`,
-    `# file before switching encryption on.`,
+    `# file before switching encryption on. Then add your storage again and press Find copies.`,
     `#`,
     `# To open a copy by hand, with age 1.3 or later (https://age-encryption.org):`,
     `#`,
     `#   age -d -i flytower-recovery-kit.txt -o backup.tar.zst backup.tar.zst.age`,
     `#`,
+    ...(o.connectRecoveryCode
+      ? [
+          `# Flytower Connect recovery code: ${o.connectRecoveryCode}`,
+          `# On a rebuilt panel, link to Connect and enter this code when you approve, so the`,
+          `# panel comes back as the same box with its copies. Then use Find copies.`,
+          `#`,
+        ]
+      : []),
     `# The key is post-quantum (ML-KEM-768 + X25519). Public key, for reference:`,
     `# ${o.publicKey}`,
     `#`,
