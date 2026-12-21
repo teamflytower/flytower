@@ -52,6 +52,14 @@ export interface Settings {
   'feedback.offered': boolean
   /** The link to Flytower Connect, with the box's private key and recovery code sealed. */
   'connect.box': StoredConnect
+  /** Starters saved from servers or uploaded, as YAML, newest last. */
+  'starters.saved': SavedStarterRow[]
+}
+
+export interface SavedStarterRow {
+  id: string
+  yaml: string
+  savedAt: string
 }
 
 export interface StoredImage {

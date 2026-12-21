@@ -11,7 +11,12 @@ const router = useRouter()
 const start = computed(() => String(route.params.start))
 useHead({ title: 'New server' })
 
-type StarterDetails = Starter & { id: string; minecraft: string | null; newest: string | null }
+type StarterDetails = Starter & {
+  id: string
+  minecraft: string | null
+  newest: string | null
+  kept?: boolean
+}
 const { data: starter, error: starterError } =
   start.value === 'blank'
     ? { data: ref<StarterDetails | null>(null), error: ref(null) }
@@ -45,7 +50,7 @@ const form = useState(`new-server:${start.value}`, () => ({
   name: '',
   loader: (starter.value?.spec.loader.type ?? 'fabric') as LoaderId,
   mcVersion: starter.value?.minecraft ?? '',
-  loaderVersion: 'latest-stable',
+  loaderVersion: starter.value?.spec.loader.version ?? 'latest-stable',
   memoryMb: 0,
   port: 0,
   nameTouched: false,
@@ -80,6 +85,8 @@ watch(
 )
 
 const snapshots = ref(false)
+/** A saved starter's own version stays on offer, even a snapshot the list leaves out. */
+const keptVersion = computed(() => (starter.value?.kept ? starter.value.minecraft : null))
 const {
   data: mcVersions,
   status: mcStatus,
@@ -91,7 +98,8 @@ const {
 watch(
   mcVersions,
   (list) => {
-    if (!list?.some((v) => v.id === form.value.mcVersion)) {
+    const current = form.value.mcVersion
+    if (current !== keptVersion.value && !list?.some((v) => v.id === current)) {
       form.value.mcVersion = list?.find((v) => v.stable)?.id ?? list?.[0]?.id ?? ''
     }
   },
@@ -126,6 +134,7 @@ watch(
 /** Why the Minecraft version isn't the newest, for a starter whose mods lag behind. */
 const mcHint = computed(() => {
   const s = starter.value
+  if (s?.kept && form.value.mcVersion === s.minecraft) return 'The version it was saved with.'
   if (!s?.spec.content.length) return undefined
   if (!s.minecraft) return 'Nothing recent runs everything in this starter.'
   if (s.minecraft !== s.newest && form.value.mcVersion === s.minecraft) {
@@ -140,12 +149,16 @@ const mcErrorText = computed(() =>
       "Couldn't load versions")
     : undefined,
 )
-const mcItems = computed(() =>
-  (mcVersions.value ?? []).map((v) => ({
+const mcItems = computed(() => {
+  const list = (mcVersions.value ?? []).map((v) => ({
     label: v.stable ? v.id : `${v.id} (snapshot)`,
     value: v.id,
-  })),
-)
+  }))
+  const kept = keptVersion.value
+  return kept && !list.some((i) => i.value === kept)
+    ? [{ label: kept, value: kept }, ...list]
+    : list
+})
 const loaderItems = computed(() =>
   (loaders.value ?? []).map((l) => ({
     label: l.name,

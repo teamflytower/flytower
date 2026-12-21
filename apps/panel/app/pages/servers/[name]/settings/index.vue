@@ -136,6 +136,7 @@ async function restart() {
         <ServerProbe />
         <ServerDisk />
         <ServerClone />
+        <ServerSaveStarter />
         <ServerDangerZone />
       </div>
     </template>

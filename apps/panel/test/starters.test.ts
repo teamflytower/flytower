@@ -8,7 +8,12 @@ import {
   type LoaderProvider,
   type ResolvedContent,
 } from '@flytower/providers'
+import { openDb } from '../server/db'
 import { parseStarter, Starters, starterVersion } from '../server/starters/load'
+import { MAX_SAVED, SavedStarters, starterFromSpec } from '../server/starters/saved'
+import { setSetting } from '../server/settings'
+import { ServerSpec } from '../shared/spec'
+import { SAVED_ID } from '../shared/starters'
 
 const dir = join(import.meta.dir, '../server/starters')
 const files = Object.fromEntries(
@@ -43,6 +48,8 @@ describe('built-in starters', () => {
     expect(parseStarter(ok).ok).toBe(true)
     expect(parseStarter(ok + '  name: nope\n').ok).toBe(false)
     expect(parseStarter(ok + 'extra: 1\n').ok).toBe(false)
+    expect(parseStarter(ok + '  displayName: Mine\n').ok).toBe(false)
+    expect(parseStarter(ok + '  public:\n    enabled: true\n').ok).toBe(false)
     expect(() => new Starters({ 'blank.yaml': ok })).toThrow('bad file name')
     expect(() => new Starters({ 'x1.yaml': 'title: A\n' })).toThrow('Starter x1.yaml')
   })
@@ -130,5 +137,77 @@ describe('starter Minecraft version', () => {
     expect(
       (await starterVersion(starter(['lithium', 'c2me']), { loader, modrinth: m })).minecraft,
     ).toBeNull()
+  })
+})
+
+describe('saved starters', () => {
+  const spec = ServerSpec.parse({
+    name: 'nnt',
+    displayName: 'New Theatre',
+    loader: { type: 'fabric', minecraft: '26.3' },
+    memory: '6G',
+    port: 25570,
+    hostname: 'mc.example.com',
+    properties: { difficulty: 'hard' },
+    content: [{ modrinth: 'lithium' }, { modrinth: 'chunky', version: '1.5.0' }],
+    public: { enabled: true },
+  })
+
+  it('keep the setup but not the server', () => {
+    const s = starterFromSpec(spec, 'Theatre', 'Like the theatre.')
+    expect(s.spec).toMatchObject({
+      loader: { type: 'fabric', minecraft: '26.3' },
+      memory: 6144,
+      properties: { difficulty: 'hard' },
+      content: [{ modrinth: 'lithium' }, { modrinth: 'chunky', version: '1.5.0' }],
+    })
+    for (const key of ['name', 'displayName', 'port', 'hostname', 'public']) {
+      expect(s.spec).not.toHaveProperty(key)
+    }
+  })
+
+  it('save, list newest first, rename, download and delete', () => {
+    const store = new SavedStarters(openDb(':memory:'))
+    const a = store.add(starterFromSpec(spec, 'A', 'First.'))
+    const b = store.add(starterFromSpec(spec, 'B', 'Second.'))
+    expect(a).toMatch(SAVED_ID)
+    expect(store.list().map((s) => [s.title, s.mine])).toEqual([
+      ['B', true],
+      ['A', true],
+    ])
+    expect(store.rename(a, 'A2', 'Renamed.')).toBe(true)
+    expect(store.get(a)?.title).toBe('A2')
+    const yaml = store.yaml(a)!
+    expect(parseStarter(yaml).ok).toBe(true)
+    expect(yaml).toContain('memory: 6G')
+    expect(yaml).not.toContain('game:')
+    expect(store.remove(b)).toBe(true)
+    expect(store.remove(b)).toBe(false)
+    expect(store.list().map((s) => s.title)).toEqual(['A2'])
+  })
+
+  it('count only the ones that still read towards the limit', () => {
+    const db = openDb(':memory:')
+    const store = new SavedStarters(db)
+    const broken = Array.from({ length: MAX_SAVED }, (_, i) => ({
+      id: `saved-${String(i).padStart(8, '0')}`,
+      yaml: 'title: [',
+      savedAt: '2026-01-01T00:00:00Z',
+    }))
+    setSetting(db, 'starters.saved', broken)
+    expect(store.list()).toEqual([])
+    expect(store.add(starterFromSpec(spec, 'A', 'First.'))).toMatch(SAVED_ID)
+  })
+
+  it('keep the version a saved starter names', async () => {
+    const loader = {
+      minecraftVersions: async () => [{ id: '26.4', stable: true }],
+    } as unknown as LoaderProvider
+    const s = starterFromSpec(spec, 'T', 'D.')
+    expect(await starterVersion(s, { loader, modrinth: {} as ContentProvider })).toEqual({
+      minecraft: '26.3',
+      newest: '26.4',
+      kept: true,
+    })
   })
 })

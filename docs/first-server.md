@@ -55,6 +55,10 @@ A starter fills in the loader, memory, settings and content for a common kind of
 
 Starter mods and plugins come from Modrinth, at their newest versions for the Minecraft version you pick. With the whitelist on, add players on the server's **Players** tab before they can join.
 
+### Your own starters
+
+To start new servers like one you already have, open its **Settings**, **Maintenance**, and choose **Save as starter**. It keeps the loader, Minecraft version, memory, settings and content, but not the world, name, port or address. Your starters are listed first, under **Yours**; each card's menu can rename it, download it as YAML or delete it. **Add from file** takes a starter downloaded from another Flytower.
+
 ## Other ways to start
 
 - **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Quilt, NeoForge, Paper, Spigot and Purpur servers are recognised. Spigot comes in as Paper, which reads the same worlds and plugins. Forge servers aren't supported. `server.properties`, the whitelist, ops and bans come across.
