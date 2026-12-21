@@ -9,7 +9,12 @@ export default defineEventHandler(async (event) => {
   // The private key: a person with a passkey, never an API key.
   await requirePerson(event)
   const { user } = await requireElevated(event)
-  const connectCode = await useConnect().recoveryCode()
+  // A kit with a Connect code that Connect doesn't have yet would fail after a rebuild.
+  const connectCode = await useConnect()
+    .recoveryCode()
+    .catch((err: Error) => {
+      throw createError({ statusCode: 503, statusMessage: err.message })
+    })
   const text = await offsiteHttp(() =>
     useBackupKeys().kit(useBranding().settings().name, connectCode),
   )
