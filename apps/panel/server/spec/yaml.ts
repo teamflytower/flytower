@@ -81,6 +81,29 @@ export function lineOf(text: string, path: readonly PropertyKey[]): number | und
   return found
 }
 
+/**
+ * What the schema can't check: time zones and schedules. Creating a server and the wizard's
+ * Review both run it, so Review never passes a spec that Create turns down.
+ */
+export function specProblems(spec: ServerSpec): { path: (string | number)[]; message: string }[] {
+  const problems: { path: (string | number)[]; message: string }[] = []
+  const b = spec.backups
+  if (b) {
+    try {
+      if (b.schedule) nextRun(b.schedule, b.timezone)
+      else new Intl.DateTimeFormat('en', { timeZone: b.timezone })
+    } catch (err) {
+      const msg = (err as Error).message
+      problems.push({
+        path: ['backups', msg.startsWith('Unknown time zone') ? 'timezone' : 'schedule'],
+        message: msg,
+      })
+    }
+  }
+  problems.push(...scheduleProblems(spec.schedules ?? [], spec.timezone))
+  return problems
+}
+
 /** Parses and checks a spec. Never throws. */
 export function parseSpec(text: string): ParsedSpec {
   if (text.length > MAX_SPEC_BYTES) {
@@ -115,21 +138,11 @@ export function parseSpec(text: string): ParsedSpec {
     }
   }
   const spec = parsed.data
-  const issues: SpecIssue[] = []
-  const b = spec.backups
-  if (b) {
-    try {
-      if (b.schedule) nextRun(b.schedule, b.timezone)
-      else new Intl.DateTimeFormat('en', { timeZone: b.timezone })
-    } catch (err) {
-      const msg = (err as Error).message
-      const path = ['backups', msg.startsWith('Unknown time zone') ? 'timezone' : 'schedule']
-      issues.push({ path: issuePath(path), message: msg, line: lineOf(text, path) })
-    }
-  }
-  for (const p of scheduleProblems(spec.schedules ?? [], spec.timezone)) {
-    issues.push({ path: issuePath(p.path), message: p.message, line: lineOf(text, p.path) })
-  }
+  const issues: SpecIssue[] = specProblems(spec).map((p) => ({
+    path: issuePath(p.path),
+    message: p.message,
+    line: lineOf(text, p.path),
+  }))
   return issues.length ? { ok: false, issues } : { ok: true, spec }
 }
 

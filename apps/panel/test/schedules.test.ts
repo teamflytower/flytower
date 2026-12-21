@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test'
 import { openDb, schema, type Db } from '../server/db'
-import { parseSpec } from '../server/spec/yaml'
+import { parseSpec, specProblems } from '../server/spec/yaml'
 import { runRestart, warningCommands, warningTimeline } from '../server/schedules/restart'
 import { ScheduleService } from '../server/schedules/service'
 import { scheduleProblems, tooOften } from '../server/schedules/validate'
@@ -18,7 +18,7 @@ import {
   trimTasksDiffer,
   type TaskSpec,
 } from '../shared/schedules'
-import { compactSpec } from '../shared/spec'
+import { compactSpec, ServerSpec } from '../shared/spec'
 
 const restartTask = (over: Partial<TaskSpec> = {}): TaskSpec => ({
   kind: 'restart',
@@ -102,6 +102,18 @@ schedules:
     expect(issues(`timezone: Mars/Olympus\n`)).toEqual([
       'timezone: Unknown time zone Mars/Olympus.',
     ])
+  })
+
+  it("gives the wizard's Review the same time zone and schedule checks as creating", () => {
+    const spec = ServerSpec.parse({
+      name: 'survival',
+      loader: { type: 'vanilla', minecraft: '26.3' },
+      timezone: 'Mars/Olympus',
+    })
+    expect(specProblems(spec)).toEqual([
+      { path: ['timezone'], message: 'Unknown time zone Mars/Olympus.' },
+    ])
+    expect(specProblems({ ...spec, timezone: 'Europe/London' })).toEqual([])
   })
 
   it('round-trips a task through the spec form', () => {
