@@ -1,4 +1,4 @@
-import { ACCEPTS, CONTENT_KINDS } from '@flytower/providers'
+import { ACCEPTS, CONTENT_KINDS, LOADERS } from '@flytower/providers'
 import { z } from 'zod'
 import { readLock } from '../../../../spec/lock'
 
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   if (!ACCEPTS[row.loader].includes(kind)) {
     throw createError({
       statusCode: 400,
-      statusMessage: `${{ vanilla: 'Vanilla', fabric: 'Fabric', paper: 'Paper' }[row.loader]} servers don't run ${kind}s.`,
+      statusMessage: `${LOADERS[row.loader].name} servers don't run ${kind}s.`,
     })
   }
   if (source === 'hangar' && kind !== 'plugin') {

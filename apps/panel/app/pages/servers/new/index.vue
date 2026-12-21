@@ -96,11 +96,11 @@ async function upload(e: Event) {
   }
 }
 
-const KIND = { vanilla: 'datapack', fabric: 'mod', paper: 'plugin' } as const
 function tags(s: StarterSummary) {
-  const out = [LOADERS[s.loader].label]
+  const loader = LOADERS[s.loader]
+  const out = [loader.name]
   if (s.memoryMb) out.push(`${s.memoryMb / 1024} GB`)
-  if (s.content) out.push(`${s.content} ${KIND[s.loader]}${s.content === 1 ? '' : 's'}`)
+  if (s.content) out.push(`${s.content} ${loader.accepts[0]}${s.content === 1 ? '' : 's'}`)
   return out
 }
 

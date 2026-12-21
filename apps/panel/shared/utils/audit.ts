@@ -257,6 +257,8 @@ export function describeAudit(
       return d.restartWhenUnresponsive
         ? `Set ${t} to restart when it stops responding`
         : `Set ${t} not to restart when it stops responding`
+    case 'server.probe':
+      return d.on ? `Turned on ${t}'s tick probe` : `Turned off ${t}'s tick probe`
     case 'server.map': {
       const was = (d.was ?? {}) as { enabled?: boolean; public?: boolean; players?: boolean }
       if (d.enabled !== was.enabled) {

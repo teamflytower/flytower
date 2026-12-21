@@ -1,0 +1,96 @@
+name: E2E loaders
+
+# Makes and starts a vanilla, Quilt, NeoForge and Purpur server on a fresh install, and checks
+# flytower-probe on each that loads it (tests/e2e/loaders.ts). Their installers and downloads
+# change outside this repo, so it runs weekly and by hand, not on every push. Fabric is in the
+# main E2E run.
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      loaders:
+        description: Only these loaders, comma separated (vanilla,quilt,neoforge,purpur)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-loaders-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  loaders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Rust toolchain (pinned in crates/rust-toolchain.toml)
+        run: cd crates && rustup toolchain install && rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+      - name: Go toolchain (pinned in go/go.mod)
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: Java (for flytower-probe, under mods/)
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+          cache-dependency-path: mods/*/*.gradle*
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Throwaway signing key (never the real one)
+        run: |
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/e2e-key.pem"
+          openssl pkey -in "$RUNNER_TEMP/e2e-key.pem" -pubout -out installer/release-key.pem
+          bun -e "
+            const key = (await Bun.file('installer/release-key.pem').text()).trim()
+            const s = await Bun.file('installer/install.sh').text()
+            await Bun.write('installer/install.sh', s.replace(/(<<'KEY'\\n)[\\s\\S]*?(\\nKEY\\n)/, (_, a, b) => a + key + b))
+          "
+      - name: Package
+        run: bun scripts/package.ts --version 0.0.0-e2e --arch amd64 --out dist --no-caddy
+
+      - name: Boot a systemd container
+        run: |
+          docker build -t flytower-e2e tests/e2e
+          docker run -d --name vps --privileged --cgroupns=host --network host \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
+            -v "$PWD:/src:ro" flytower-e2e
+          for _ in $(seq 1 30); do
+            state="$(docker exec vps systemctl is-system-running 2>/dev/null || true)"
+            [[ "$state" == running || "$state" == degraded ]] && break
+            sleep 1
+          done
+          echo "systemd: $state"
+
+      - name: Install
+        run: |
+          docker exec vps bash /src/installer/install.sh --domain localhost \
+            --tarball /src/dist/flytower-0.0.0-e2e-linux-amd64.tar.gz \
+            --no-caddy --no-firewall --setup-token e2e-setup-token
+
+      - name: Make, start and check a server of each loader
+        env:
+          E2E_URL: http://localhost:3000
+          E2E_SETUP_TOKEN: e2e-setup-token
+          E2E_LOADERS: ${{ inputs.loaders }}
+        run: bun tests/e2e/loaders.ts
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker exec vps journalctl -u flytower-agent -u flytower-panel -u 'flytower-mc@*' --no-pager -n 300 || true
+          docker exec vps sh -c 'tail -n 80 /srv/flytower/servers/*/logs/latest.log' || true

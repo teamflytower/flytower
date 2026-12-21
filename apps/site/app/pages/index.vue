@@ -3,7 +3,7 @@ const site = useAppConfig().site
 usePageSeo({
   title: `${site.name} · Free self-hosted Minecraft server panel`,
   description:
-    'A free, self-hosted Minecraft server panel. Run vanilla, Fabric and Paper servers on your own VPS from the browser, with passkeys, backups and a live map.',
+    'A free, self-hosted Minecraft server panel. Run vanilla, Fabric, Quilt, NeoForge, Paper and Purpur servers on your own VPS from the browser, with passkeys, backups and a live map.',
 })
 // What Flytower is, for search engines' rich results. The site and its publisher (WebSite,
 // Organization) come from the schemaOrg settings in nuxt.config.ts.
@@ -67,7 +67,7 @@ const comparison = [
           </h1>
           <p class="max-w-xl text-lg text-muted sm:text-xl">
             A free, self-hosted panel. Install it once, sign in with a passkey, and run vanilla,
-            Fabric and Paper servers without touching SSH.
+            modded and plugin servers without touching SSH.
           </p>
           <div class="flex flex-col gap-2">
             <InstallCommand class="max-w-xl" />

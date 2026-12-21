@@ -9,6 +9,7 @@ import { basename, join } from 'node:path'
 import { Readable, Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip, createZstdDecompress } from 'node:zlib'
+import { LOADERS } from '@flytower/providers'
 import { UNPACK_STEPS, type JobEvent } from '../../shared/utils/jobs'
 import { JobError, type JobTracker } from '../jobs/runner'
 import { unzip } from '../unzip'
@@ -229,7 +230,9 @@ export class ImportService {
     const detected = await detect(out)
     if (detected.unsupported) {
       throw new ImportError(
-        `This looks like a ${detected.unsupported} server. Flytower runs vanilla, Fabric and Paper.`,
+        detected.unsupported === 'Forge'
+          ? "This looks like a Forge server, which Flytower can't run. NeoForge runs many Forge mods."
+          : `Importing ${detected.unsupported} servers isn't supported yet. Create one and upload the world into it.`,
       )
     }
     // The upload itself is no longer needed.
@@ -297,7 +300,7 @@ function summary(d: Detected) {
   const what =
     d.kind === 'world'
       ? 'a world'
-      : `a ${{ vanilla: 'vanilla', fabric: 'Fabric', paper: 'Paper' }[d.loader]} server`
+      : `a ${d.loader === 'vanilla' ? 'vanilla' : LOADERS[d.loader].name} server`
   return `Found ${what}${d.mcVersion ? ` for Minecraft ${d.mcVersion}` : ''}.`
 }
 

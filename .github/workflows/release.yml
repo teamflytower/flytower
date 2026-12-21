@@ -159,13 +159,13 @@ jobs:
           cache-dependency-path: |
             go/go.sum
             go/caddy/go.sum
-      - name: Java (for the flytower-proxy mod, mods/flytower-proxy)
+      - name: Java (for flytower-probe, under mods/)
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '25'
           cache: gradle
-          cache-dependency-path: mods/flytower-proxy/*.gradle*
+          cache-dependency-path: mods/*/*.gradle*
 
       - run: bun install --frozen-lockfile
       - run: bun run lint

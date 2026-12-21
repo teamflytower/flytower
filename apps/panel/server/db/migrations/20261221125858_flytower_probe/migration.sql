@@ -1,0 +1,1 @@
+ALTER TABLE `servers` ADD `probe` integer DEFAULT true NOT NULL;
