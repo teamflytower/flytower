@@ -64,7 +64,8 @@ export default defineNuxtConfig({
   },
   linkChecker: { failOnError: true },
   css: ['~/assets/css/main.css'],
-  colorMode: { preference: 'dark', fallback: 'dark' },
+  // Follow the device's light or dark setting; dark when it gives none.
+  colorMode: { preference: 'system', fallback: 'dark' },
   app: {
     head: {
       htmlAttrs: { lang: 'en-GB' },
@@ -101,7 +102,9 @@ export default defineNuxtConfig({
     build: {
       markdown: {
         highlight: {
-          theme: { default: 'github-light', dark: 'github-dark' },
+          // Every theme is named, or Nuxt UI's own fill the gaps (its light theme's comments are
+          // too faint). Code blocks sit on bg-elevated (app.config) so comments reach 4.5:1.
+          theme: { default: 'github-light', light: 'github-light', dark: 'github-dark-default' },
           langs: ['sh', 'bash', 'yaml', 'json', 'ts', 'ini'],
         },
       },

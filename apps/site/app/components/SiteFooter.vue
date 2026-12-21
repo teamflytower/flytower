@@ -49,6 +49,7 @@ const columns = [
     <template #top>
       <UContainer>
         <UFooterColumns
+          aria-label="Footer"
           :columns="columns"
           :ui="{
             root: 'xl:gap-16',

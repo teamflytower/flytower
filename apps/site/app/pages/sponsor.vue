@@ -78,7 +78,9 @@ const tiers = [
 
     <p class="text-sm text-muted">
       Sponsors never buy what the docs say, or a place in any list of recommendations. See the
-      <ULink to="/legal/sponsorship" class="text-primary">sponsorship terms</ULink>.
+      <ULink to="/legal/sponsorship" class="text-primary underline underline-offset-2"
+        >sponsorship terms</ULink
+      >.
     </p>
   </UContainer>
 </template>

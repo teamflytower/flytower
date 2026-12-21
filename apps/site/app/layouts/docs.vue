@@ -26,7 +26,12 @@ const groups = computed<ContentNavigationItem[]>(() => {
     <UPage>
       <template #left>
         <UPageAside>
-          <UContentNavigation :navigation="groups" highlight :collapsible="false" />
+          <UContentNavigation
+            :navigation="groups"
+            highlight
+            :collapsible="false"
+            aria-label="Docs"
+          />
         </UPageAside>
       </template>
       <slot />
