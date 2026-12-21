@@ -11,6 +11,7 @@ import {
   LOADERS,
   type ContentKind,
   downloadVerified,
+  installedFiles,
   launchFor,
   ProviderError,
   requestDownload,
@@ -488,14 +489,15 @@ export class SpecService {
       }
       if (work.server) {
         const s = work.server
-        // An installer's files replace the old ones. Libraries from a loader that installed
-        // them go too: a server.jar unpacks its own on start.
-        const replaced = s.install
-          ? [...new Set(['server.jar', 'libraries', ...s.install.keep])]
-          : [
-              'server.jar',
-              ...(LOADERS[this.row(name).loader as LoaderId]?.installer ? ['libraries'] : []),
-            ]
+        // The new files replace the old ones, and whatever the old loader's installer left
+        // goes too: a server.jar unpacks its own libraries on start.
+        const replaced = [
+          ...new Set([
+            'server.jar',
+            ...installedFiles(this.row(name).loader as LoaderId),
+            ...(s.install ? ['libraries', ...s.install.keep] : []),
+          ]),
+        ]
         for (const f of replaced) {
           if (await lstat(join(dir, f)).catch(() => null)) {
             await move(join(dir, f), join(staging, 'old', f))

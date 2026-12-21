@@ -38,7 +38,7 @@ export function createLoaders(
 export * from './content.ts'
 export { contentFamily, LOADERS, PLUGIN_LOADERS, type LoaderInfo } from './loaders.ts'
 export { neoforgeLaunch, neoforgeMinecraft, neoforgeProvider } from './neoforge.ts'
-export { launchFor } from './launch.ts'
+export { installedFiles, launchFor } from './launch.ts'
 export { paperProvider } from './paper.ts'
 export { purpurProvider } from './purpur.ts'
 export { quiltProvider } from './quilt.ts'
