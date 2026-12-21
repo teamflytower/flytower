@@ -1,11 +1,11 @@
 ---
 title: Privacy Policy
 description: What personal data the Flytower website collects, why, who it is shared with, and the rights you have over it.
-lastUpdated: '2026-12-19'
+lastUpdated: '2026-12-20'
 ---
 
 This policy explains what personal data is collected when you use the Flytower website at
-`https://flytower.dev`, join the mailing list, join the waitlist at `https://account.flytower.dev`,
+`https://flytower.dev`, join the mailing list or the waitlist,
 sponsor the project, get in touch, send us feedback from the Flytower software, or switch on its
 telemetry, and what happens to that data.
 
@@ -86,8 +86,8 @@ It stores two small preferences in your browser's local storage, and only if you
 Neither is sent to us, and neither is used to identify or track you. You can remove them by clearing
 site data in your browser. If you clear the analytics opt-out, you will need to set it again.
 
-The mailing list form and the waitlist form each have a bot check, described below. On the mailing
-list form it loads only when you start to sign up. On the waitlist page it loads when the page opens.
+The mailing list form and the waitlist form each have a bot check, described below. It loads only
+when you start to sign up.
 While it runs it may store data in your browser that it needs to do that security job. It is not used
 for advertising or to follow you around the web.
 
@@ -123,7 +123,7 @@ are sent through Cloudflare.
 We are building optional connected services: services we run that a Flytower panel can connect to.
 They are extras. The panel stays free and works without them, and your Minecraft servers keep running
 on your own machine, not on ours. The waitlist is how you ask to hear when these services open and to
-be invited to try them. You join it at `https://account.flytower.dev/waitlist`. Joining is optional,
+be invited to try them. You join it on this website, at `https://flytower.dev/waitlist`. Joining is optional,
 it costs nothing, and it does not commit you or us to anything.
 
 - **What we collect.** Your email address, which of the planned services you ticked as interesting (you
@@ -149,16 +149,12 @@ it costs nothing, and it does not commit you or us to anything.
 - **Nothing else.** We do not use your address for anything other than the waitlist, and we do not
   share or sell it.
 
-The waitlist form is protected by Cloudflare Turnstile in the same way as the mailing list form, and
-on the same legitimate interest basis. The waitlist is stored in our own database on Cloudflare, in
+The waitlist form is protected by Cloudflare Turnstile and the same limit on sign-up attempts as the
+mailing list form, on the same legitimate interest basis. The waitlist is stored in our own database on Cloudflare, in
 the European Union, and the emails are sent through Cloudflare.
 
-The waitlist page is on `account.flytower.dev`, which is separate from the main website. Visiting that
-page and joining the waitlist sets no cookies of ours and runs no analytics. As on the main website,
-the request passes through Cloudflare, which processes your IP address and request details to serve
-the page and keep it secure, and the bot check may store what it needs in your browser. The same
-address is where accounts will live. Signing in to an account uses cookies, and this policy will
-describe them when accounts are covered.
+Accounts live at `https://account.flytower.dev`, which is separate from the main website. Signing in
+to an account uses cookies, and this policy will describe them when accounts are covered.
 
 Using an invite means creating an account, which involves more personal data than the waitlist does.
 We will add a section about accounts to this policy before the first invite is sent.

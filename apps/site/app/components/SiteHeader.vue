@@ -7,6 +7,7 @@ const items = computed(() => [
   { label: 'Changelog', to: '/changelog' },
   { label: 'Why Flytower?', to: '/why-flytower' },
   { label: 'Sponsor', to: '/sponsor' },
+  { label: site.services.shortName, to: '/waitlist' },
 ])
 </script>
 
