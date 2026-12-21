@@ -49,6 +49,7 @@ fn accepts(sub: bool, verb: &str, kind: &str, value: &Value) -> bool {
 const REFINED: &[(&str, &str, &str)] = &[
     // server.configure needs something to change, and the fixture changes only this.
     ("server.configure", "params", "/memoryMb left out"),
+    ("server.configure", "params", "/launch left out"),
 ];
 
 /// The JSON types `schema` allows, through `anyOf` too; empty when it doesn't say.
