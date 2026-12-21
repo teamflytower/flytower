@@ -67,11 +67,11 @@ The game the server runs. Always `minecraft`, which is also what it means when l
 
 ### `loader` (required)
 
-| Field       | Meaning                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `type`      | `vanilla`, `fabric` or `paper`.                                                                             |
-| `minecraft` | The Minecraft version, **in quotes** (unquoted, YAML reads `1.20` as the number 1.2).                       |
-| `version`   | The Fabric loader version or Paper build number. Leave it out for the newest stable one when the plan runs. |
+| Field       | Meaning                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`      | `vanilla`, `fabric`, `quilt`, `neoforge`, `paper` or `purpur`.                                                                           |
+| `minecraft` | The Minecraft version, **in quotes** (unquoted, YAML reads `1.20` as the number 1.2).                                                    |
+| `version`   | The loader version (Fabric, Quilt, NeoForge) or build number (Paper, Purpur). Leave it out for the newest stable one when the plan runs. |
 
 Changing the version or loader goes through a plan that takes a backup first. Going back to an older Minecraft version is refused, because worlds can't be downgraded. Restore a backup instead.
 
@@ -139,15 +139,15 @@ What Flytower does when the server gets stuck. Left out, the current setting sta
 
 The server's [public status page](status-page.md). Left out, the current settings stay.
 
-| Field              | Meaning                                                                                                               |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `enabled`          | `true` to turn the page on at `/s/<name>`. Defaults to `false`.                                                       |
-| `description`      | A few lines about the server, up to 500 characters, shown as plain text with line breaks.                             |
-| `show.players`     | `count` (the default) shows how many are online, `names` shows their heads and names, `none` shows nothing.           |
-| `show.version`     | `false` to hide the Minecraft version and loader. Defaults to `true`.                                                 |
-| `show.leaderboard` | `true` to show the player stats leaderboards. Needs `show.players: names` and stats on. Defaults to `false`.          |
-| `pack.enabled`     | `false` to stop offering the players' [modpack](status-page.md#modpack-for-players). Defaults to `true`; Fabric only. |
-| `pack.extras`      | Client-only extras for the modpack: a list of `modrinth: <slug>`, each with an optional exact `version`.              |
+| Field              | Meaning                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`          | `true` to turn the page on at `/s/<name>`. Defaults to `false`.                                                                  |
+| `description`      | A few lines about the server, up to 500 characters, shown as plain text with line breaks.                                        |
+| `show.players`     | `count` (the default) shows how many are online, `names` shows their heads and names, `none` shows nothing.                      |
+| `show.version`     | `false` to hide the Minecraft version and loader. Defaults to `true`.                                                            |
+| `show.leaderboard` | `true` to show the player stats leaderboards. Needs `show.players: names` and stats on. Defaults to `false`.                     |
+| `pack.enabled`     | `false` to stop offering the players' [modpack](status-page.md#modpack-for-players). Defaults to `true`; servers with mods only. |
+| `pack.extras`      | Client-only extras for the modpack: a list of `modrinth: <slug>`, each with an optional exact `version`.                         |
 
 ```yaml
 public:

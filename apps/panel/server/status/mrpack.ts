@@ -8,8 +8,9 @@
  * from elsewhere stay out. Then it adds the client extras listed in the settings (client
  * mods, shader packs, resource packs) with their required dependencies.
  *
- * Fabric only for now: Paper plugins and vanilla datapacks never go on the player's side.
+ * Only for loaders that take mods: plugins and datapacks never go on the player's side.
  */
+import { LOADERS, type LoaderId } from '@flytower/providers'
 import {
   CLIENT_KINDS,
   type ClientKind,
@@ -58,8 +59,9 @@ export interface BuiltPack extends PackSummary {
 
 /** Why a server can't have a pack at all, or null when it can. */
 export function packUnavailable(server: PackServer): string | null {
-  if (server.loader !== 'fabric') return 'Modpacks are for Fabric servers.'
-  if (!server.loaderVersion) return "The server's Fabric version isn't known yet."
+  const loader = LOADERS[server.loader as LoaderId]
+  if (!loader?.modpack) return 'Modpacks are for modded servers.'
+  if (!server.loaderVersion) return `The server's ${loader.name} version isn't known yet.`
   return null
 }
 
@@ -211,7 +213,10 @@ export async function buildPack(input: {
     name: server.displayName,
     summary: `Everything you need to join ${server.displayName}.`,
     files,
-    dependencies: { minecraft: server.mcVersion, 'fabric-loader': server.loaderVersion! },
+    dependencies: {
+      minecraft: server.mcVersion,
+      [LOADERS[server.loader as LoaderId].modpack!]: server.loaderVersion!,
+    },
   }
   return { index, ...summary }
 }

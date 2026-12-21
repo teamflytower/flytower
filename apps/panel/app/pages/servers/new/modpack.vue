@@ -107,7 +107,9 @@ const downloads = (n: number) => new Intl.NumberFormat(undefined, { notation: 'c
             @change="upload"
           />
         </div>
-        <p class="text-sm text-muted">Fabric packs for now. Mods are checked against Modrinth.</p>
+        <p class="text-sm text-muted">
+          Fabric, Quilt and NeoForge packs. Mods are checked against Modrinth.
+        </p>
 
         <ul class="space-y-2" data-e2e="modpack-hits">
           <li

@@ -125,7 +125,11 @@ export const migrations: { tag: string; sql: string }[] = [
     "sql": "ALTER TABLE `users` ADD `getting_started_hidden_at` integer;"
   },
   {
-    "tag": "20261221130724_follow_pack",
+    "tag": "20261221125858_flytower_probe",
+    "sql": "ALTER TABLE `servers` ADD `probe` integer DEFAULT true NOT NULL;"
+  },
+  {
+    "tag": "20261221142829_follow_pack",
     "sql": "ALTER TABLE `servers` ADD `pack` text;"
   }
 ]

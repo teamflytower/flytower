@@ -1,4 +1,4 @@
-import { chmod, cp, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, cp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
@@ -21,6 +21,8 @@ import {
   type JobEvent,
 } from '../../shared/utils/jobs'
 import { moveBack, moveIn, type ImportSource } from '../imports/move'
+import { runInstaller, STAGING } from '../spec/install'
+import { probeFits } from '../../shared/probe'
 import { parseProperties, setProperties, stringifyProperties, toRecord } from '../properties'
 import { Bus } from './bus'
 import { defaultProperties, EULA, randomPassword, randomSecret } from './properties'
@@ -56,6 +58,7 @@ export interface SpecExtras {
   content?: ServerSpec['content']
   hostname?: string | null
   recovery?: ServerSpec['recovery']
+  probe?: boolean
   publicPage?: ServerSpec['public']
   stats?: ServerSpec['stats']
   map?: ServerSpec['map']
@@ -321,9 +324,30 @@ export class JobRunner {
 
       // The jar is always fresh from the trusted source; an uploaded jar is never run.
       step('Downloading Minecraft', resolved.url)
-      const part = join(dir, 'server.jar.part')
-      await downloadVerified(this.deps.fetch, resolved.url, part, resolved.hash)
-      await rename(part, join(dir, 'server.jar'))
+      if (resolved.install) {
+        // The loader's installer makes the server's files; it runs as the server's user.
+        const folder = await runInstaller({
+          name: input.name,
+          dir,
+          resolved,
+          fetch: this.deps.fetch,
+          agent,
+        })
+        for (const k of resolved.install.keep) await rename(join(folder, k), join(dir, k))
+        await rm(join(dir, STAGING), { recursive: true, force: true })
+      } else {
+        const part = join(dir, 'server.jar.part')
+        await downloadVerified(this.deps.fetch, resolved.url, part, resolved.hash)
+        await rename(part, join(dir, 'server.jar'))
+      }
+      const probe = (extras.probe ?? true) && probeFits(input.mcVersion, resolved.javaMajor)
+      if (resolved.install || probe) {
+        await agent('server.configure', {
+          name: input.name,
+          ...(resolved.install ? { launch: resolved.install.launch } : {}),
+          ...(probe ? { probe } : {}),
+        })
+      }
 
       if (source) {
         step('Moving files in')
@@ -400,6 +424,7 @@ export class JobRunner {
           pack: extras.pack ?? null,
           hostname: extras.hostname ?? null,
           restartWhenUnresponsive: extras.recovery?.restartWhenUnresponsive ?? false,
+          probe: extras.probe ?? true,
           publicPage: extras.publicPage ?? null,
           stats: extras.stats ?? null,
           map: extras.map ?? null,

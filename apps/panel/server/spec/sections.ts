@@ -18,6 +18,7 @@ export const SECTION_PERMISSIONS: Record<Section, ServerPermission> = {
   hostname: 'settings.edit',
   properties: 'settings.edit',
   recovery: 'settings.edit',
+  probe: 'settings.edit',
   timezone: 'settings.edit',
   loader: 'content.manage',
   content: 'content.manage',

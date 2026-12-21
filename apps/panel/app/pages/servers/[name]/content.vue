@@ -36,6 +36,7 @@ interface Hit {
   downloads: number
   kind: Kind
   serverSide: 'required' | 'optional' | 'unsupported' | 'unknown'
+  madeFor?: string
   installed: boolean
 }
 interface Update {
@@ -403,11 +404,9 @@ const pendingText = computed(() => {
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-sm text-muted">
         {{
-          server.loader === 'paper'
-            ? `From Modrinth, for Paper ${server.mcVersion}.`
-            : server.loader !== 'fabric'
-              ? 'Datapacks from Modrinth.'
-              : `From Modrinth, for Fabric ${server.mcVersion}.`
+          contentFamily(server.loader)
+            ? `From Modrinth, for ${LOADERS[server.loader].name} ${server.mcVersion}.`
+            : 'Datapacks from Modrinth.'
         }}
       </p>
       <div class="flex gap-2">
@@ -604,11 +603,11 @@ const pendingText = computed(() => {
       icon="i-lucide-package"
       title="Nothing installed yet"
       :description="
-        server.loader === 'paper'
+        contentFamily(server.loader) === 'plugins'
           ? 'Add plugins from Modrinth.'
-          : server.loader !== 'fabric'
-            ? 'Add datapacks from Modrinth.'
-            : 'Add mods from Modrinth.'
+          : contentFamily(server.loader) === 'mods'
+            ? 'Add mods from Modrinth.'
+            : 'Add datapacks from Modrinth.'
       "
     />
     <p v-if="updatesStatus === 'pending'" class="text-xs text-dimmed">Checking for updates…</p>
@@ -733,6 +732,14 @@ const pendingText = computed(() => {
                     variant="subtle"
                     size="sm"
                     label="Client-only"
+                    class="ml-1 align-middle"
+                  />
+                  <UBadge
+                    v-if="h.madeFor"
+                    color="neutral"
+                    variant="subtle"
+                    size="sm"
+                    :label="`${h.madeFor.charAt(0).toUpperCase()}${h.madeFor.slice(1)} mod`"
                     class="ml-1 align-middle"
                   />
                 </p>
