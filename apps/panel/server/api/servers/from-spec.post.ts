@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
         content: spec.content,
         hostname: spec.hostname ?? null,
         recovery: spec.recovery,
+        probe: spec.probe,
         publicPage: spec.public,
         stats: spec.stats,
         map: spec.map,

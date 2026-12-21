@@ -3,6 +3,7 @@
  * opens, scrubbed here on the server, and never stored. The person sees each section, can
  * switch it off or edit it, and nothing leaves the panel unless they send it.
  */
+import { LOADERS, type LoaderId } from '@flytower/providers'
 import type { ContentItem } from '../../shared/spec'
 import type { RecentError } from './errors'
 import type { Scrubber } from './scrub'
@@ -64,12 +65,6 @@ const lines = (rows: [string, string | null | undefined][]) =>
     .map(([k, v]) => `${k}: ${v}`)
     .join('\n')
 
-const LOADER_NAMES: Record<string, string> = {
-  vanilla: 'Vanilla',
-  fabric: 'Fabric',
-  paper: 'Paper',
-}
-
 /** Every section, in the form's order, scrubbed with one `Scrubber` so names match across them. */
 export function buildDiagnostics(
   input: DiagnosticsInput,
@@ -90,7 +85,7 @@ export function buildDiagnostics(
       defaultOn: !!s,
       text: s
         ? lines([
-            ['Type', LOADER_NAMES[s.loader] ?? s.loader],
+            ['Type', LOADERS[s.loader as LoaderId]?.name ?? s.loader],
             ['Minecraft', s.mcVersion],
             ['Loader version', s.loader === 'vanilla' ? null : (s.loaderVersion ?? 'newest')],
             ['Java', String(s.javaMajor)],

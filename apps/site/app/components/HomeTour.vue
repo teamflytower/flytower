@@ -30,7 +30,7 @@ const stops: Stop[] = [
     id: 'create',
     label: 'New server',
     title: 'A new server in a minute',
-    body: 'Choose vanilla, Fabric or Paper and a version, and Flytower fetches the rest. You can bring an old world with you, too.',
+    body: 'Choose vanilla, Fabric, Quilt, NeoForge, Paper or Purpur and a version, and Flytower fetches the rest. You can bring an old world with you, too.',
     link: { label: 'Your first server', to: '/docs/first-server' },
     screen: 'new-server',
     alt: 'The New server form',

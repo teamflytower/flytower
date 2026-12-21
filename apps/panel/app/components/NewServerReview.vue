@@ -115,8 +115,8 @@ function editYaml() {
 const loaderLine = computed(() => {
   const p = preview.value
   if (!p) return ''
-  const name = LOADERS[p.loader].label
-  const what = p.loader === 'paper' ? 'build' : 'loader'
+  const name = LOADERS[p.loader].name
+  const what = (LOADERS[p.loader].versionLabel ?? 'version').replace(`${name} `, '').toLowerCase()
   return p.loaderVersion
     ? `${name} ${p.minecraft}, ${what} ${p.loaderVersion}`
     : `${name} ${p.minecraft}`

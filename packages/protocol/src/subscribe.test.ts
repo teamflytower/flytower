@@ -248,7 +248,7 @@ describe.skipIf(!binary)('against the real Rust agent', () => {
     expect(await ready(path)).toMatchObject({
       kind: 'rust',
       protocols: [1, 2],
-      subscriptions: ['log.follow', 'testing.ticks'],
+      subscriptions: ['log.follow', 'probe.follow', 'testing.ticks'],
     })
   })
 

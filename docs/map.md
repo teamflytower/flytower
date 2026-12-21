@@ -9,7 +9,7 @@ since: '1.3.0'
 
 A server can have a map of its world that opens in the browser. It looks like the game's own maps seen from above, keeps up as players explore and build, and shows where everyone is while you watch.
 
-Flytower draws it itself, from the world's files. Nothing is added to the server, so it works the same on vanilla, Fabric and Paper, and the server needs no extra memory or ports.
+Flytower draws it itself, from the world's files. Nothing is added to the server, so it works the same on every loader, and the server needs no extra memory or ports.
 
 ## Turning it on
 

@@ -1,6 +1,9 @@
 import { fabricProvider } from './fabric.ts'
 import { Mojang, vanillaProvider } from './mojang.ts'
+import { neoforgeProvider } from './neoforge.ts'
 import { paperProvider } from './paper.ts'
+import { purpurProvider } from './purpur.ts'
+import { quiltProvider } from './quilt.ts'
 import type { Fetch, LoaderId, LoaderProvider } from './types.ts'
 
 export * from './types.ts'
@@ -26,11 +29,19 @@ export function createLoaders(
   return {
     vanilla: vanillaProvider(mojang),
     fabric: fabricProvider(fetchImpl, mojang),
+    quilt: quiltProvider(fetchImpl, mojang),
+    neoforge: neoforgeProvider(fetchImpl, mojang),
     paper: paperProvider(fetchImpl, mojang),
+    purpur: purpurProvider(fetchImpl, mojang),
   }
 }
 export * from './content.ts'
+export { contentFamily, LOADERS, PLUGIN_LOADERS, type LoaderInfo } from './loaders.ts'
+export { neoforgeLaunch, neoforgeMinecraft, neoforgeProvider } from './neoforge.ts'
+export { installedFiles, launchFor } from './launch.ts'
 export { paperProvider } from './paper.ts'
+export { purpurProvider } from './purpur.ts'
+export { quiltProvider } from './quilt.ts'
 export { hangarProvider } from './hangar.ts'
 export { loadersFor as modrinthLoaders, modrinthProvider, rankVersions } from './modrinth.ts'
 export { resolveUrl, type UrlRef } from './url.ts'

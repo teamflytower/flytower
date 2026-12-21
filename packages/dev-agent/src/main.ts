@@ -319,6 +319,18 @@ const handlers: Handlers = {
     fakeSystem.flytower -= freed
     return { freedBytes: freed, removed: freed ? ['0.0.0-dev-old'] : [] }
   },
+  // Runs the installer for real with the `java` on PATH, without the sandbox.
+  'server.install': async ({ name, args }) => {
+    const proc = Bun.spawn(['java', '-jar', 'installer.jar', ...args], {
+      cwd: join(serversDir, name, '.flytower-staging', 'install'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const output =
+      (await new Response(proc.stdout).text()) + (await new Response(proc.stderr).text())
+    if ((await proc.exited) !== 0) throw new Error(`the installer failed: ${output.slice(-500)}`)
+    return { output: output.slice(-4000) }
+  },
   'server.delete': async ({ name }) => {
     await rm(join(serversDir, name), { recursive: true, force: true })
     states.delete(name)
