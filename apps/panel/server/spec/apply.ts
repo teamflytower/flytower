@@ -11,6 +11,7 @@ import {
   LOADERS,
   type ContentKind,
   downloadVerified,
+  launchFor,
   ProviderError,
   requestDownload,
   type ContentProvider,
@@ -543,7 +544,7 @@ export class SpecService {
   }
 
   private async saveSettings(name: string, plan: Plan) {
-    const { db, agent } = this.deps
+    const { agent } = this.deps
     const s = plan.work.settings
     const game = plan.work.server
     const row = this.row(name)
@@ -567,10 +568,32 @@ export class SpecService {
         launch,
       })
     }
-    const props = { ...s.properties }
-    if (s.port !== undefined) props['server-port'] = String(s.port)
-    if (Object.keys(props).length) await this.deps.writeProperties(name, props)
-    db.update(schema.servers)
+    try {
+      const props = { ...s.properties }
+      if (s.port !== undefined) props['server-port'] = String(s.port)
+      if (Object.keys(props).length) await this.deps.writeProperties(name, props)
+      this.saveRow(name, plan)
+    } catch (err) {
+      // The files go back to the old loader, so the server must start the old way too.
+      if (launch !== undefined || javaMajor !== undefined) {
+        await agent('server.configure', {
+          name,
+          ...(javaMajor !== undefined ? { javaMajor: row.javaMajor } : {}),
+          ...(launch !== undefined
+            ? { launch: launchFor(row.loader as LoaderId, row.loaderVersion) }
+            : {}),
+        }).catch(() => {})
+      }
+      throw err
+    }
+    await this.settingsSaved(name, plan, row)
+  }
+
+  private saveRow(name: string, plan: Plan) {
+    const s = plan.work.settings
+    const game = plan.work.server
+    this.deps.db
+      .update(schema.servers)
       .set({
         ...(s.displayName !== undefined ? { displayName: s.displayName } : {}),
         ...(s.hostname !== undefined ? { hostname: s.hostname } : {}),
@@ -605,6 +628,11 @@ export class SpecService {
       })
       .where(eq(schema.servers.name, name))
       .run()
+  }
+
+  /** Tells the rest of the panel what changed, once it's all saved. */
+  private async settingsSaved(name: string, plan: Plan, row: { stats: unknown }) {
+    const s = plan.work.settings
     if (s.backups) this.deps.schedulesChanged?.()
     if (s.stats) this.deps.statsChanged?.(name, row.stats)
     await this.deps.mapChanged?.(name)
