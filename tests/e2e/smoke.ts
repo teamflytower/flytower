@@ -986,7 +986,7 @@ try {
 
     // Updates: no Beta channel any more; with Experiments off there's no channel to choose.
     await view.navigate(`${base}/system/updates`)
-    await waitForText(view, 'Every release is stable', 30_000)
+    await waitForText(view, 'Updating asks for your passkey', 30_000)
     const radios = await view.evaluate<number>(
       `document.querySelectorAll('[data-e2e=update-channel]').length`,
     )
