@@ -169,12 +169,18 @@ const ready = computed(
     !!form.value.mcVersion,
 )
 
+const browserZone = import.meta.client
+  ? Intl.DateTimeFormat().resolvedOptions().timeZone
+  : undefined
+
 /** The server this form describes, as a spec. */
 const spec = computed<ServerSpecInput>(() => {
   const f = form.value
   // A starter brings its own properties, content and settings; the form fills in the rest.
   const { loader: _loader, memory: _memory, ...rest } = starter.value?.spec ?? {}
   return {
+    // Schedules run in the browser's time zone rather than UTC, unless a starter says.
+    timezone: browserZone,
     content: [],
     ...rest,
     name: f.name,
