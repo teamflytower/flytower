@@ -35,6 +35,12 @@ const vitalsOf = (s: Server) => {
 /** Ways to start a first server, from an empty Servers page. */
 const ways = [
   {
+    title: 'Starter',
+    description: 'Ready-made servers.',
+    icon: 'i-lucide-package-open',
+    to: '/servers/new',
+  },
+  {
     title: 'Blank',
     description: 'Pick everything yourself.',
     icon: 'i-lucide-pencil-ruler',
@@ -45,12 +51,6 @@ const ways = [
     description: 'Import a world or a server.',
     icon: 'i-lucide-folder-input',
     to: '/servers/import',
-  },
-  {
-    title: 'From YAML',
-    description: 'Paste a spec.',
-    icon: 'i-lucide-file-code',
-    to: '/servers/from-yaml',
   },
 ]
 
