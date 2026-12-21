@@ -3,6 +3,7 @@
  * tab are two views of it. This file is shared by the browser and the panel's API, so it
  * holds only the schema and pure helpers; YAML parsing lives in server/spec.
  */
+import { LOADER_IDS } from '@flytower/providers/loaders'
 import { z } from 'zod'
 import { Schedules, toItem, toTask } from './schedules'
 import { PublicPage, compactPublicPage } from './public-page'
@@ -91,8 +92,10 @@ const Name = z
 const Loader = z
   .object({
     type: z
-      .enum(['vanilla', 'fabric', 'paper'], {
-        error: 'The loader is "vanilla", "fabric" or "paper".',
+      .enum(LOADER_IDS, {
+        error: `The loader is ${LOADER_IDS.map((id) => `"${id}"`)
+          .join(', ')
+          .replace(/, ([^,]+)$/, ' or $1')}.`,
       })
       .describe('Which server software runs the world.'),
     minecraft: versionString('Minecraft version').describe('The Minecraft version, in quotes.'),

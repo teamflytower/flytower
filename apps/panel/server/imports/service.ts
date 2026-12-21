@@ -9,6 +9,7 @@ import { basename, join } from 'node:path'
 import { Readable, Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip, createZstdDecompress } from 'node:zlib'
+import { LOADERS } from '@flytower/providers'
 import { UNPACK_STEPS, type JobEvent } from '../../shared/utils/jobs'
 import { JobError, type JobTracker } from '../jobs/runner'
 import { unzip } from '../unzip'
@@ -297,7 +298,7 @@ function summary(d: Detected) {
   const what =
     d.kind === 'world'
       ? 'a world'
-      : `a ${{ vanilla: 'vanilla', fabric: 'Fabric', paper: 'Paper' }[d.loader]} server`
+      : `a ${d.loader === 'vanilla' ? 'vanilla' : LOADERS[d.loader].name} server`
   return `Found ${what}${d.mcVersion ? ` for Minecraft ${d.mcVersion}` : ''}.`
 }
 

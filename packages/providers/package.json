@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Where Flytower gets Minecraft servers, loaders and content from",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./loaders": "./src/loaders.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

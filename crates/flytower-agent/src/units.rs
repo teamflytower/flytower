@@ -137,7 +137,7 @@ SupplementaryGroups={panel_group}
 UMask=0007
 WorkingDirectory={servers}/%i
 EnvironmentFile={config}/servers/%i.env
-ExecStart=/bin/sh -c 'exec "$$JAVA_HOME/bin/java" -Xms$${{HEAP_MB}}M -Xmx$${{HEAP_MB}}M $$JVM_FLAGS -jar server.jar nogui'
+ExecStart=/bin/sh -c 'exec "$$JAVA_HOME/bin/java" -Xms$${{HEAP_MB}}M -Xmx$${{HEAP_MB}}M $$JVM_FLAGS $${{LAUNCH:--jar server.jar}} nogui'
 SuccessExitStatus=0 143
 TimeoutStopSec=120
 Restart=on-failure
@@ -168,11 +168,45 @@ pub const JVM_FLAGS: &str = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCP
 -XX:G1ReservePercent=20 -XX:InitiatingHeapOccupancyPercent=15 -XX:SurvivorRatio=32 \
 -XX:+PerfDisableSharedMem -XX:MaxTenuringThreshold=1";
 
+/// What a server starts by when its env file names nothing else.
+pub const DEFAULT_LAUNCH: &str = "-jar server.jar";
+
+/// The env file. `launch` is how the server starts after the JVM's flags (`LAUNCH`), left out
+/// when it's the default, `-jar server.jar`. Loaders that start from a list of libraries
+/// name an argument file here instead.
 #[must_use]
-pub fn env_file(java_home: &str, heap_mb: i64) -> String {
+pub fn env_file(java_home: &str, heap_mb: i64, launch: Option<&str>) -> String {
+    let launch = launch
+        .filter(|l| *l != DEFAULT_LAUNCH)
+        .map(|l| format!("LAUNCH={l}\n"))
+        .unwrap_or_default();
     format!(
-        "# Managed by Flytower.\nJAVA_HOME={java_home}\nHEAP_MB={heap_mb}\nJVM_FLAGS={JVM_FLAGS}\n"
+        "# Managed by Flytower.\nJAVA_HOME={java_home}\nHEAP_MB={heap_mb}\nJVM_FLAGS={JVM_FLAGS}\n{launch}"
     )
+}
+
+/// Whether `launch` is a start line the agent will put in an env file: `-jar <file>.jar` for a
+/// jar in the server folder, or `@libraries/<path>/unix_args.txt` for a loader's argument file.
+/// The shell splits `LAUNCH` into words, so only plain path characters are allowed.
+#[must_use]
+pub fn is_launch(launch: &str) -> bool {
+    let plain = |s: &str| {
+        !s.is_empty()
+            && !s.starts_with('-')
+            && !s.starts_with('.')
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
+    };
+    if launch.len() > 200 {
+        return false;
+    }
+    if let Some(jar) = launch.strip_prefix("-jar ") {
+        return plain(jar) && Path::new(jar).extension().is_some_and(|e| e == "jar");
+    }
+    launch
+        .strip_prefix("@libraries/")
+        .and_then(|p| p.strip_suffix("/unix_args.txt"))
+        .is_some_and(|p| p.split('/').all(plain))
 }
 
 /// Heap plus 1 GB for the JVM's own overhead, so a leak can't take the whole box down.
@@ -213,6 +247,47 @@ mod tests {
     }
 
     #[test]
+    fn launch_lines_are_plain_paths() {
+        for ok in [
+            "-jar server.jar",
+            "-jar quilt-server-launch.jar",
+            "@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt",
+            "@libraries/net/neoforged/neoforge/26.4.1.4-beta/unix_args.txt",
+        ] {
+            assert!(is_launch(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "-jar",
+            "-jar server.zip",
+            "-jar ../server.jar",
+            "-jar a.jar -javaagent:x.jar",
+            "-jar -x.jar",
+            "-jar *.jar",
+            "@libraries/../../etc/unix_args.txt",
+            "@libraries//unix_args.txt",
+            "@libraries/a b/unix_args.txt",
+            "@libraries/a/args.txt",
+            "@/etc/passwd",
+            "-cp x Main",
+            "-jar server.jar; rm",
+            "-jar $(x).jar",
+        ] {
+            assert!(!is_launch(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn env_file_names_launch_only_when_it_differs() {
+        assert!(!env_file("/j", 1024, None).contains("LAUNCH"));
+        assert!(!env_file("/j", 1024, Some(DEFAULT_LAUNCH)).contains("LAUNCH"));
+        assert!(
+            env_file("/j", 1024, Some("-jar quilt-server-launch.jar"))
+                .ends_with("LAUNCH=-jar quilt-server-launch.jar\n")
+        );
+    }
+
+    #[test]
     fn hides_nested_paths_once() {
         let paths = Paths {
             config: "/etc/flytower".into(),
@@ -235,7 +310,7 @@ mod tests {
     #[test]
     fn env_and_limits_match_the_typescript_agent() {
         assert_eq!(
-            env_file("/opt/flytower/runtimes/temurin-25", 6144),
+            env_file("/opt/flytower/runtimes/temurin-25", 6144, None),
             fixture("server.env")
         );
         assert_eq!(

@@ -4,6 +4,7 @@
  */
 import {
   ACCEPTS,
+  LOADERS,
   resolveAll,
   type ContentProvider,
   type LoaderId,
@@ -709,17 +710,6 @@ async function keepSwitchedOff(
   }
 }
 
-const LOADER_NAMES: Record<LoaderId, string> = {
-  vanilla: 'Vanilla',
-  fabric: 'Fabric',
-  paper: 'Paper',
-}
-/** What a loader calls its own version, for plan lines. */
-const LOADER_VERSION_LABEL: Partial<Record<LoaderId, string>> = {
-  fabric: 'Fabric loader',
-  paper: 'Paper build',
-}
-
 /**
  * Works out a Minecraft version or loader change: the jar to install, the Java it needs,
  * and whether it's allowed (worlds only go forwards).
@@ -744,7 +734,7 @@ async function planServer(
     problems.push("Changing the Minecraft version or loader isn't available here.")
     return undefined
   }
-  const name = LOADER_NAMES[want.type]
+  const { name } = LOADERS[want.type]
 
   if (mcChanged) {
     const versions = (await provider.minecraftVersions({ includeSnapshots: true })).map((v) => v.id)
@@ -782,7 +772,7 @@ async function planServer(
       area: 'settings',
       action: 'set',
       label: 'Loader',
-      from: LOADER_NAMES[row.loader as LoaderId] ?? row.loader,
+      from: LOADERS[row.loader as LoaderId]?.name ?? row.loader,
       to: name,
     })
   }
@@ -790,7 +780,7 @@ async function planServer(
     changes.push({
       area: 'settings',
       action: row.loaderVersion ? 'set' : 'add',
-      label: LOADER_VERSION_LABEL[want.type] ?? 'Loader version',
+      label: LOADERS[want.type].versionLabel ?? 'Loader version',
       from: row.loaderVersion ?? undefined,
       to: resolved.loaderVersion,
     })

@@ -74,6 +74,13 @@ fn java(major: i64) -> Result<(), String> {
     check((8..=99).contains(&major), "javaMajor must be from 8 to 99")
 }
 
+fn launch(l: &str) -> Result<(), String> {
+    check(
+        crate::units::is_launch(l),
+        "launch must be \"-jar <file>.jar\" or \"@libraries/<path>/unix_args.txt\"",
+    )
+}
+
 fn servers(list: &[String]) -> Result<(), String> {
     check(list.len() <= 100, "at most 100 servers")?;
     list.iter().try_for_each(|s| server(s))
@@ -155,6 +162,9 @@ pub struct ConfigureParams {
     pub port: Option<i64>,
     #[serde(default)]
     pub java_major: Option<i64>,
+    /// How the server starts after the JVM's flags; see `units::is_launch`.
+    #[serde(default)]
+    pub launch: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -345,8 +355,12 @@ impl Params {
                 p.memory_mb.map_or(Ok(()), memory)?;
                 p.port.map_or(Ok(()), port)?;
                 p.java_major.map_or(Ok(()), java)?;
+                p.launch.as_deref().map_or(Ok(()), launch)?;
                 check(
-                    p.memory_mb.is_some() || p.port.is_some() || p.java_major.is_some(),
+                    p.memory_mb.is_some()
+                        || p.port.is_some()
+                        || p.java_major.is_some()
+                        || p.launch.is_some(),
                     "nothing to change",
                 )?;
                 Self::ServerConfigure(p)

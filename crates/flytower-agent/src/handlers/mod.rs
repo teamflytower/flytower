@@ -90,9 +90,14 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
         Params::ServiceStop(p) => service::action("stop", &p.server, ctx),
         Params::ServiceRestart(p) => service::action("restart", &p.server, ctx),
         Params::ServerCreate(p) => server::create(&p.name, p.port, p.memory_mb, p.java_major, ctx),
-        Params::ServerConfigure(p) => {
-            server::configure(&p.name, p.memory_mb, p.port, p.java_major, ctx)
-        }
+        Params::ServerConfigure(p) => server::configure(
+            &p.name,
+            p.memory_mb,
+            p.port,
+            p.java_major,
+            p.launch.as_deref(),
+            ctx,
+        ),
         Params::ServerPermissions(p) => server::permissions(&p.name, ctx),
         Params::ServerDelete(p) => server::remove(&p.name, ctx),
         Params::RuntimeInstall(p) => runtime::install(p.major, ctx),

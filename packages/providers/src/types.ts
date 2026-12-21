@@ -21,8 +21,9 @@ export interface ResolvedServer {
   loaderVersion: string | null
 }
 
-export type LoaderId = 'vanilla' | 'fabric' | 'paper'
-export const LOADER_IDS = ['vanilla', 'fabric', 'paper'] as const satisfies readonly LoaderId[]
+import type { LoaderId } from './loaders.ts'
+
+export { LOADER_IDS, type LoaderId } from './loaders.ts'
 
 export interface LoaderProvider {
   id: LoaderId

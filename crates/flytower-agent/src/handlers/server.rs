@@ -11,7 +11,7 @@ use super::runtime;
 use super::service::unit_name;
 use crate::envelope::{AgentError, ErrorCode};
 use crate::folders::archive_dir;
-use crate::units::{env_file, limits_drop_in, template_unit};
+use crate::units::{env_file, is_launch, limits_drop_in, template_unit};
 
 /// The Linux user that owns and runs a server.
 #[must_use]
@@ -145,7 +145,7 @@ pub fn create(
         let lock = runtime::lock_for(java_major);
         let _held = runtime::hold(&lock);
         let java = java_home(ctx, java_major).unwrap_or(java);
-        write(&f.env, &env_file(str(&java), memory_mb), 0o644)?;
+        write(&f.env, &env_file(str(&java), memory_mb, None), 0o644)?;
     }
     mkdir(&f.drop_in_dir, 0o755)?;
     write(
@@ -221,8 +221,8 @@ pub fn expose(name: &str, port: i64, public: bool, ctx: &Context) -> Result<Valu
     Ok(json!({}))
 }
 
-/// `server.configure`: memory and Java rewrite the env file (memory also the `MemoryMax`
-/// drop-in); port swaps the firewall rule. All take effect on the next restart.
+/// `server.configure`: memory, Java and the start line rewrite the env file (memory also the
+/// `MemoryMax` drop-in); port swaps the firewall rule. All take effect on the next restart.
 ///
 /// # Errors
 /// `not_found` for an unknown server, `failed` if Java is missing or a step fails.
@@ -231,6 +231,7 @@ pub fn configure(
     memory_mb: Option<i64>,
     port: Option<i64>,
     java_major: Option<i64>,
+    launch: Option<&str>,
     ctx: &Context,
 ) -> Result<Value, AgentError> {
     let f = files(ctx, name);
@@ -240,7 +241,7 @@ pub fn configure(
             format!("no server called {name}"),
         ));
     }
-    if memory_mb.is_some() || java_major.is_some() {
+    if memory_mb.is_some() || java_major.is_some() || launch.is_some() {
         // The lock of the major being written (or, keeping Java, the one the file names now)
         // is held from reading the file to writing it, so an update rewriting it and removing
         // the old build in between can't be undone by writing the old path back.
@@ -270,7 +271,9 @@ pub fn configure(
         let heap = heap.filter(|h| *h != 0).ok_or_else(|| {
             AgentError::new(ErrorCode::Failed, format!("{env_path} has no HEAP_MB"))
         })?;
-        write(&f.env, &env_file(&java, heap), 0o644)?;
+        // Kept as it was unless this call changes it.
+        let launch = launch.or_else(|| env_value(&env, "LAUNCH").filter(|l| is_launch(l)));
+        write(&f.env, &env_file(&java, heap, launch), 0o644)?;
         if let Some(memory_mb) = memory_mb {
             mkdir(&f.drop_in_dir, 0o755)?;
             write(
@@ -587,7 +590,7 @@ mod tests {
         std::thread::scope(|scope| {
             let ctx = s.ctx();
             let configuring =
-                scope.spawn(move || configure("survival", Some(2048), None, None, &ctx));
+                scope.spawn(move || configure("survival", Some(2048), None, None, None, &ctx));
             std::thread::sleep(std::time::Duration::from_millis(100));
             let old = format!("{}/temurin-25", s.root.paths.runtimes);
             fs::write(&env_path, env.replace(&old, &newer.to_string_lossy())).unwrap();
@@ -606,7 +609,7 @@ mod tests {
     fn configures_memory_keeping_java() {
         let s = Setup::new(vec![("id -u mc-survival", absent())]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
-        configure("survival", Some(2048), None, None, &s.ctx()).unwrap();
+        configure("survival", Some(2048), None, None, None, &s.ctx()).unwrap();
         let env = fs::read_to_string(s.path("etc/servers/survival.env")).unwrap();
         assert!(env.contains(&format!("JAVA_HOME={}/temurin-25", s.root.paths.runtimes)));
         assert!(env.contains("HEAP_MB=2048"));
@@ -622,7 +625,7 @@ mod tests {
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
         let env = s.path("etc/servers/survival.env");
         fs::write(&env, "JAVA_HOME=\nHEAP_MB=6144\n").unwrap();
-        let err = configure("survival", Some(2048), None, None, &s.ctx()).unwrap_err();
+        let err = configure("survival", Some(2048), None, None, None, &s.ctx()).unwrap_err();
         assert_eq!(err.code, ErrorCode::Failed);
         assert!(err.message.ends_with("has no JAVA_HOME"), "{}", err.message);
         // And the file is left as it was.
@@ -636,16 +639,44 @@ mod tests {
     fn switches_java_keeping_the_heap() {
         let s = Setup::new(vec![("id -u mc-survival", absent())]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
-        let err = configure("survival", None, None, Some(21), &s.ctx()).unwrap_err();
+        let err = configure("survival", None, None, Some(21), None, &s.ctx()).unwrap_err();
         assert!(err.message.contains("Java 21 is not installed"));
         // The newest build of a major is the one servers get.
         let runtimes = &s.root.paths.runtimes;
         crate::handlers::testing::fake_java(runtimes, "temurin-21", "21.0.5+11");
         crate::handlers::testing::fake_java(runtimes, "temurin-21.0.6+7", "21.0.6+7");
-        configure("survival", None, None, Some(21), &s.ctx()).unwrap();
+        configure("survival", None, None, Some(21), None, &s.ctx()).unwrap();
         let env = fs::read_to_string(s.path("etc/servers/survival.env")).unwrap();
         assert!(env.contains(&format!("JAVA_HOME={runtimes}/temurin-21.0.6+7\n")));
         assert!(env.contains("HEAP_MB=6144"));
+    }
+
+    #[test]
+    fn sets_the_start_line_and_keeps_it() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let env_path = s.path("etc/servers/survival.env");
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("LAUNCH="));
+        let args = "@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt";
+        configure("survival", None, None, None, Some(args), &s.ctx()).unwrap();
+        let env = fs::read_to_string(&env_path).unwrap();
+        assert!(env.contains(&format!("LAUNCH={args}\n")), "{env}");
+        assert!(env.contains("HEAP_MB=6144"));
+        // Other changes keep it.
+        configure("survival", Some(2048), None, None, None, &s.ctx()).unwrap();
+        let env = fs::read_to_string(&env_path).unwrap();
+        assert!(env.contains(&format!("LAUNCH={args}\n")), "{env}");
+        // Back to the default leaves the line out.
+        configure(
+            "survival",
+            None,
+            None,
+            None,
+            Some("-jar server.jar"),
+            &s.ctx(),
+        )
+        .unwrap();
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("LAUNCH="));
     }
 
     #[test]
@@ -659,7 +690,7 @@ mod tests {
         ]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
         s.fake.clear();
-        configure("survival", None, Some(25570), None, &s.ctx()).unwrap();
+        configure("survival", None, Some(25570), None, None, &s.ctx()).unwrap();
         assert_eq!(
             s.fake.ran(),
             [
@@ -670,7 +701,7 @@ mod tests {
         );
         let s = Setup::new(vec![]);
         assert_eq!(
-            configure("survival", None, Some(30000), None, &s.ctx())
+            configure("survival", None, Some(30000), None, None, &s.ctx())
                 .unwrap_err()
                 .code,
             ErrorCode::NotFound

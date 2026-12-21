@@ -5,6 +5,7 @@ import type { MapSettings } from '../../shared/map-settings'
 import type { TrimRules } from '../../shared/trim-rules'
 import type { StoredRelay } from '../../shared/discord-relay'
 import type { Permission } from '../../shared/permissions'
+import { LOADER_IDS } from '@flytower/providers/loaders'
 import { sql } from 'drizzle-orm'
 import { currentApiKeyName } from './request-key'
 import {
@@ -98,7 +99,7 @@ export const servers = sqliteTable(
   {
     name: text('name').primaryKey(),
     displayName: text('display_name').notNull(),
-    loader: text('loader', { enum: ['vanilla', 'fabric', 'paper'] }).notNull(),
+    loader: text('loader', { enum: LOADER_IDS }).notNull(),
     mcVersion: text('mc_version').notNull(),
     loaderVersion: text('loader_version'),
     javaMajor: integer('java_major').notNull(),

@@ -2,6 +2,7 @@
  * Content providers: mods and datapacks from somewhere, resolved to one exact file with a
  * hash. The panel sees only this interface.
  */
+import { LOADER_IDS, LOADERS } from './loaders.ts'
 import type { ExpectedHash, LoaderId } from './types.ts'
 
 export type ContentKind = 'mod' | 'plugin' | 'datapack'
@@ -15,11 +16,9 @@ export interface ContentTarget {
 }
 
 /** Which loaders accept which kinds. Every loader takes datapacks. */
-export const ACCEPTS: Record<LoaderId, readonly ContentKind[]> = {
-  vanilla: ['datapack'],
-  fabric: ['mod', 'datapack'],
-  paper: ['plugin', 'datapack'],
-}
+export const ACCEPTS = Object.fromEntries(
+  LOADER_IDS.map((id) => [id, LOADERS[id].accepts]),
+) as Record<LoaderId, readonly ContentKind[]>
 
 export interface ContentHit {
   source: ContentSourceId

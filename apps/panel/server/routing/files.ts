@@ -7,9 +7,10 @@ import { watch, type FSWatcher } from 'node:fs'
 import { lstat, mkdir, rm } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
+import { LOADERS, type LoaderId } from '@flytower/providers'
 import { readNoFollow, replaceFile } from '../files'
 
-export type Loader = 'vanilla' | 'fabric' | 'paper'
+export type Loader = LoaderId
 
 /** Where the mod goes in a Fabric server, and the name it has in the release. */
 export const MOD_FILE = 'flytower-proxy.jar'
@@ -61,7 +62,8 @@ export async function prepareServer(
   routed: boolean,
   mod: Uint8Array | null,
 ): Promise<void> {
-  if (loader === 'fabric') {
+  const proxy = LOADERS[loader].proxy
+  if (proxy === 'mod') {
     const dest = modPath(dir)
     if (!routed || !mod) {
       if (await lstat(dest).catch(() => null)) await rm(dest, { force: true })
@@ -73,7 +75,7 @@ export async function prepareServer(
     if (have && Buffer.compare(have, mod) === 0) return
     await mkdir(join(dir, 'mods'), { recursive: true })
     await replaceFile(dest, mod)
-  } else if (loader === 'paper') {
+  } else if (proxy === 'paper') {
     const path = paperGlobal(dir)
     const text = await readNoFollow(path)
     if (text === null) return
@@ -111,12 +113,13 @@ export async function readsProxyHeaders(
   loader: Loader,
   since: Date | null,
 ): Promise<boolean> {
-  if (!since || loader === 'vanilla') return false
+  const proxy = LOADERS[loader].proxy
+  if (!since || !proxy) return false
   const startedAfter = async (path: string) => {
     const st = await lstat(path).catch(() => null)
     return st?.isFile() ? st.mtimeMs < since.getTime() + SLACK_MS : null
   }
-  if (loader === 'fabric') return (await startedAfter(modPath(dir))) === true
+  if (proxy === 'mod') return (await startedAfter(modPath(dir))) === true
   // Paper: the setting is on, and the panel didn't turn it on since the server started. If the
   // panel never changed it, someone set it by hand and Paper has been reading it all along.
   const text = await readNoFollow(paperGlobal(dir)).catch(() => null)

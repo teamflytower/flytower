@@ -30,6 +30,7 @@ export function createLoaders(
   }
 }
 export * from './content.ts'
+export { contentFamily, LOADERS, PLUGIN_LOADERS, type LoaderInfo } from './loaders.ts'
 export { paperProvider } from './paper.ts'
 export { hangarProvider } from './hangar.ts'
 export { loadersFor as modrinthLoaders, modrinthProvider, rankVersions } from './modrinth.ts'
