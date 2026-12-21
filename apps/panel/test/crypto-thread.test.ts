@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { Decrypter, Encrypter, generateHybridIdentity, identityToRecipient } from 'age-encryption'
-import { openStream, sealStream, useWorkerScript, workerScript } from '../server/backups/crypto-thread'
+import {
+  openStream,
+  sealStream,
+  useWorkerScript,
+  workerScript,
+} from '../server/backups/crypto-thread'
 import { cipherSize } from '../server/backups/encryption'
 
 const identity = await generateHybridIdentity()
@@ -42,7 +47,9 @@ describe('encryption off the main thread', () => {
     const e = new Encrypter()
     e.addRecipient(recipient)
     const sealed = await e.encrypt(new Uint8Array(200_000).fill(7))
-    const plain = await collect(await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity))
+    const plain = await collect(
+      await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity),
+    )
     expect(plain.byteLength).toBe(200_000)
     expect(plain[199_999]).toBe(7)
   })
@@ -70,13 +77,17 @@ describe('encryption off the main thread', () => {
   it('reports a copy that fails to decrypt', async () => {
     const other = await identityToRecipient(await generateHybridIdentity())
     const sealed = await collect(await sealStream(chunks(1), other))
-    await expect(collect(await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity))).rejects.toThrow()
+    await expect(
+      collect(await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity)),
+    ).rejects.toThrow()
   })
 
   it('works on this thread when there is no worker script', async () => {
     useWorkerScript(null)
     const sealed = await collect(await sealStream(chunks(2), recipient))
-    const plain = await collect(await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity))
+    const plain = await collect(
+      await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity),
+    )
     expect(plain.byteLength).toBe(2 * 1024 * 1024)
   })
 })
