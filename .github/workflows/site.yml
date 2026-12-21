@@ -59,6 +59,8 @@ jobs:
         with:
           name: site-${{ github.sha }}
           path: apps/site/.output
+          # .output is a dot folder, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
           retention-days: 14
 
       - name: Preview deploy
