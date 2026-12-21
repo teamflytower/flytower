@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { compareVersions, listReleases, offered, releaseOf } from '../server/updates'
+import { compareVersions, listReleases, offered, releasedIn, releaseOf } from '../server/updates'
 
 const rel = (tag: string, signed = true, prerelease = false) => ({
   tag_name: tag,
@@ -98,5 +98,20 @@ describe('updates', () => {
     const list = await listReleases(async () => Response.json([rel('v1.5.0'), rel('v1.4.3')]))
     const newest = offered(list)[0]!
     expect(compareVersions(newest.version, '1.4.3-native.1')).toBeGreaterThan(0)
+  })
+
+  it('knows when the running version was released', () => {
+    const list = [
+      { ...rel('v2026.12.1'), published_at: '2026-12-21T10:00:00Z' },
+      rel('v1.4.3'),
+      rel('native-1.4.3-native.1', true, true),
+      rel('nightly-2026-12-20', true, true),
+    ]
+    expect(releasedIn(list, '2026.12.1')).toBe('2026-12-21T10:00:00Z')
+    expect(releasedIn(list, '1.4.3')).toBe('2026-11-09T00:00:00Z')
+    // A native build, a nightly or a version GitHub doesn't list has no date.
+    expect(releasedIn(list, '1.4.3-native.1')).toBeNull()
+    expect(releasedIn(list, '0.1.0-nightly.20261220.1')).toBeNull()
+    expect(releasedIn(list, '2026.12.2')).toBeNull()
   })
 })

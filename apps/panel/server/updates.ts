@@ -104,10 +104,12 @@ export async function newestRelease(force = false): Promise<Release | null> {
   return offered(releasesFrom(await cachedReleases(force)))[0] ?? null
 }
 
-/** When a version was released, from the same list; null for a test build or an unknown one. */
+/** When `version` was released, from GitHub's list; null for a test build or an unknown one. */
+export function releasedIn(body: GitHubRelease[], version: string): string | null {
+  return releasesFrom(body).find((r) => r.version === version)?.publishedAt ?? null
+}
+
+/** When a version was released, with GitHub checked at most hourly. */
 export async function releasedAt(version: string, force = false): Promise<string | null> {
-  return (
-    releasesFrom(await cachedReleases(force)).find((r) => r.version === version)?.publishedAt ??
-    null
-  )
+  return releasedIn(await cachedReleases(force), version)
 }
