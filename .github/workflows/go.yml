@@ -4,7 +4,7 @@ name: Go
 # (docs/decisions/0001-rust-and-go.md, rule 6).
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'go/**'
       - 'protocol/**'

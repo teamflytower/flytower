@@ -4,7 +4,7 @@ name: Mods
 # fixtures it shares with the router change.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'mods/**'
       - 'protocol/fixtures/proxy-v2.jsonl'
