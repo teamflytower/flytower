@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import type { Verb } from '@flytower/protocol'
 import {
+  LOADER_IDS,
   vanillaTweaksProvider,
   ProviderError,
   type ContentProvider,
   type ContentRef,
   type ContentTarget,
   type LatestVersion,
+  type LoaderId,
   type LoaderProvider,
   type ResolvedContent,
 } from '@flytower/providers'
@@ -175,7 +177,7 @@ const fetchFiles = (async (input: string | URL | Request) => {
 const sha1 = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex')
 
 /** Minecraft 26.2 to 26.4; 26.4 needs Java 26. */
-function fakeLoader(id: 'vanilla' | 'fabric' | 'paper'): LoaderProvider {
+function fakeLoader(id: LoaderId): LoaderProvider {
   return {
     id,
     name: id,
@@ -276,11 +278,10 @@ function setup(
     },
     modrinth: fakeModrinth(opts),
     vanillatweaks: vanillaTweaksProvider(fetchFiles, 'https://vt.test'),
-    loaders: {
-      vanilla: fakeLoader('vanilla'),
-      fabric: fakeLoader('fabric'),
-      paper: fakeLoader('paper'),
-    },
+    loaders: Object.fromEntries(LOADER_IDS.map((id) => [id, fakeLoader(id)])) as Record<
+      LoaderId,
+      LoaderProvider
+    >,
     fetch: fetchFiles,
     readProperties: async () => toRecord(parseProperties(readFileSync(propsPath, 'utf8'))),
     writeProperties: async (_n, changes) =>
@@ -1348,7 +1349,7 @@ describe('background update check', () => {
     const { service, spec } = setup()
     await install(service, spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }))
     expect(await service.problemsAt('survival', '26.4')).toEqual([
-      'Chunky has no version for fabric on Minecraft 26.4.',
+      'Chunky has no version for Fabric on Minecraft 26.4.',
     ])
     expect(modrinthCalls).toEqual(['bulk 26.4 any'])
   })

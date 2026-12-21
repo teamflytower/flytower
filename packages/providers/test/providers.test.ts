@@ -28,6 +28,10 @@ function fixtureFetch(calls: string[] = []): Fetch {
       fixture('paper-builds-26.3.json'),
     'https://fill.papermc.io/v3/projects/paper/versions/26.3': () =>
       fixture('paper-version-26.3.json'),
+    'https://api.purpurmc.org/v2/purpur': () => fixture('purpur-project.json'),
+    'https://api.purpurmc.org/v2/purpur/26.3': () => fixture('purpur-26.3.json'),
+    'https://api.purpurmc.org/v2/purpur/26.3/2662': () => fixture('purpur-26.3-2662.json'),
+    'https://api.purpurmc.org/v2/purpur/26.3/2661': () => fixture('purpur-26.3-2661.json'),
   }
   return async (input) => {
     const url = String(input)
@@ -152,8 +156,57 @@ describe('paper', () => {
   })
 })
 
+describe('purpur', () => {
+  test('lists versions newest first', async () => {
+    const { purpur } = createLoaders(fixtureFetch())
+    expect((await purpur.minecraftVersions()).map((v) => v.id)).toEqual([
+      '26.3',
+      '26.2',
+      '26.1.2',
+      '1.21.11',
+      '1.21.10',
+    ])
+  })
+
+  test('resolves the latest build with its md5', async () => {
+    const { purpur } = createLoaders(fixtureFetch())
+    expect(await purpur.resolve('26.3')).toEqual({
+      url: 'https://api.purpurmc.org/v2/purpur/26.3/2662/download',
+      hash: { algorithm: 'md5', value: 'ac6615584dee8a92947ae2e5c927c2d1' },
+      javaMajor: 25,
+      loaderVersion: '2662',
+    })
+    expect((await purpur.loaderVersions('26.3')).map((b) => b.id)).toEqual(['2662', '2661', '2660'])
+  })
+
+  test('refuses failed and unknown builds', async () => {
+    const { purpur } = createLoaders(fixtureFetch())
+    await expect(purpur.resolve('26.3', '2661')).rejects.toThrow('failed to build')
+    await expect(purpur.resolve('26.3', '9')).rejects.toThrow('Purpur has no build 9')
+    await expect(purpur.resolve('1.99')).rejects.toThrow(
+      "Purpur doesn't support Minecraft 1.99 yet.",
+    )
+  })
+})
+
 describe('downloadVerified', () => {
   const url = 'https://piston-data.mojang.com/v1/objects/bbb/server.jar'
+
+  test('checks an md5 where that is all a source publishes', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ft-'))
+    const md5 = new Bun.CryptoHasher('md5').update(JAR).digest('hex')
+    const out = await downloadVerified(fixtureFetch(), url, join(dir, 'a.jar'), {
+      algorithm: 'md5',
+      value: md5,
+    })
+    expect(out.bytes).toBe(JAR.length)
+    await expect(
+      downloadVerified(fixtureFetch(), url, join(dir, 'b.jar'), {
+        algorithm: 'md5',
+        value: '0'.repeat(32),
+      }),
+    ).rejects.toThrow("didn't match")
+  })
 
   test('accepts a matching sha1 and returns the sha256', async () => {
     const dest = join(await mkdtemp(join(tmpdir(), 'ft-')), 'server.jar')

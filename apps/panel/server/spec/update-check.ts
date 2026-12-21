@@ -5,6 +5,7 @@
  * prove goes to the full plan, so the badge and the Content tab never disagree.
  */
 import {
+  LOADERS,
   modrinthLoaders,
   type ContentProvider,
   type ContentVersion,
@@ -125,7 +126,7 @@ export async function missingBuilds(
     )
     for (const l of group) {
       if (answers.has(l.sha512!)) continue
-      const on = l.kind === 'mod' ? `${loader} on ` : l.kind === 'plugin' ? 'Paper on ' : ''
+      const on = l.kind === 'datapack' ? '' : `${LOADERS[loader].name} on `
       missing.push(`${l.title} has no version for ${on}Minecraft ${minecraft}.`)
     }
   }

@@ -74,7 +74,15 @@ describe('detect', () => {
     expect(paper.warnings.some((w) => w.includes('Spigot'))).toBe(false)
     const spigot = await detect(make({ 'server.properties': '', 'spigot.yml': '' }))
     expect(spigot.loader).toBe('paper')
-    expect(spigot.warnings.some((w) => w.includes('Spigot or Purpur'))).toBe(true)
+    expect(spigot.warnings.some((w) => w.includes('Spigot'))).toBe(true)
+  })
+
+  it('runs Purpur as itself', async () => {
+    const purpur = await detect(
+      make({ 'server.properties': '', 'purpur.yml': '', 'config/paper-global.yml': '' }),
+    )
+    expect(purpur).toMatchObject({ loader: 'purpur', unsupported: null })
+    expect(purpur.warnings.some((w) => w.includes('Spigot'))).toBe(false)
   })
 
   it('recognises loaders it cannot run yet', async () => {

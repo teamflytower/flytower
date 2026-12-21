@@ -5,7 +5,8 @@ export interface VersionEntry {
   stable: boolean
 }
 
-export type HashAlgorithm = 'sha1' | 'sha256' | 'sha512'
+/** md5 only where a source publishes nothing better (Purpur): it catches a broken download. */
+export type HashAlgorithm = 'md5' | 'sha1' | 'sha256' | 'sha512'
 
 export interface ExpectedHash {
   algorithm: HashAlgorithm

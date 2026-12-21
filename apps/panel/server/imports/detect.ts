@@ -111,13 +111,15 @@ export async function detect(dir: string): Promise<Detected> {
   const paper =
     top.some((n) => /^(bukkit|spigot|paper.*|purpur)\.yml$/.test(n) || /^paper.*\.jar$/.test(n)) ||
     (await exists(join(root, 'config', 'paper-global.yml')))
-  if (paper) {
+  // Purpur writes purpur.yml next to Paper's files; it runs as itself.
+  const purpur = top.includes('purpur.yml') || top.some((n) => /^purpur.*\.jar$/.test(n))
+  if (paper && !purpur) {
     if (
       !top.some((n) => /^paper/.test(n)) &&
       !(await exists(join(root, 'config', 'paper-global.yml')))
     ) {
       warnings.push(
-        "This looks like Spigot or Purpur. It'll run on Paper, which reads the same worlds and plugins.",
+        "This looks like Spigot. It'll run on Paper, which reads the same worlds and plugins.",
       )
     }
   } else if (await exists(lib('net', 'neoforged'))) unsupported = 'NeoForge'
@@ -146,7 +148,7 @@ export async function detect(dir: string): Promise<Detected> {
   return {
     root,
     kind: 'server',
-    loader: paper ? 'paper' : fabric ? 'fabric' : 'vanilla',
+    loader: purpur ? 'purpur' : paper ? 'paper' : fabric ? 'fabric' : 'vanilla',
     loaderVersion: paper ? null : newest(fabricLoaders),
     mcVersion,
     levelName,

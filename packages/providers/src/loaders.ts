@@ -4,8 +4,13 @@
  * Kept free of network code so the browser can import it (`@flytower/providers/loaders`).
  */
 
-export type LoaderId = 'vanilla' | 'fabric' | 'paper'
-export const LOADER_IDS = ['vanilla', 'fabric', 'paper'] as const satisfies readonly LoaderId[]
+export type LoaderId = 'vanilla' | 'fabric' | 'paper' | 'purpur'
+export const LOADER_IDS = [
+  'vanilla',
+  'fabric',
+  'paper',
+  'purpur',
+] as const satisfies readonly LoaderId[]
 
 /** Kinds of content a server can take; mirrors `ContentKind` in content.ts. */
 type Kind = 'mod' | 'plugin' | 'datapack'
@@ -60,6 +65,18 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     modrinth: PLUGIN_LOADERS,
     // Plugins can register their own `reload`; the namespaced one is always Minecraft's.
     reload: 'minecraft:reload',
+    proxy: 'paper',
+    modpack: null,
+  },
+  purpur: {
+    id: 'purpur',
+    name: 'Purpur',
+    description: 'Paper with more settings',
+    versionLabel: 'Purpur build',
+    accepts: ['plugin', 'datapack'],
+    modrinth: PLUGIN_LOADERS,
+    reload: 'minecraft:reload',
+    // Purpur reads Paper's config/paper-global.yml.
     proxy: 'paper',
     modpack: null,
   },

@@ -230,7 +230,7 @@ export class ImportService {
     const detected = await detect(out)
     if (detected.unsupported) {
       throw new ImportError(
-        `This looks like a ${detected.unsupported} server. Flytower runs vanilla, Fabric and Paper.`,
+        `This looks like a ${detected.unsupported} server. Flytower runs vanilla, Fabric, Paper and Purpur.`,
       )
     }
     // The upload itself is no longer needed.

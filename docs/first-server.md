@@ -1,5 +1,5 @@
 ---
-description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric or Paper, the version, memory and port, then review the plan and start it.'
+description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric, Paper or Purpur, the version, memory and port, then review the plan and start it.'
 section: Getting started
 order: 3
 panelRoute:
@@ -34,7 +34,7 @@ Players connect to :value{of="server.address"} (:ui{anchor="server.copy-address"
 
 ## Other ways to start
 
-- **Import server**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot and Purpur come in as Paper, which reads the same worlds and plugins. `server.properties`, the whitelist, ops and bans come across.
+- **Import server**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot comes in as Paper, which reads the same worlds and plugins; Purpur stays Purpur. `server.properties`, the whitelist, ops and bans come across.
 - **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower.
 - **Clone** (a server's **Settings**, **Maintenance**): a copy with the same settings and content, with or without its world.
 - **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import server**.
