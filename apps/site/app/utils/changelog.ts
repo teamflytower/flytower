@@ -20,12 +20,12 @@ const NOT_WAVES = new Set(['Future'])
 
 /**
  * The waves a release belongs to, from the milestones of the issues and pull requests its notes
- * link to, most-linked first.
+ * link to in this repository, most-linked first.
  */
 export function wavesOf(body: string, milestoneOf: ReadonlyMap<number, string>): string[] {
   const counts = new Map<string, number>()
   const seen = new Set<number>()
-  for (const m of body.matchAll(/\/(?:issues|pull)\/(\d+)/g)) {
+  for (const m of body.matchAll(/github\.com\/teamflytower\/flytower\/(?:issues|pull)\/(\d+)/g)) {
     const n = Number(m[1])
     if (seen.has(n)) continue
     seen.add(n)

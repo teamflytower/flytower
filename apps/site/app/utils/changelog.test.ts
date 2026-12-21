@@ -22,6 +22,9 @@ describe('wavesOf', () => {
     const body = [issue(3), pull(1), issue(2), issue(1), issue(4), issue(99)].join('\n')
     expect(wavesOf(body, milestones)).toEqual(['Everyday tools', 'Many machines'])
   })
+  test('links to other repositories are ignored', () => {
+    expect(wavesOf('[Paper#3](https://github.com/PaperMC/Paper/issues/3)', milestones)).toEqual([])
+  })
   test('nothing linked, no waves', () => {
     expect(wavesOf('Fixes.', milestones)).toEqual([])
   })
