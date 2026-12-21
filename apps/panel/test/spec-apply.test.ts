@@ -198,7 +198,9 @@ function fakeLoader(id: LoaderId): LoaderProvider {
             ? (loader ?? '120')
             : id === 'neoforge'
               ? (loader ?? `${mc}.0.7`)
-              : null,
+              : id === 'quilt'
+                ? (loader ?? '0.30.2')
+                : null,
       ...(id === 'neoforge'
         ? {
             install: {
@@ -207,7 +209,15 @@ function fakeLoader(id: LoaderId): LoaderProvider {
               launch: `@libraries/neoforge/${loader ?? `${mc}.0.7`}/unix_args.txt`,
             },
           }
-        : {}),
+        : id === 'quilt'
+          ? {
+              install: {
+                args: ['install', 'server', mc, loader ?? '0.30.2', '--download-server'],
+                keep: ['libraries', 'quilt-server-launch.jar', 'server.jar'],
+                launch: '-jar quilt-server-launch.jar',
+              },
+            }
+          : {}),
     }),
   }
 }
@@ -263,9 +273,18 @@ function setup(
         : verb,
     )
     if (verb === 'server.install') {
-      // What NeoForge's installer leaves: the downloaded installer and a libraries folder.
       const folder = join(dir, '.flytower-staging', 'install')
-      expect(readFileSync(join(folder, 'installer.jar'), 'utf8')).toMatch(/^neoforge-server@/)
+      const installer = readFileSync(join(folder, 'installer.jar'), 'utf8')
+      if (installer.startsWith('quilt-server@')) {
+        // Quilt's: libraries, its launch jar and the vanilla server it downloaded.
+        mkdirSync(join(folder, 'libraries', 'quilt'), { recursive: true })
+        writeFileSync(join(folder, 'libraries', 'quilt', 'loader.jar'), 'quilt')
+        writeFileSync(join(folder, 'quilt-server-launch.jar'), 'launcher')
+        writeFileSync(join(folder, 'server.jar'), 'vanilla from Quilt')
+        return { output: 'Installed' }
+      }
+      // What NeoForge's installer leaves: the downloaded installer and a libraries folder.
+      expect(installer).toMatch(/^neoforge-server@/)
       mkdirSync(join(folder, 'libraries', 'neoforge'), { recursive: true })
       writeFileSync(join(folder, 'libraries', 'neoforge', 'unix_args.txt'), 'args')
       writeFileSync(join(folder, 'run.sh'), 'java @user_jvm_args.txt')
@@ -1208,6 +1227,35 @@ describe('version and loader changes', () => {
     expect(existsSync(join(dir, 'libraries'))).toBe(false)
     expect(calls.at(-1) ?? '').not.toContain('neoforge')
     expect(calls).toContain('server.configure {"name":"survival","launch":"-jar server.jar"}')
+  })
+
+  it('switches Fabric to Quilt through its installer, and back, leaving nothing behind', async () => {
+    const { service, dir, calls } = setup()
+    writeFileSync(join(dir, 'server.jar'), 'old jar')
+    const quilt = ServerSpec.parse({
+      name: 'survival',
+      loader: { type: 'quilt', minecraft: '26.3' },
+    })
+    const plan = await service.plan('survival', quilt)
+    expect(plan.problems).toEqual([])
+    expect((await (await service.apply('survival', plan.id)).done).state).toBe('succeeded')
+    expect(calls).toContain(
+      'server.configure {"name":"survival","launch":"-jar quilt-server-launch.jar"}',
+    )
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('vanilla from Quilt')
+    expect(readFileSync(join(dir, 'quilt-server-launch.jar'), 'utf8')).toBe('launcher')
+    expect(existsSync(join(dir, 'libraries', 'quilt', 'loader.jar'))).toBe(true)
+    expect(existsSync(join(dir, '.flytower-staging'))).toBe(false)
+
+    const back = await service.plan('survival', on('26.3'))
+    expect(back.problems).toEqual([])
+    expect((await (await service.apply('survival', back.id)).done).state).toBe('succeeded')
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('fabric-server@26.3')
+    expect(existsSync(join(dir, 'quilt-server-launch.jar'))).toBe(false)
+    expect(existsSync(join(dir, 'libraries'))).toBe(false)
+    expect(calls.filter((c) => c.startsWith('server.configure')).at(-1)).toBe(
+      'server.configure {"name":"survival","launch":"-jar server.jar"}',
+    )
   })
 
   it('puts the old start line back when a loader switch fails late', async () => {

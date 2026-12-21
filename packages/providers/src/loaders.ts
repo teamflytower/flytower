@@ -4,10 +4,11 @@
  * Kept free of network code so the browser can import it (`@flytower/providers/loaders`).
  */
 
-export type LoaderId = 'vanilla' | 'fabric' | 'neoforge' | 'paper' | 'purpur'
+export type LoaderId = 'vanilla' | 'fabric' | 'quilt' | 'neoforge' | 'paper' | 'purpur'
 export const LOADER_IDS = [
   'vanilla',
   'fabric',
+  'quilt',
   'neoforge',
   'paper',
   'purpur',
@@ -101,6 +102,19 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     proxy: 'paper',
     modpack: null,
     installer: false,
+  },
+  quilt: {
+    id: 'quilt',
+    name: 'Quilt',
+    description: 'Runs Quilt and most Fabric mods',
+    versionLabel: 'Quilt loader',
+    accepts: ['mod', 'datapack'],
+    modrinth: ['quilt', 'fabric'],
+    reload: 'reload',
+    // Real addresses come with flytower-probe (#424).
+    proxy: null,
+    modpack: 'quilt-loader',
+    installer: true,
   },
   vanilla: {
     id: 'vanilla',

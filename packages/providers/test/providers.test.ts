@@ -39,6 +39,9 @@ function fixtureFetch(calls: string[] = []): Fetch {
       fixture('neoforge-versions.json'),
     'https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.119/neoforge-26.3.0.119-installer.jar.sha256':
       async () => 'b'.repeat(64),
+    'https://meta.quiltmc.org/v3/versions/game': () => fixture('quilt-game.json'),
+    'https://meta.quiltmc.org/v3/versions/loader': () => fixture('quilt-loader.json'),
+    'https://meta.quiltmc.org/v3/versions/installer': () => fixture('quilt-installer.json'),
     'https://api.purpurmc.org/v2/purpur': () => fixture('purpur-project.json'),
     'https://api.purpurmc.org/v2/purpur/26.3': () => fixture('purpur-26.3.json'),
     'https://api.purpurmc.org/v2/purpur/26.3/2662': () => fixture('purpur-26.3-2662.json'),
@@ -210,6 +213,42 @@ describe('neoforge', () => {
     await expect(neoforge.resolve('26.3', '26.3.0.1')).rejects.toThrow('no build 26.3.0.1')
     await expect(neoforge.resolve('1.99')).rejects.toThrow(
       "NeoForge doesn't support Minecraft 1.99 yet.",
+    )
+  })
+})
+
+describe('quilt', () => {
+  test('lists the game versions its meta knows, and every loader for them', async () => {
+    const { quilt } = createLoaders(fixtureFetch())
+    expect((await quilt.minecraftVersions()).map((v) => v.id)).toEqual(['26.3', '1.16.5'])
+    expect(await quilt.loaderVersions('26.3')).toEqual([
+      { id: '0.31.0-beta.9', stable: false },
+      { id: '0.30.2', stable: true },
+      { id: '0.30.1', stable: true },
+    ])
+    expect(await quilt.loaderVersions('26.4.1')).toEqual([])
+  })
+
+  test('resolves the installer with its checksum and how to run it', async () => {
+    const { quilt } = createLoaders(fixtureFetch())
+    expect(await quilt.resolve('26.3')).toEqual({
+      url: 'https://maven.quiltmc.org/repository/release/org/quiltmc/quilt-installer/0.15.1/quilt-installer-0.15.1.jar',
+      hash: {
+        algorithm: 'sha256',
+        value: '0a229138caa1b87fd8f5622038410696f98bb85871a279640e7002404c4d0dc2',
+      },
+      javaMajor: 25,
+      loaderVersion: '0.30.2',
+      install: {
+        args: ['install', 'server', '26.3', '0.30.2', '--download-server', '--install-dir=.'],
+        keep: ['libraries', 'quilt-server-launch.jar', 'server.jar'],
+        launch: '-jar quilt-server-launch.jar',
+      },
+    })
+    expect((await quilt.resolve('26.3', '0.31.0-beta.9')).loaderVersion).toBe('0.31.0-beta.9')
+    await expect(quilt.resolve('26.3', '9.9.9')).rejects.toThrow('no loader 9.9.9')
+    await expect(quilt.resolve('26.4.1')).rejects.toThrow(
+      "Quilt doesn't support Minecraft 26.4.1 yet.",
     )
   })
 })
