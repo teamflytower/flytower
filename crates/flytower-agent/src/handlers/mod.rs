@@ -96,6 +96,7 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
             p.port,
             p.java_major,
             p.launch.as_deref(),
+            p.probe,
             ctx,
         ),
         Params::ServerPermissions(p) => server::permissions(&p.name, ctx),
@@ -160,6 +161,7 @@ pub fn subscribe(params: &SubParams, ctx: &Arc<Context>) -> Result<(Value, Strea
             )?,
         )),
         SubParams::ServiceEvents(p) => streams::service_events(p.servers.clone(), ctx),
+        SubParams::ProbeFollow(p) => crate::probe::follow(&p.server, ctx),
         SubParams::TestingTicks(p) if offers("testing.ticks") => Ok((
             json!({}),
             streams::ticks(p.count, Duration::from_millis(p.interval_ms)),

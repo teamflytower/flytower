@@ -1,0 +1,59 @@
+// flytower-probe: a Java agent Flytower loads into every server on Minecraft 26.1 or later, to
+// time each tick (#421). Plain Java, no dependencies: it changes the game's bytecode with Java
+// 25's ClassFile API. Built with `bun scripts/package.ts`, or here with ./gradlew build.
+plugins {
+    id 'java'
+}
+
+// Its own version (gradle.properties), not Flytower's: see the note there.
+version = providers.gradleProperty('probe_version').get()
+group = 'dev.flytower'
+base.archivesName = 'flytower-probe'
+
+repositories {
+    mavenCentral()
+}
+
+// The start-up class is built for Java 8, so an older Java reads it, sees it's too old and
+// leaves the server alone instead of refusing to start.
+sourceSets {
+    boot
+}
+
+dependencies {
+    testImplementation sourceSets.boot.output
+    testImplementation "org.junit.jupiter:junit-jupiter:${project.junit_version}"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all', '-Werror']
+}
+
+tasks.named('compileBootJava') {
+    options.release = 8
+    // Java 25 warns that release 8 is old; that's the point.
+    options.compilerArgs = ['-Xlint:all,-options', '-Werror']
+}
+
+jar {
+    from sourceSets.boot.output
+    from(rootProject.file('NOTICE.md'))
+    manifest {
+        attributes(
+            'Premain-Class': 'dev.flytower.probe.boot.Boot',
+            'Implementation-Title': 'flytower-probe',
+            'Implementation-Version': project.version,
+        )
+    }
+}
+
+test {
+    useJUnitPlatform()
+}

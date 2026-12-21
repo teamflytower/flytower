@@ -47,9 +47,10 @@ fn accepts(sub: bool, verb: &str, kind: &str, value: &Value) -> bool {
 /// Fields that may only be left out together with others, or only in some states: rules in
 /// Zod refinements that JSON Schema can't express, so taking them away alone is refused.
 const REFINED: &[(&str, &str, &str)] = &[
-    // server.configure needs something to change, and the fixture changes only this.
+    // server.configure needs something to change, and each fixture changes only one thing.
     ("server.configure", "params", "/memoryMb left out"),
     ("server.configure", "params", "/launch left out"),
+    ("server.configure", "params", "/probe left out"),
 ];
 
 /// The JSON types `schema` allows, through `anyOf` too; empty when it doesn't say.

@@ -128,11 +128,14 @@ describe('create-server job', () => {
     expect(calls.map((c) => c[0])).toEqual([
       'runtime.install',
       'server.create',
+      // 26.3 on Java 25 loads flytower-probe.
+      'server.configure',
       'service.start',
       'service.status',
       'service.status',
     ])
     expect(calls[1]![1]).toEqual({ name: 'survival', port: 25565, memoryMb: 4096, javaMajor: 25 })
+    expect(calls[2]![1]).toEqual({ name: 'survival', probe: true })
     expect(await readFile(join(root, 'server.jar'), 'utf8')).toBe(JAR)
     expect(await readFile(join(root, 'eula.txt'), 'utf8')).toContain('eula=true')
     const props = await readFile(join(root, 'server.properties'), 'utf8')
@@ -250,7 +253,11 @@ describe('create-server job', () => {
       args: ['--install-server', '.'],
       javaMajor: 25,
     })
-    expect(calls[3]![1]).toEqual({ name: 'survival', launch: '@libraries/neoforge/unix_args.txt' })
+    expect(calls[3]![1]).toEqual({
+      name: 'survival',
+      launch: '@libraries/neoforge/unix_args.txt',
+      probe: true,
+    })
     expect(await readFile(join(root, 'libraries', 'neoforge', 'unix_args.txt'), 'utf8')).toBe(
       'args',
     )

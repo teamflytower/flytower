@@ -8,7 +8,7 @@
  *
  * Expects `bun run build` to have produced apps/panel/.output, cargo (with the toolchain in
  * crates/rust-toolchain.toml) for the Rust helpers, go (the version in go/go.mod) for the
- * Go ones, and Java 25 for the flytower-proxy mod (Gradle comes with the mod's wrapper). Without --bun it downloads the official Bun release matching packageManager in
+ * Go ones, and Java 25 for the flytower-proxy mod and flytower-probe (Gradle comes with their wrappers). Without --bun it downloads the official Bun release matching packageManager in
  * package.json and checks its hash.
  */
 import { chmod, cp, mkdir, rm } from 'node:fs/promises'
@@ -126,6 +126,20 @@ await mkdir(join(stage, 'mods'), { recursive: true })
 await cp(
   join(modDir, `build/libs/flytower-proxy-${modVersion}.jar`),
   join(stage, 'mods/flytower-proxy.jar'),
+)
+
+// flytower-probe, the Java agent servers on Minecraft 26.1 and later load to time every tick
+// (#421). Like the mod, one jar for both architectures, with its own version
+// (probe_version): a server loads a new one only when it restarts.
+const probeDir = join(repo, 'mods/flytower-probe')
+const probeVersion = /^probe_version=(\S+)$/m.exec(
+  await Bun.file(join(probeDir, 'gradle.properties')).text(),
+)?.[1]
+if (!probeVersion) throw new Error('mods/flytower-probe/gradle.properties has no probe_version')
+await $`./gradlew jar --no-daemon --console=plain -q`.cwd(probeDir)
+await cp(
+  join(probeDir, `build/libs/flytower-probe-${probeVersion}.jar`),
+  join(stage, 'mods/flytower-probe.jar'),
 )
 
 await cp(join(repo, 'installer/install.sh'), join(stage, 'install.sh'))

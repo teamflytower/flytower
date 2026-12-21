@@ -93,14 +93,14 @@ jobs:
           cache-dependency-path: |
             go/go.sum
             go/caddy/go.sum
-      - name: Java (for the flytower-proxy mod, mods/flytower-proxy)
+      - name: Java (for the flytower-proxy mod and flytower-probe, under mods/)
         if: steps.plan.outputs.build == 'true'
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '25'
           cache: gradle
-          cache-dependency-path: mods/flytower-proxy/*.gradle*
+          cache-dependency-path: mods/*/*.gradle*
 
       - name: Test and build
         if: steps.plan.outputs.build == 'true'
