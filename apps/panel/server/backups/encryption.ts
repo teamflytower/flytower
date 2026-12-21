@@ -41,6 +41,13 @@ export async function encryptStream(input: ReadableStream<Uint8Array>, recipient
   return e.encrypt(input)
 }
 
+/** The exact size of a `plainBytes` copy once encrypted to `recipient`. */
+export async function cipherSize(plainBytes: number, recipient: string): Promise<number> {
+  const sizer = await encryptStream(new Blob([]).stream(), recipient)
+  await sizer.cancel().catch(() => {})
+  return sizer.size(plainBytes)
+}
+
 /**
  * The plain size of a copy encrypted to `recipient`, from its encrypted size, or null if no plain
  * size gives exactly that (the copy was made with another key, or isn't an age file).

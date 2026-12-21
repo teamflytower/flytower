@@ -8,7 +8,8 @@ import { stat } from 'node:fs/promises'
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
 import { schema, type Db } from '../db'
 import type { Notifier } from '../notify/types'
-import { breathing, decryptStream, encryptStream, plainSize, type BackupKeys } from './encryption'
+import { openStream, sealStream } from './crypto-thread'
+import { breathing, cipherSize, decryptStream, plainSize, type BackupKeys } from './encryption'
 
 export type Target = typeof schema.backupTargets.$inferSelect
 type Backup = typeof schema.backups.$inferSelect
@@ -368,9 +369,8 @@ export class OffsiteService {
       if (row.offsiteEncrypted) {
         // Streamed straight through: the plain archive is never written anywhere else.
         const { publicKey } = await this.keys().ensure()
-        const sealed = await encryptStream(body, publicKey)
-        expected = sealed.size(row.bytes)
-        body = sealed
+        expected = await cipherSize(row.bytes, publicKey)
+        body = await sealStream(body, publicKey)
       }
       body = breathing(body)
       try {
@@ -647,7 +647,7 @@ async function download(
     err instanceof SourceError ? err : identity ? new DecryptError(err) : new SourceError(err)
   if (identity) {
     try {
-      body = await decryptStream(body, identity)
+      body = await openStream(body, identity)
     } catch (err) {
       throw fromStream(err)
     }
