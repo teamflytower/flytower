@@ -74,7 +74,11 @@ function onWorker(
     finished = true
     worker.terminate()
   }
+  // Once the worker has failed or gone, every later pull gets the same error rather than waiting
+  // on a worker that will never answer.
+  let dead: unknown = null
   const fail = (err: unknown) => {
+    dead ??= err
     const w = waiting
     waiting = null
     w?.reject(err)
@@ -101,6 +105,9 @@ function onWorker(
     else if (m.type === 'done') w?.resolve(null)
     else w?.reject(sourceError ?? new Error(m.message))
   }
+  worker.addEventListener('close', () => {
+    if (!finished) fail(sourceError ?? new Error('The encryption worker stopped.'))
+  })
   worker.onerror = (event) => {
     event.preventDefault()
     fail(sourceError ?? new Error(event.message || 'The encryption worker stopped.'))
@@ -112,6 +119,7 @@ function onWorker(
     },
     async pull(controller) {
       try {
+        if (dead) throw dead
         const chunk = await new Promise<Uint8Array | null>((resolve, reject) => {
           waiting = { resolve, reject }
           worker.postMessage({ type: 'pull' })

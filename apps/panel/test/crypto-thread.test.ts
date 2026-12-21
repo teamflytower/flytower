@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Decrypter, Encrypter, generateHybridIdentity, identityToRecipient } from 'age-encryption'
 import {
   openStream,
@@ -89,5 +92,24 @@ describe('encryption off the main thread', () => {
       await openStream(new Blob([new Uint8Array(sealed)]).stream(), identity),
     )
     expect(plain.byteLength).toBe(2 * 1024 * 1024)
+  })
+
+  it('fails, rather than waiting forever, when the worker dies between reads', async () => {
+    // A stand-in worker that answers one pull, then exits.
+    const script = join(mkdtempSync(join(tmpdir(), 'ft-worker-')), 'dies.ts')
+    writeFileSync(
+      script,
+      `self.onmessage = (e) => {
+        if (e.data.type !== 'pull') return
+        self.postMessage({ type: 'data', data: new Uint8Array(4) })
+        setTimeout(() => process.exit(0), 10)
+      }`,
+    )
+    useWorkerScript(script)
+    const reader = (await sealStream(chunks(4), recipient)).getReader()
+    // The stream holds the one chunk it pulled ahead, so nothing is waiting when the worker exits.
+    await Bun.sleep(100)
+    expect((await reader.read()).value?.byteLength).toBe(4)
+    await expect(reader.read()).rejects.toThrow('The encryption worker stopped.')
   })
 })
