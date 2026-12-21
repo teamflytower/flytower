@@ -45,6 +45,7 @@ import { budgetProblem, type MemoryUser } from '../memory'
 
 export const PLAN_TTL_MS = 15 * 60_000
 import { INSTALL_DIR, runInstaller, STAGING } from './install'
+import { probeFits } from '../../shared/probe'
 
 export class SpecError extends JobError {}
 
@@ -553,11 +554,18 @@ export class SpecService {
       game && (game.install || LOADERS[row.loader as LoaderId]?.installer)
         ? (game.install?.launch ?? '-jar server.jar')
         : undefined
+    // The probe, when switching it or the game changes whether it can load.
+    const probeBefore = row.probe && probeFits(row.mcVersion, row.javaMajor)
+    const probeAfter =
+      (s.probe ?? row.probe) &&
+      probeFits(game?.minecraft ?? row.mcVersion, game?.javaMajor ?? row.javaMajor)
+    const probe = probeAfter !== probeBefore ? probeAfter : undefined
     if (
       s.memoryMb !== undefined ||
       s.port !== undefined ||
       javaMajor !== undefined ||
-      launch !== undefined
+      launch !== undefined ||
+      probe !== undefined
     ) {
       await agent('server.configure', {
         name,
@@ -565,6 +573,7 @@ export class SpecService {
         port: s.port,
         javaMajor,
         launch,
+        probe,
       })
     }
     const props = { ...s.properties }
@@ -597,6 +606,7 @@ export class SpecService {
         ...(s.restartWhenUnresponsive !== undefined
           ? { restartWhenUnresponsive: s.restartWhenUnresponsive }
           : {}),
+        ...(s.probe !== undefined ? { probe: s.probe } : {}),
         ...(s.publicPage ? { publicPage: s.publicPage } : {}),
         ...(s.stats ? { stats: s.stats } : {}),
         ...(s.map ? { map: s.map } : {}),

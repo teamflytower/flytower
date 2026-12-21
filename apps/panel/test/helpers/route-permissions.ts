@@ -210,6 +210,8 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'servers/[name]/properties.patch.ts': 'settings.edit',
   'servers/[name]/public-page.patch.ts': 'community.manage',
   'servers/[name]/recovery.patch.ts': 'settings.edit',
+  'servers/[name]/probe.get.ts': 'server.view',
+  'servers/[name]/probe.patch.ts': 'settings.edit',
   'servers/[name]/resources.patch.ts': 'settings.edit',
   'servers/[name]/icon.put.ts': 'settings.edit',
   'servers/[name]/icon.delete.ts': 'settings.edit',

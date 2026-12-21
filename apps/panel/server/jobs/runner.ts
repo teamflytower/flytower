@@ -22,6 +22,7 @@ import {
 } from '../../shared/utils/jobs'
 import { moveBack, moveIn, type ImportSource } from '../imports/move'
 import { runInstaller, STAGING } from '../spec/install'
+import { probeFits } from '../../shared/probe'
 import { parseProperties, setProperties, stringifyProperties, toRecord } from '../properties'
 import { Bus } from './bus'
 import { defaultProperties, EULA, randomPassword, randomSecret } from './properties'
@@ -57,6 +58,7 @@ export interface SpecExtras {
   content?: ServerSpec['content']
   hostname?: string | null
   recovery?: ServerSpec['recovery']
+  probe?: boolean
   publicPage?: ServerSpec['public']
   stats?: ServerSpec['stats']
   map?: ServerSpec['map']
@@ -324,11 +326,18 @@ export class JobRunner {
         })
         for (const k of resolved.install.keep) await rename(join(folder, k), join(dir, k))
         await rm(join(dir, STAGING), { recursive: true, force: true })
-        await agent('server.configure', { name: input.name, launch: resolved.install.launch })
       } else {
         const part = join(dir, 'server.jar.part')
         await downloadVerified(this.deps.fetch, resolved.url, part, resolved.hash)
         await rename(part, join(dir, 'server.jar'))
+      }
+      const probe = (extras.probe ?? true) && probeFits(input.mcVersion, resolved.javaMajor)
+      if (resolved.install || probe) {
+        await agent('server.configure', {
+          name: input.name,
+          ...(resolved.install ? { launch: resolved.install.launch } : {}),
+          ...(probe ? { probe } : {}),
+        })
       }
 
       if (source) {
@@ -400,6 +409,7 @@ export class JobRunner {
           content: extras.content ?? [],
           hostname: extras.hostname ?? null,
           restartWhenUnresponsive: extras.recovery?.restartWhenUnresponsive ?? false,
+          probe: extras.probe ?? true,
           publicPage: extras.publicPage ?? null,
           stats: extras.stats ?? null,
           map: extras.map ?? null,

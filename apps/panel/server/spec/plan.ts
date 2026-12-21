@@ -79,6 +79,8 @@ export interface SettingsChange {
   /** Off-site storage to copy backups to; null for none. */
   offsiteTarget?: number | null
   restartWhenUnresponsive?: boolean
+  /** Whether flytower-probe times every tick. */
+  probe?: boolean
   /** The whole list of scheduled tasks, in order, when it changes. */
   schedules?: TaskSpec[]
   /** The time zone schedules are read in. */
@@ -325,6 +327,17 @@ function planBasics(
       label: 'Restart when not responding',
       from: row.restartWhenUnresponsive ? 'On' : 'Off',
       to: spec.recovery.restartWhenUnresponsive ? 'On' : 'Off',
+    })
+  }
+  if (spec.probe !== undefined && spec.probe !== row.probe) {
+    settings.probe = spec.probe
+    changes.push({
+      area: 'settings',
+      action: 'set',
+      label: 'Tick probe',
+      from: row.probe ? 'On' : 'Off',
+      to: spec.probe ? 'On' : 'Off',
+      note: 'From the next restart',
     })
   }
 }

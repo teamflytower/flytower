@@ -226,6 +226,11 @@ export const verbs = {
          * `-jar server.jar`), or a loader's `@libraries/<path>/unix_args.txt` argument file.
          */
         launch: Launch.optional(),
+        /**
+         * Whether the server loads flytower-probe from its next start. The agent builds the
+         * flag from its own paths, and leaves it off if the release has no probe.
+         */
+        probe: z.boolean().optional(),
       })
       .strict()
       .refine(
@@ -233,7 +238,8 @@ export const verbs = {
           p.memoryMb !== undefined ||
           p.port !== undefined ||
           p.javaMajor !== undefined ||
-          p.launch !== undefined,
+          p.launch !== undefined ||
+          p.probe !== undefined,
         'nothing to change',
       ),
     result: z.object({}),
@@ -414,6 +420,52 @@ export const verbNames = Object.keys(verbs) as Verb[]
  */
 const LogLines = z.array(z.string()).min(1)
 
+/** A time or count the probe reports: never negative, never absurd. */
+const Figure = z.number().min(0).lt(1e9)
+const ShortText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    // eslint-disable-next-line no-control-regex
+    .regex(/^[^\u0000-\u001f\u007f]*$/)
+/** One window's tick figures: ticks, ticks per second, and tick times in milliseconds. */
+const ProbeWindow = z
+  .object({
+    ticks: z.number().int().min(0),
+    tps: Figure,
+    mean: Figure,
+    min: Figure,
+    median: Figure,
+    p95: Figure,
+    p99: Figure,
+    max: Figure,
+  })
+  .strict()
+export const ProbeSummary = z
+  .object({
+    type: z.literal('summary'),
+    probe: ShortText(40),
+    uptime: z.number().int().min(0),
+    /** Each hook: `ok`, `waiting` (its class isn't loaded yet), or why it isn't in place. */
+    hooks: z.record(ShortText(20), ShortText(200)),
+    windows: z.object({ '10s': ProbeWindow, '1m': ProbeWindow, '5m': ProbeWindow }).strict(),
+    worlds: z.array(z.object({ name: ShortText(100), '1m': ProbeWindow }).strict()).max(64),
+    heap: z.object({ usedMb: z.number().int().min(0), maxMb: z.number().int().min(0) }).strict(),
+    /** Collections since the last summary. */
+    gc: z.object({ pauses: z.number().int().min(0), pauseMs: Figure }).strict(),
+  })
+  .strict()
+export const ProbeSpike = z
+  .object({
+    type: z.literal('spike'),
+    ms: Figure,
+    /** How much of the tick was garbage collection pauses. */
+    gcMs: Figure,
+    /** How long ago it ended, in milliseconds. */
+    ago: z.number().int().min(0),
+  })
+  .strict()
+
 export const subscriptions = {
   /**
    * A server's `logs/latest.log`, line by line, through inotify. First the last `seedBytes`
@@ -447,6 +499,17 @@ export const subscriptions = {
     params: z.object({ servers: z.array(ServerName).max(100) }).strict(),
     result: z.object({ states: z.record(z.string(), ServiceStatus) }),
     event: z.object({ server: ServerName, status: ServiceStatus }),
+  },
+  /**
+   * A server's flytower-probe (#421): a summary of its tick times every ten seconds, and each
+   * tick over 100 ms as it happens. The agent listens on a socket only that server's user can
+   * reach; the probe connects whenever the server starts, so one subscription covers every
+   * start. Reports are checked and passed on; nothing comes while the server is stopped.
+   */
+  'probe.follow': {
+    params: z.object({ server: ServerName }).strict(),
+    result: z.object({}),
+    event: z.discriminatedUnion('type', [ProbeSummary, ProbeSpike]),
   },
   /** Counts from 1 to `count`. Only test builds of the Rust agent offer it. */
   'testing.ticks': {

@@ -69,6 +69,8 @@
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","port":25566,"javaMajor":25}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt"}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"-jar quilt-server-launch.jar"}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","probe":true}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"the probe is on or off, never a path","value":{"name":"survival","probe":"/tmp/evil.jar"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"a launch line leaving the folder","value":{"name":"survival","launch":"-jar ../server.jar"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"a launch line adding flags","value":{"name":"survival","launch":"-jar server.jar -javaagent:/tmp/x.jar"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"nothing to change (a refinement, not in schema.json)","value":{"name":"survival"}}

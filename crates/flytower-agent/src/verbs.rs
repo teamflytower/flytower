@@ -193,6 +193,9 @@ pub struct ConfigureParams {
     /// How the server starts after the JVM's flags; see `units::is_launch`.
     #[serde(default)]
     pub launch: Option<String>,
+    /// Whether the server loads flytower-probe from its next start.
+    #[serde(default)]
+    pub probe: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -390,7 +393,8 @@ impl Params {
                     p.memory_mb.is_some()
                         || p.port.is_some()
                         || p.java_major.is_some()
-                        || p.launch.is_some(),
+                        || p.launch.is_some()
+                        || p.probe.is_some(),
                     "nothing to change",
                 )?;
                 Self::ServerConfigure(p)
@@ -831,12 +835,25 @@ pub enum SubParams {
     ServiceEvents(UsageParams),
     /// A server's `logs/latest.log`, line by line, and new crash reports if asked.
     LogFollow(LogFollowParams),
+    /// A server's flytower-probe reports.
+    ProbeFollow(ProbeFollowParams),
     /// Counts to `count`, one event every `interval_ms`. Only test builds start it.
     TestingTicks(TicksParams),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProbeFollowParams {
+    pub server: String,
+}
+
 /// Every subscription verb, in the same order as `subscriptions` in `verbs.ts`.
-pub const SUBSCRIPTIONS: [&str; 3] = ["log.follow", "service.events", "testing.ticks"];
+pub const SUBSCRIPTIONS: [&str; 4] = [
+    "log.follow",
+    "service.events",
+    "probe.follow",
+    "testing.ticks",
+];
 
 impl SubParams {
     /// Checks `params` for the subscription `verb`. `Ok(None)` means it doesn't exist.
@@ -858,6 +875,11 @@ impl SubParams {
                 let p: UsageParams = de(params)?;
                 servers(&p.servers)?;
                 Self::ServiceEvents(p)
+            }
+            "probe.follow" => {
+                let p: ProbeFollowParams = de(params)?;
+                server(&p.server)?;
+                Self::ProbeFollow(p)
             }
             "testing.ticks" => {
                 let p: TicksParams = de(params)?;
@@ -918,7 +940,7 @@ pub struct TickEvent {
 pub fn check_sub_result(verb: &str, result: &Value) -> Result<(), String> {
     match verb {
         "service.events" => de::<ServiceStates>(result).map(drop),
-        "log.follow" | "testing.ticks" => de::<EmptyResult>(result).map(drop),
+        "log.follow" | "probe.follow" | "testing.ticks" => de::<EmptyResult>(result).map(drop),
         _ => Err(format!("unknown subscription {verb}")),
     }
 }
@@ -931,6 +953,7 @@ pub fn check_event(verb: &str, event: &Value) -> Result<(), String> {
     match verb {
         "log.follow" => check_log_event(event),
         "service.events" => de::<ServiceChange>(event).and_then(|c| server(&c.server)),
+        "probe.follow" => crate::probe::check_event(event),
         "testing.ticks" => check(de::<TickEvent>(event)?.n >= 1, "n counts from 1"),
         _ => Err(format!("unknown subscription {verb}")),
     }

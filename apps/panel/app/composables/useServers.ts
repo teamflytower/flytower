@@ -60,6 +60,8 @@ export interface Server {
   hostname: string | null
   createdAt: string
   restartWhenUnresponsive: boolean
+  /** Whether flytower-probe times every tick (from the next start). */
+  probe: boolean
   publicPage: PublicPage
   stats: StatsSettings
   map: MapSettings

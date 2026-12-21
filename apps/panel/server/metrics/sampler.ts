@@ -30,6 +30,11 @@ export interface MetricsDeps {
   names: () => string[]
   /** Runs a console command quietly and returns the reply. */
   rcon: (server: string, command: string) => Promise<string>
+  /**
+   * The server's tick time over the last minute from flytower-probe, in milliseconds, or null
+   * when it has none current; then `tick query` is asked instead.
+   */
+  probeMspt?: (server: string) => number | null
   machine: () => Promise<MachineReading>
   cores?: number
   now?: () => Date
@@ -174,11 +179,12 @@ export class MetricsSampler {
           }
           this.prevServer.set(server, { cpuNs: u.cpuNs, at: nowMs })
         }
+        const probed = this.deps.probeMspt?.(server) ?? null
         const [list, tick] = await Promise.all([
           this.deps.rcon(server, 'list').catch(() => ''),
-          this.deps.rcon(server, 'tick query').catch(() => ''),
+          probed === null ? this.deps.rcon(server, 'tick query').catch(() => '') : '',
         ])
-        const mspt = parseTickQuery(tick)
+        const mspt = probed ?? parseTickQuery(tick)
         answered[server] = list !== '' || tick !== ''
         rows.push({
           server,

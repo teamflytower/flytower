@@ -342,6 +342,12 @@ export const ServerSpec = z
       'What Flytower does when the server gets stuck. Left out, the current settings stay.',
     ),
     schedules: Schedules.optional(),
+    probe: z
+      .boolean()
+      .optional()
+      .describe(
+        'Time every tick with flytower-probe (Minecraft 26.1 and later). On unless set to false; left out, it stays.',
+      ),
     public: PublicPage.optional().describe(
       'The public status page. Left out, the current settings stay.',
     ),
@@ -390,6 +396,7 @@ export function compactSpec(spec: ServerSpec): ServerSpecInput {
   if (Object.keys(spec.properties).length) out.properties = spec.properties
   if (spec.content.length) out.content = spec.content
   if (spec.recovery?.restartWhenUnresponsive) out.recovery = { restartWhenUnresponsive: true }
+  if (spec.probe === false) out.probe = false
   if (spec.timezone && spec.timezone !== 'UTC') out.timezone = spec.timezone
   if (spec.schedules?.length) out.schedules = spec.schedules.map((s) => toItem(toTask(s)))
   const publicPage = spec.public && compactPublicPage(spec.public)
