@@ -6,8 +6,6 @@ import { schema } from '../../db'
 import { buildDiagnostics, type DiagnosticsInput } from '../../feedback/diagnostics'
 import { serverErrors, type RecentError } from '../../feedback/errors'
 import { Scrubber } from '../../feedback/scrub'
-import { getSetting } from '../../settings'
-import { updateChannel } from '../../updates'
 
 const BrowserError = z.object({
   at: z.string().max(40),
@@ -115,7 +113,6 @@ export default defineEventHandler(async (event) => {
       kind: q.kind,
       about: {
         version,
-        channel: updateChannel(getSetting(db, 'update.channel'), version).channel,
         agent: hello ? { kind: hello.kind, version: hello.version } : null,
         os,
         kernel: release(),

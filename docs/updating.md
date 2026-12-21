@@ -21,18 +21,17 @@ The panel is away for a minute or so. **Go back to** the previous version is off
 
 One update runs at a time: while one is downloading or switching, another update, a **Go back to** or a clean-up of old releases is refused until it's done. The system helper only installs releases newer than the one running. To go back, use **Go back to**, which offers the releases still on the machine.
 
-## Stable or Beta
+## Version numbers
 
-The **Update channel** on the same card chooses what you're offered:
+From 2026.12.1, releases are named by year, month and a count of that month's releases: `2027.1.3` is the third release of January 2027. **System**, **Updates** shows the date beside it ("Flytower 2027.1.3, released 12 January 2027"), so the last number is never mistaken for a day.
 
-- **Stable** (the default): finished releases only.
-- **Beta**: betas too, such as `1.1.0-beta.1`, so you can try new features before they're released. They're signed and tested like any release, but may have rough edges. Take a backup of anything you care about first.
+Releases before that were numbered `1.4.3` and so on. Every comparison treats `2026.12.1` as newer than any of them, so a 1.x box is offered it like any other update. There was no 1.6.0: the 1.6.0 betas became 2026.12.1.
 
-Changing the channel doesn't install anything, and shows up in **Activity**. A beta is marked **Beta** when it's offered.
+A higher number doesn't mean anything has broken. When a release needs you to do something first, its notes lead with **Before you update**, and the panel shows those notes for every release you're skipping before it updates.
 
-Choosing Stable again while you're running a beta doesn't take you backwards: you're offered the next stable release that's newer than your beta (`1.1.0` comes after `1.1.0-beta.3`). To leave a beta sooner, **Go back to** the version you had before.
+## The Beta channel has ended
 
-If you install a beta with the installer and never choose a channel, Flytower assumes Beta.
+Every release now goes straight to everyone, so there are no more betas and no channel to choose. A box that was on Beta is offered each release like any other. To try what's coming before it's released, use [Nightly](#experiments-and-nightly).
 
 ## Experiments and Nightly
 
@@ -42,7 +41,7 @@ Switched on, it lists the open pull requests labelled `experiment` that have a t
 
 **Your data while you try one.** A test build can change the database in ways a release never will (its changes may ship differently, or not at all). So before the first one, Flytower copies the panel's database (people, roles, settings, schedules and the rest) into `/var/lib/flytower-agent/experiment`, which only root can read. Then:
 
-- **Back to Beta** (or Stable, whichever channel you were on) installs the newest release on that channel and puts the copy back. **Anything changed while trying it is lost**, and the panel says so before you switch.
+- **Back to Stable** installs the newest release and puts the copy back. **Anything changed while trying it is lost**, and the panel says so before you switch.
 - Trying a different pull request, or moving between a pull request and Nightly, puts the copy back first too, so each starts from the release's data.
 - A newer nightly while on Nightly keeps your data, like an ordinary update, as long as every database change the last one made is still in it unchanged. When one was dropped (say a pull request was left out tonight), it starts from the copy instead.
 
@@ -58,7 +57,7 @@ Trying a build and switching Experiments on or off show up in **Activity**. Goin
 
 From 1.2 to 1.4 there was a **Native** channel, with test builds of Flytower's Rust system helper numbered after the release they went with (`1.4.3-native.1` went with 1.4.3). Since 1.5.0 every release has the Rust helper, so there are no more native builds, and the channel and the installer's `--native` are gone.
 
-A box that was on the Native channel is offered the releases of the channel its version belongs to: Stable for `1.4.3-native.1`, Beta for `1.4.0-beta.2.native.1`. **System, Updates** says so until you choose a channel.
+A box that was on the Native channel is offered each new release, like every other box.
 
 From 1.5.0, the system helper and the updater are Rust only. The Bun versions, which 1.4 kept as a fallback, are gone. If an update's helper won't start, the update fails its health check and rolls back to the version you had, as any failed update does. 1.4 let you choose Bun with `/etc/flytower/agent`; 1.5.0 ignores that file, and you can delete it.
 
@@ -68,14 +67,14 @@ Each release's `SHA256SUMS` is signed with Flytower's Ed25519 release key. The i
 
 ## Re-running the installer
 
-Running the installer again keeps your data, settings and app secret. On a box that already has Flytower it also keeps the installed version, so a beta or test box stays as it is. Use it if the panel won't start at all, or for a new setup token:
+Running the installer again keeps your data, settings and app secret. On a box that already has Flytower it also keeps the installed version, so a test box stays as it is. Use it if the panel won't start at all, or for a new setup token:
 
 ```sh
 curl -fsSL https://github.com/teamflytower/flytower/releases/latest/download/install.sh \
   | sudo bash -s -- --domain panel.example.com
 ```
 
-To change version with it, add `--version <x.y.z>`, `--version latest` (the newest stable release), or `--beta`. Installs from before 0.5.0, which had no updater, upgrade this way with `--version latest`. If the version you pick is older than the one installed, the installer saves a copy of the panel's database in `/var/lib/flytower-agent/db-backups/` before switching, since older code may not understand newer data.
+To change version with it, add `--version <version>`, such as `--version 2026.12.1`, or `--version latest` for the newest release. `--beta` now does the same as leaving it out. Installs from before 0.5.0, which had no updater, upgrade this way with `--version latest`. If the version you pick is older than the one installed, the installer saves a copy of the panel's database in `/var/lib/flytower-agent/db-backups/` before switching, since older code may not understand newer data.
 
 Every release is tested upgrading from each earlier one, including the database, before it's published.
 
@@ -89,7 +88,7 @@ Flytower looks for updates in the background, so you don't have to remember to p
 
 | What                     | Where it shows                                                                  | Compared with                                                                               |
 | ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Flytower                 | A count on **System** in the sidebar and on **Updates**; a banner on **System** | The newest release on your [update channel](#stable-or-beta)                                |
+| Flytower                 | A count on **System** in the sidebar and on **Updates**; a banner on **System** | The newest release                                                                          |
 | Mods, plugins, datapacks | A count on the server's card and on its **Content** tab                         | Newer builds for the server's Minecraft version, the same as the Content tab                |
 | Minecraft                | A note on the **Content** tab                                                   | The newest release the loader supports, and whether everything installed has a build for it |
 | Java                     | **System**, **Updates**, under **Java**                                         | Adoptium's newest Temurin build for the same Java version                                   |
@@ -115,11 +114,11 @@ Updating never stops a server:
 3. Each server switches the next time it starts, however that happens: from the panel, a schedule, Discord or an automatic restart after a crash. Its **Activity** records the switch, like "survival started on Java 21.0.6+7 (was 21.0.5+11)".
 4. Once no server runs an old build or is set to use it, Flytower removes it.
 
-Builds installed before 1.6 live in folders like `temurin-21` and are updated and removed the same way.
+Builds installed before 2026.12.1 live in folders like `temurin-21` and are updated and removed the same way.
 
-## Publishing a beta
+## Publishing a release
 
-For maintainers: run the **Release** workflow with a version like `1.1.0-beta.1`. Any version with a `-suffix` is published as a GitHub pre-release, which only Beta installs are offered. Number betas `beta.1`, `beta.2` and so on; `beta.10` correctly comes after `beta.9`.
+For maintainers: every merge to `main` is a release. The **Release** workflow works out the next number from the existing tags (`2027.1.3` after `2027.1.2`, `2027.2.1` in a new month, by the UTC date the run starts) and waits at **sign** for approval. Releases are always full releases, never pre-releases.
 
 ## Offering an experiment
 

@@ -1,13 +1,12 @@
 /** Finding newer Flytower releases on GitHub. Installing them is the agent's job. */
 import { compareVersions } from '@flytower/protocol'
-import type { UpdateChannel } from './settings'
 
 export interface Release {
   version: string
   notes: string
   url: string
   publishedAt: string
-  /** A beta: marked as a pre-release on GitHub, or a version like 1.1.0-beta.1. */
+  /** A pre-release on GitHub, or a version like 1.1.0-beta.1: from before the Beta channel ended. */
   prerelease: boolean
 }
 
@@ -81,31 +80,13 @@ export function releasesFrom(body: GitHubRelease[]): Release[] {
   )
 }
 
-/** Releases offered on a channel. Stable skips betas; Beta offers both. */
-export function onChannel(releases: Release[], channel: UpdateChannel): Release[] {
-  if (channel === 'beta') return releases
+/**
+ * Releases offered as updates. Every release goes straight to Stable now, so the Beta channel
+ * has ended; the betas from before it (pre-releases) are never offered. A box still on a beta
+ * is offered the next stable release, which is newer: 2026.12.1 is newer than any 1.x.
+ */
+export function offered(releases: Release[]): Release[] {
   return releases.filter((r) => !r.prerelease)
-}
-
-/**
- * The channel to use when nobody has chosen one: Beta if this install is already running a
- * beta (someone chose to install it), otherwise Stable. A native build counts as the release
- * it went with.
- */
-export function defaultChannel(current: string): UpdateChannel {
-  return isPre(releaseOf(current)) ? 'beta' : 'stable'
-}
-
-/**
- * The chosen channel, or the default. `retired` is set while the choice is still the Native
- * channel from before 1.5.0, so the System page can say it ended and what replaced it.
- */
-export function updateChannel(
-  chosen: UpdateChannel | 'native' | undefined,
-  current: string,
-): { channel: UpdateChannel; retired: boolean } {
-  if (chosen === 'native') return { channel: defaultChannel(current), retired: true }
-  return { channel: chosen ?? defaultChannel(current), retired: false }
 }
 
 let cache: { at: number; raw: GitHubRelease[] } | null = null
@@ -118,10 +99,17 @@ export async function cachedReleases(force = false, maxAgeMs = 60 * 60_000) {
   return cache.raw
 }
 
-/** The newest release on a channel, with GitHub checked at most hourly. */
-export async function newestRelease(
-  channel: UpdateChannel,
-  force = false,
-): Promise<Release | null> {
-  return onChannel(releasesFrom(await cachedReleases(force)), channel)[0] ?? null
+/** The newest release, with GitHub checked at most hourly. */
+export async function newestRelease(force = false): Promise<Release | null> {
+  return offered(releasesFrom(await cachedReleases(force)))[0] ?? null
+}
+
+/** When `version` was released, from GitHub's list; null for a test build or an unknown one. */
+export function releasedIn(body: GitHubRelease[], version: string): string | null {
+  return releasesFrom(body).find((r) => r.version === version)?.publishedAt ?? null
+}
+
+/** When a version was released, with GitHub checked at most hourly. */
+export async function releasedAt(version: string, force = false): Promise<string | null> {
+  return releasedIn(await cachedReleases(force), version)
 }

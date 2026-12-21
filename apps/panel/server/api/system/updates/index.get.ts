@@ -1,22 +1,22 @@
 import { z } from 'zod'
-import { getSetting } from '../../../settings'
-import { updateChannel } from '../../../updates'
+import { releasedAt } from '../../../updates'
 
 const Query = z.object({ check: z.stringbool().default(false) })
 
 /**
- * What's running, what's installed, what's newer on the chosen channel (or, on a nightly, the
- * newest nightly), and how the last update went.
+ * What's running and when it was released, what's installed, what's newer (or, on a nightly,
+ * the newest nightly), and how the last update went.
  */
 export default defineEventHandler(async (event) => {
   await requirePermission(event, 'system.updates')
   const { check } = await getValidatedQuery(event, Query.parse)
   const { status, current, experiment } = await updateStatus()
-  const { channel, retired } = updateChannel(getSetting(useDb(), 'update.channel'), current)
   let latest = null
+  let released: string | null = null
   let checkError: string | null = null
   try {
-    latest = await offeredUpdate(current, experiment, channel, check)
+    latest = await offeredUpdate(current, experiment, check)
+    released = await releasedAt(current)
     // Keep the System badge in step with what this page shows.
     useUpdates().store('flytower', '*', {
       current,
@@ -31,9 +31,8 @@ export default defineEventHandler(async (event) => {
   }
   return {
     current,
-    channel,
-    /** Still on the Native channel, which ended in 1.5.0: say so until someone chooses again. */
-    nativeRetired: retired,
+    /** When the running version was released; null for a test build. */
+    releasedAt: released,
     installed: status?.releases ?? [],
     last: status?.last ?? null,
     latest,

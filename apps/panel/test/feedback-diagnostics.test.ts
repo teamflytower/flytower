@@ -22,7 +22,6 @@ import { createHarness, setGlobals, type Harness, type TestSession } from './hel
 const input = (over: Partial<DiagnosticsInput> = {}): DiagnosticsInput => ({
   about: {
     version: '1.6.0-beta.2',
-    channel: 'beta',
     agent: { kind: 'rust', version: '1.6.0-beta.2' },
     os: 'Debian GNU/Linux 13 (trixie)',
     kernel: '6.12.0',
@@ -53,7 +52,7 @@ describe('buildDiagnostics', () => {
       ['logs', 'Panel and agent log', false],
     ])
     expect(d.scrubbedAt).toBe('2026-12-20T10:00:00.000Z')
-    expect(section(d, 'about').text).toContain('Flytower: 1.6.0-beta.2\nUpdate channel: beta')
+    expect(section(d, 'about').text).toContain('Flytower: 1.6.0-beta.2\nAgent: 1.6.0-beta.2 (rust)')
     expect(section(d, 'about').text).toContain('CPU: x64, 4 cores\nMemory: 8 GB')
   })
 
