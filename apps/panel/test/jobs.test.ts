@@ -331,7 +331,7 @@ describe('content in the create job', () => {
     })
     bus.subscribe(`job:${jobId}`, (e) => seen.push(e as JobEvent))
     expect(await done).toMatchObject({ state: 'succeeded' })
-    expect(order).toEqual(['install survival after runtime.install,server.create'])
+    expect(order).toEqual(['install survival after runtime.install,server.create,server.configure'])
     expect(
       seen.some((e) => e.step === 'Installing content' && e.message === 'Lithium (1 of 1)'),
     ).toBe(true)

@@ -1561,6 +1561,9 @@ describe('create preview', () => {
     vanilla: fakeLoader('vanilla'),
     fabric: fakeLoader('fabric'),
     paper: fakeLoader('paper'),
+    quilt: fakeLoader('quilt'),
+    neoforge: fakeLoader('neoforge'),
+    purpur: fakeLoader('purpur'),
   }
   const deps = (over: Partial<Parameters<typeof previewCreate>[1]> = {}) => ({
     loaders,
