@@ -10,6 +10,7 @@ import {
   isChangeset,
   nextVersion,
   noteText,
+  worthReleasing,
   parseChangeset,
   protocolVersion,
 } from './changeset'
@@ -197,15 +198,27 @@ describe('the pull request check', () => {
 })
 
 describe('the next version', () => {
-  it('continues a beta line', () => {
-    expect(nextVersion('v1.6.0-beta.1', ['feature'], false)).toBe('1.6.0-beta.2')
-    expect(nextVersion('v1.6.0-beta.3', [], true)).toBe('1.6.0')
+  const dec = new Date('2026-12-21T12:00:00Z')
+
+  it('starts each month at 1', () => {
+    expect(nextVersion(['v1.4.3', 'v1.6.0-beta.3'], dec)).toBe('2026.12.1')
+    expect(nextVersion(['v2026.12.4'], new Date('2027-01-01T00:00:00Z'))).toBe('2027.1.1')
   })
 
-  it('bumps minor for features and breaking changes, patch otherwise', () => {
-    expect(nextVersion('v1.6.0', ['fix', 'feature'], true)).toBe('1.7.0')
-    expect(nextVersion('v1.6.0', ['breaking'], false)).toBe('1.7.0-beta.1')
-    expect(nextVersion('v1.6.0', ['fix', 'internal'], true)).toBe('1.6.1')
+  it("counts that month's releases only", () => {
+    const tags = ['v2026.12.1', 'v2026.12.2', 'v2026.11.7', 'v2026.12.3-nightly.1', 'v2026.120.1']
+    expect(nextVersion(tags, dec)).toBe('2026.12.3')
+    expect(nextVersion(['v2026.12.9', 'v2026.12.10'], dec)).toBe('2026.12.11')
+  })
+
+  it('uses the month in UTC', () => {
+    expect(nextVersion([], new Date('2026-12-31T23:30:00-02:00'))).toBe('2027.1.1')
+  })
+
+  it('releases only when something people notice changed', () => {
+    expect(worthReleasing([])).toBe(false)
+    expect(worthReleasing(['internal', 'internal'])).toBe(false)
+    expect(worthReleasing(['internal', 'fix'])).toBe(true)
   })
 })
 
@@ -248,6 +261,65 @@ describe('release notes from changesets', () => {
     expect(next).toContain('- **agent:** Restarts work again.')
     expect(next).not.toContain('Maps load faster.')
     expect(next).not.toContain('before changesets')
+  })
+
+  it('leads with Before you update, and writes CHANGES.json', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
+    const script = join(import.meta.dir, 'release-notes.ts')
+    const git = (...args: string[]) =>
+      $`git -c user.name=T -c user.email=t@example.com ${args}`.cwd(dir).quiet()
+    const commit = async (message: string, files: Record<string, string>) => {
+      for (const [path, text] of Object.entries(files)) await Bun.write(join(dir, path), text)
+      await git('add', '-A')
+      await git('commit', '-qm', message)
+    }
+
+    await git('init', '-q', '-b', 'main')
+    await commit('ci: adopt changesets', { '.changeset/README.md': 'Notes go here.' })
+    await git('tag', 'v2026.12.1')
+    await commit('feat: two notes', {
+      '.changeset/maps.md': note('type: feature\narea: panel\nissue: 12', 'Maps load faster.'),
+      '.changeset/java.md': note(
+        'type: breaking\narea: agent',
+        'Needs Java 25.\n\nTo update: update Java first.',
+      ),
+      '.github/release-notes/2026.12.2.md': 'A summary.',
+    })
+    await git('tag', 'v2026.12.2')
+
+    const notes = await $`bun ${script} v2026.12.2 --json ${join(dir, 'CHANGES.json')}`
+      .cwd(dir)
+      .quiet()
+      .text()
+    const at = (text: string) => notes.indexOf(text)
+    expect(at('### Before you update')).toBe(0)
+    expect(at('Needs Java 25.')).toBeLessThan(at('A summary.'))
+    expect(at('A summary.')).toBeLessThan(at('### Features'))
+
+    const changes = await Bun.file(join(dir, 'CHANGES.json')).json()
+    expect(changes).toEqual({
+      version: '2026.12.2',
+      previous: '2026.12.1',
+      changes: expect.arrayContaining([
+        {
+          type: 'breaking',
+          area: 'agent',
+          text: 'Needs Java 25.',
+          upgrade: 'update Java first.',
+          issues: [],
+          pr: null,
+        },
+        {
+          type: 'feature',
+          area: 'panel',
+          text: 'Maps load faster.',
+          upgrade: null,
+          issues: [12],
+          pr: null,
+        },
+      ]),
+    })
+    expect(changes.changes).toHaveLength(2)
   })
 
   it('counts work merged while changesets were being adopted, and lists later work once', async () => {

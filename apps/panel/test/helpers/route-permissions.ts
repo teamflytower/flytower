@@ -124,7 +124,6 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'system/router.post.ts': 'system.network',
   'system/ssh.get.ts': 'system.ssh',
   'system/ssh.post.ts': 'system.ssh',
-  'system/updates/channel.put.ts': 'system.updates',
   'system/experiments/index.get.ts': 'system.updates',
   'system/experiments/index.put.ts': 'system.updates',
   'system/experiments/try.post.ts': 'system.updates',

@@ -1,9 +1,10 @@
 # Release summaries
 
 Write `<version>.md` here (for example `1.1.0.md`) before releasing a stable version, and
-for a beta when it needs an introduction. The release workflow puts it at the top of the
-release notes, above the list of changes built from the changesets in `.changeset/` (see
-[its README](../../.changeset/README.md)).
+for a beta when it needs an introduction. The release workflow puts it near the top of the
+release notes: after **Before you update** (the breaking changes, when there are any) and
+above the rest of the list built from the changesets in `.changeset/` (see
+[its README](../../.changeset/README.md)). Don't repeat the breaking notes in it.
 
 Keep every summary the same shape, so releases read alike:
 
@@ -17,7 +18,9 @@ The panel shows release notes with a small Markdown reader, so stick to paragrap
 **bold**, `code` and links.
 
 The list comes from the changesets added since the previous release, grouped into
-**Breaking changes**, **Features**, **Fixes** and **Performance**. Work merged before the
+**Before you update**, **Features**, **Fixes** and **Performance**. Each release also ships
+them as `CHANGES.json`, signed with the archives, which the panel reads to show breaking
+notes before an update. Work merged before the
 first changeset (December 2026) is still listed from its Conventional Commit messages, so
 keep merging pull requests with a merge commit and `feat:`, `fix:` (and so on) messages.
 

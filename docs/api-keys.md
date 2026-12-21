@@ -1,7 +1,7 @@
 ---
 section: Looking after the machine
 order: 24
-since: '1.6.0'
+since: '2026.12.1'
 panelRoute:
   - '/access/service-accounts'
 ---

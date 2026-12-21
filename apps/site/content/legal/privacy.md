@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: What personal data the Flytower website collects, why, who it is shared with, and the rights you have over it.
-lastUpdated: '2026-12-20'
+lastUpdated: '2026-12-21'
 ---
 
 This policy explains what personal data is collected when you use the Flytower website at
@@ -211,7 +211,7 @@ business records.
 
 ### When you send feedback from the panel
 
-From Flytower 1.6.0, the panel has a form for reporting a problem or suggesting a feature, described in
+From Flytower 2026.12.1, the panel has a form for reporting a problem or suggesting a feature, described in
 [Reporting a problem](/docs/reporting). You choose where each report goes. If you open it on GitHub, it becomes a public issue that you submit yourself, and GitHub's
 terms apply (see Community spaces). If you choose **Send to Flytower**, the panel sends that one report
 to us, privately, and nothing else. Sending feedback does not switch telemetry on.
@@ -230,7 +230,7 @@ we leave out your email address and screenshots when we do. To stop abuse we cou
 
 ### When you switch on telemetry
 
-Telemetry arrives in a Flytower release after 1.6.0, and is off by default. Only the owner of a panel can switch it on, under
+Telemetry arrives in a Flytower release after 2026.12.1, and is off by default. Only the owner of a panel can switch it on, under
 System, Settings, Telemetry, and they can switch it off at any time. There are two separate switches:
 
 - **Usage statistics:** once a day, the Flytower version and update channel, the operating system,
