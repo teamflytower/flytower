@@ -91,8 +91,9 @@ const loaderLine = computed(() => {
   const p = preview.value
   if (!p) return ''
   const name = LOADERS[p.loader].label
+  const what = p.loader === 'paper' ? 'build' : 'loader'
   return p.loaderVersion
-    ? `${name} ${p.minecraft}, loader ${p.loaderVersion}`
+    ? `${name} ${p.minecraft}, ${what} ${p.loaderVersion}`
     : `${name} ${p.minecraft}`
 })
 </script>
@@ -155,7 +156,7 @@ const loaderLine = computed(() => {
           <UIcon name="i-lucide-package" class="size-4 shrink-0 text-muted" />
           <span class="min-w-0 flex-1">
             <span class="font-medium">{{ c.title }}</span>
-            <span class="text-muted"> {{ c.versionNumber }}</span>
+            <span class="ml-1.5 text-muted">{{ c.versionNumber }}</span>
             <span v-if="c.requiredBy.length" class="block text-xs text-dimmed">
               For {{ c.requiredBy.join(', ') }}
             </span>
