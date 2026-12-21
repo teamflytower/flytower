@@ -91,6 +91,9 @@ function fakeModrinth(): ModrinthPack & { calls: string[] } {
   const calls: string[] = []
   return {
     calls,
+    byHashes: async () => new Map(),
+    searchModpacks: async () => [],
+    modpackVersions: async () => [],
     async projects(ids) {
       calls.push(`projects ${ids.join(',')}`)
       return ids.map(bySlug).filter((p): p is PackProject => !!p)

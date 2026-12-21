@@ -59,6 +59,14 @@ Starter mods and plugins come from Modrinth, at their newest versions for the Mi
 
 To start new servers like one you already have, open its **Settings**, **Maintenance**, and choose **Save as starter**. It keeps the loader, Minecraft version, memory, settings and content, but not the world, name, port or address. Your starters are listed first, under **Yours**; each card's menu can rename it, download it as YAML or delete it. **Add from file** takes a starter downloaded from another Flytower.
 
+## Modpacks
+
+**Modpack** on the Start page searches Modrinth for Fabric, Quilt and NeoForge packs a server can run, or takes a `.mrpack` file you upload. The pack sets the Minecraft version and the loader with its version. Forge packs aren't supported.
+
+- Every mod and datapack is matched to Modrinth by its checksum and pinned to that exact version. Mods Modrinth doesn't know, and client-only ones such as Sodium, are left out; **Left out** lists them.
+- Mods the pack marks optional are switched on; turn off any you don't want.
+- The pack's config files (its `overrides` and `server-overrides` folders) are copied in before the first start. Code in them (`.jar` files and the like) never is, and nor is `server.properties`.
+
 ## Other ways to start
 
 - **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Quilt, NeoForge, Paper, Spigot and Purpur servers are recognised. Spigot comes in as Paper, which reads the same worlds and plugins. Forge servers aren't supported. `server.properties`, the whitelist, ops and bans come across.

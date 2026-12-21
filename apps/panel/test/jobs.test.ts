@@ -360,6 +360,22 @@ describe('content in the create job', () => {
   })
 })
 
+describe('pack files in the create job', () => {
+  it('copies them in before the first start and fixes their owner', async () => {
+    const pack = mkdtempSync(join(tmpdir(), 'ft-pack-'))
+    mkdirSync(join(pack, 'config'), { recursive: true })
+    writeFileSync(join(pack, 'config', 'lithium.properties'), 'mixin.ai=false\n')
+    const { root, calls, runner } = setup()
+    const final = await runner.createServer(input, undefined, { files: pack }).done
+    expect(final).toMatchObject({ state: 'succeeded' })
+    expect(await readFile(join(root, 'config', 'lithium.properties'), 'utf8')).toBe(
+      'mixin.ai=false\n',
+    )
+    const verbs = calls.map((c) => c[0])
+    expect(verbs.indexOf('server.permissions')).toBeLessThan(verbs.indexOf('service.start'))
+  })
+})
+
 describe('helpers', () => {
   it('lowestFree skips used ports', () => {
     expect(lowestFree(25565, new Set([25565, 25566, 25568]))).toBe(25567)

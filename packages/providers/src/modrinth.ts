@@ -366,6 +366,9 @@ export function modrinthProvider(
           )
         }
         if (!v.game_versions.includes(target.minecraft)) {
+          // Minecraft still loads a datapack made for another version, and packs often
+          // pin ones whose tags lag behind, so that's only a warning. A mod would crash.
+          if (kind === 'datapack') return { ...toResolved(p, v, kind), otherMinecraft: true }
           throw new ProviderError(
             `${p.title} ${v.version_number} isn't made for Minecraft ${target.minecraft}.`,
           )
