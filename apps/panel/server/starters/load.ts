@@ -4,6 +4,7 @@
  */
 import {
   resolveAll,
+  SourceDown,
   type ContentProvider,
   type LoaderProvider,
   type VanillaTweaksProvider,
@@ -98,6 +99,8 @@ export async function starterVersion(
       hangar: deps.hangar,
       vanillatweaks: deps.vanillatweaks,
     })
+    // An outage isn't a missing version: say so rather than walking on to older releases.
+    if (set.unavailable) throw new SourceDown(set.unavailable)
     if (!set.problems.length) return { minecraft, newest }
   }
   return { minecraft: null, newest }

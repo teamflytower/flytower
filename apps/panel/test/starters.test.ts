@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ProviderError,
+  SourceDown,
   type ContentProvider,
   type LoaderProvider,
   type ResolvedContent,
@@ -106,6 +107,22 @@ describe('starter Minecraft version', () => {
       minecraft: '26.3',
       newest: '26.4',
     })
+  })
+
+  it('stops at the first release when Modrinth is down, rather than walking on', async () => {
+    const tried: string[] = []
+    const down = {
+      id: 'modrinth',
+      name: 'Modrinth',
+      async resolve(_ref: unknown, target: { minecraft: string }) {
+        tried.push(target.minecraft)
+        throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
+      },
+    } as unknown as ContentProvider
+    await expect(starterVersion(starter(['lithium']), { loader, modrinth: down })).rejects.toThrow(
+      "Couldn't reach Modrinth",
+    )
+    expect(tried).toEqual(['26.4'])
   })
 
   it('is null when nothing recent runs it all', async () => {

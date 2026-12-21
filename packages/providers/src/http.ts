@@ -1,4 +1,4 @@
-import { ProviderError, type Fetch } from './types.ts'
+import { ProviderError, SourceDown, type Fetch } from './types.ts'
 
 export const USER_AGENT = 'flytower (+https://github.com/teamflytower/flytower)'
 
@@ -11,10 +11,10 @@ export async function getJson<T>(fetchImpl: Fetch, url: string, source: string):
       signal: AbortSignal.timeout(20_000),
     })
   } catch {
-    throw new ProviderError(`Couldn't reach ${source}. Check the server's internet connection.`)
+    throw new SourceDown(`Couldn't reach ${source}. Check the server's internet connection.`)
   }
   if (res.status === 404) throw new ProviderError(`${source} doesn't know about that version.`)
-  if (!res.ok) throw new ProviderError(`${source} answered ${res.status}. Try again in a minute.`)
+  if (!res.ok) throw new SourceDown(`${source} answered ${res.status}. Try again in a minute.`)
   return (await res.json()) as T
 }
 

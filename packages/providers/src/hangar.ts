@@ -12,7 +12,7 @@ import type {
   ContentVersion,
   ResolvedContent,
 } from './content.ts'
-import { ProviderError, type Fetch } from './types.ts'
+import { ProviderError, SourceDown, type Fetch } from './types.ts'
 
 const API = 'https://hangar.papermc.io/api/v1'
 const PLATFORM = 'PAPER'
@@ -78,11 +78,11 @@ export function hangarProvider(
           signal: AbortSignal.timeout(20_000),
         })
       } catch {
-        throw new ProviderError("Couldn't reach Hangar. Check the server's internet connection.")
+        throw new SourceDown("Couldn't reach Hangar. Check the server's internet connection.")
       }
       if (res.status === 404) return null
-      if (res.status === 429) throw new ProviderError('Hangar is busy. Try again in a minute.')
-      if (!res.ok) throw new ProviderError(`Hangar answered ${res.status}. Try again in a minute.`)
+      if (res.status === 429) throw new SourceDown('Hangar is busy. Try again in a minute.')
+      if (!res.ok) throw new SourceDown(`Hangar answered ${res.status}. Try again in a minute.`)
       return res.json()
     }) as Promise<T | null>
   }
