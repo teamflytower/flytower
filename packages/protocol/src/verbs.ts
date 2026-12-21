@@ -3,6 +3,14 @@ import { ServerName } from './names.ts'
 
 const Port = z.number().int().min(1024).max(65535)
 
+/** A plain file or folder name: no leading dot or hyphen, nothing the shell would expand. */
+const SEGMENT = '[A-Za-z0-9_+][A-Za-z0-9._+-]*'
+/** A server's start line after the JVM's flags; the agent checks it the same way. */
+const Launch = z
+  .string()
+  .max(200)
+  .regex(new RegExp(`^(-jar ${SEGMENT}\\.jar|@libraries/(${SEGMENT}/)+unix_args\\.txt)$`))
+
 /**
  * Every operation the agent will perform. The agent refuses anything not listed here,
  * so this list is the whole of the panel's root access.
@@ -202,10 +210,19 @@ export const verbs = {
         port: Port.optional(),
         /** Switches the server to another installed Java (runtime.install first). */
         javaMajor: z.number().int().min(8).max(99).optional(),
+        /**
+         * How the server starts after the JVM's flags: `-jar <file>.jar` (the default is
+         * `-jar server.jar`), or a loader's `@libraries/<path>/unix_args.txt` argument file.
+         */
+        launch: Launch.optional(),
       })
       .strict()
       .refine(
-        (p) => p.memoryMb !== undefined || p.port !== undefined || p.javaMajor !== undefined,
+        (p) =>
+          p.memoryMb !== undefined ||
+          p.port !== undefined ||
+          p.javaMajor !== undefined ||
+          p.launch !== undefined,
         'nothing to change',
       ),
     result: z.object({}),

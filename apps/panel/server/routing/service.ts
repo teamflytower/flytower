@@ -5,6 +5,7 @@
  * something changes, so the two can't drift apart.
  */
 import { eq } from 'drizzle-orm'
+import { LOADERS } from '@flytower/providers'
 import type { RouterParams, RouterResult } from '@flytower/protocol/client'
 import type { RouterMessages, RouterVerb } from '@flytower/protocol'
 import { schema, type Db } from '../db'
@@ -189,7 +190,7 @@ export class Routing {
    */
   private async prepare(s: { name: string; loader: Loader }, routed: boolean) {
     const dir = this.deps.serverDir(s.name)
-    const mod = s.loader === 'fabric' ? await this.deps.mod() : null
+    const mod = LOADERS[s.loader].proxy === 'mod' ? await this.deps.mod() : null
     try {
       await prepareServer(dir, s.loader, routed, mod)
     } catch (err) {

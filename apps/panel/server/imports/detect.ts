@@ -4,6 +4,7 @@
  */
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { LoaderId } from '@flytower/providers'
 import { parseProperties, toRecord } from '../properties'
 import { MAX_BYTES as MAX_NBT_BYTES, readNbt, worldVersion } from './nbt'
 
@@ -11,7 +12,7 @@ export interface Detected {
   /** Path of the server or world inside the staging folder. */
   root: string
   kind: 'server' | 'world'
-  loader: 'vanilla' | 'fabric' | 'paper'
+  loader: LoaderId
   loaderVersion: string | null
   mcVersion: string | null
   /** The world folder's name inside a server (level-name). */

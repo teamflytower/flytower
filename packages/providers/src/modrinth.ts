@@ -11,6 +11,7 @@ import type {
   ResolvedContent,
 } from './content.ts'
 import { ACCEPTS } from './content.ts'
+import { LOADERS, PLUGIN_LOADERS } from './loaders.ts'
 import { ProviderError, type Fetch } from './types.ts'
 
 const API = 'https://api.modrinth.com/v2'
@@ -64,8 +65,12 @@ interface Version {
 const CHANNEL_RANK = { release: 0, beta: 1, alpha: 2 } as const
 
 /** Loaders to ask Modrinth for. Datapacks are their own "loader" there. */
-export const loadersFor = (kind: ContentKind, target: Pick<ContentTarget, 'loader'>) =>
-  kind === 'datapack' ? ['datapack'] : kind === 'plugin' ? PLUGIN_LOADERS : [target.loader]
+export const loadersFor = (kind: ContentKind, target: Pick<ContentTarget, 'loader'>): string[] =>
+  kind === 'datapack'
+    ? ['datapack']
+    : kind === 'plugin'
+      ? [...PLUGIN_LOADERS]
+      : [...LOADERS[target.loader].modrinth]
 
 /** Most hashes sent in one bulk update request. */
 const HASHES_PER_REQUEST = 500
@@ -76,9 +81,6 @@ const chunks = <T>(list: T[], size: number) =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
     list.slice(i * size, (i + 1) * size),
   )
-
-/** Plugin platforms whose plugins run on Paper. */
-export const PLUGIN_LOADERS = ['paper', 'bukkit', 'spigot', 'purpur']
 
 /** Newest release first, then betas, then alphas. */
 export function rankVersions<T extends { version_type: string; date_published: string }>(
@@ -140,10 +142,11 @@ export function modrinthProvider(
     const modish = p.project_type === 'mod' || p.project_type === 'plugin'
     if (
       p.project_type === 'mod' &&
-      p.loaders.some((l) => l !== 'datapack' && !PLUGIN_LOADERS.includes(l))
+      p.loaders.some((l) => l !== 'datapack' && !(PLUGIN_LOADERS as readonly string[]).includes(l))
     )
       can.push('mod')
-    if (modish && p.loaders.some((l) => PLUGIN_LOADERS.includes(l))) can.push('plugin')
+    if (modish && p.loaders.some((l) => (PLUGIN_LOADERS as readonly string[]).includes(l)))
+      can.push('plugin')
     if (p.project_type === 'datapack' || p.loaders.includes('datapack')) can.push('datapack')
     if (wanted) {
       if (!can.includes(wanted)) {

@@ -8,6 +8,7 @@ import { basename, dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import {
   ACCEPTS,
+  LOADERS,
   type ContentKind,
   downloadVerified,
   ProviderError,
@@ -496,7 +497,7 @@ export class SpecService {
       // off by name, which Minecraft would remember in level.dat. A pack someone switched off
       // by name earlier is switched on by name too; for any other pack that's a harmless no-op.
       const row = this.row(name)
-      await datapack(row.loader === 'paper' ? 'minecraft:reload' : 'reload')
+      await datapack(LOADERS[row.loader].reload)
       for (const r of renames.filter((r) => r.enable)) {
         await datapack(`datapack enable "file/${basename(r.to)}"`)
       }

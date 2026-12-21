@@ -67,6 +67,10 @@
 {"verb":"server.create","kind":"result","valid":false,"note":"the unit is missing","value":{"directory":"/srv/flytower/servers/survival","user":"mc-survival"}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","memoryMb":6144}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","port":25566,"javaMajor":25}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt"}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"-jar quilt-server-launch.jar"}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"a launch line leaving the folder","value":{"name":"survival","launch":"-jar ../server.jar"}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"a launch line adding flags","value":{"name":"survival","launch":"-jar server.jar -javaagent:/tmp/x.jar"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"nothing to change (a refinement, not in schema.json)","value":{"name":"survival"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"unknown key","value":{"name":"survival","memoryMb":4096,"flags":"-XX:+Danger"}}
 {"verb":"server.configure","kind":"result","valid":true,"value":{}}
