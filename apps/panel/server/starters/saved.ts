@@ -3,16 +3,19 @@
  * another panel. Kept as YAML in the settings table, so they read back exactly as saved.
  */
 import { compactSpec, mbToMemory, type ServerSpec } from '../../shared/spec'
-import { SAVED_ID, Starter, summarise, type StarterSummary } from '../../shared/starters'
+import {
+  PER_SERVER,
+  SAVED_ID,
+  Starter,
+  summarise,
+  type StarterSummary,
+} from '../../shared/starters'
 import type { DbOrTx } from '../db'
 import { getSetting, setSetting, type SavedStarterRow } from '../settings'
 import { parseStarter } from './load'
 
 /** At most this many, so the Start page stays a page. */
 export const MAX_SAVED = 50
-
-/** The parts of a spec that belong to one server, never to a starter. */
-const PER_SERVER = ['name', 'displayName', 'port', 'hostname', 'public'] as const
 
 /** A server's spec as a starter: same loader, version, settings and content, no identity. */
 export function starterFromSpec(spec: ServerSpec, title: string, description: string): Starter {
@@ -64,7 +67,8 @@ export class SavedStarters {
 
   add(starter: Starter): string {
     const rows = this.rows()
-    if (rows.length >= MAX_SAVED) {
+    // Only the ones that still read count: one that doesn't isn't listed, so can't be deleted.
+    if (rows.filter((r) => parseStarter(r.yaml).ok).length >= MAX_SAVED) {
       throw new Error(`There are already ${MAX_SAVED} saved starters. Delete one first.`)
     }
     const id = `saved-${randomId()}`

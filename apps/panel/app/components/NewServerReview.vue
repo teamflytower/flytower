@@ -69,11 +69,20 @@ async function create() {
       jobId?: number
       hasContent?: boolean
       hasFiles?: boolean
+      issues?: { message: string }[]
     }>('/api/servers/from-spec', {
       method: 'POST',
       body: { yaml: answer.value.yaml, acceptEula: acceptEula.value, pack: props.pack },
     })
-    if (r.ok && r.jobId) {
+    if (!r.ok) {
+      toast.add({
+        title: "Couldn't create the server",
+        description: r.issues?.map((i) => i.message).join(' '),
+        color: 'error',
+      })
+      return
+    }
+    if (r.jobId) {
       emit('created', {
         jobId: r.jobId,
         name: props.spec.name,

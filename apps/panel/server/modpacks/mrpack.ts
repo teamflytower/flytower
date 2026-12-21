@@ -83,6 +83,7 @@ export async function planPack(index: PackIndex, deps: PlanDeps): Promise<PackPl
     }
   }
 
+  const CLIENT_ONLY = "Only for players' games, not servers."
   // Only what runs on a server: mods for Fabric, and datapacks for any loader.
   const kindOf = (path: string): 'mod' | 'datapack' | null => {
     if (path.includes('..')) return null
@@ -91,7 +92,10 @@ export async function planPack(index: PackIndex, deps: PlanDeps): Promise<PackPl
     return null
   }
   const wanted = index.files.filter((f) => {
-    if (f.env?.server === 'unsupported') return false
+    if (f.env?.server === 'unsupported') {
+      skipped.push({ path: f.path, reason: CLIENT_ONLY })
+      return false
+    }
     if (!kindOf(f.path)) {
       skipped.push({ path: f.path, reason: 'Not something a server runs.' })
       return false
@@ -119,7 +123,10 @@ export async function planPack(index: PackIndex, deps: PlanDeps): Promise<PackPl
     if (seen.has(match.projectId)) continue
     seen.add(match.projectId)
     const project = titles.get(match.projectId)
-    if (project?.serverSide === 'unsupported' && kindOf(f.path) === 'mod') continue
+    if (project?.serverSide === 'unsupported' && kindOf(f.path) === 'mod') {
+      skipped.push({ path: f.path, reason: CLIENT_ONLY })
+      continue
+    }
     const entry: PackItem = {
       title: project?.title ?? f.path.slice(f.path.indexOf('/') + 1),
       versionNumber: match.versionNumber,
@@ -154,6 +161,9 @@ export function refusedOverride(rel: string): string | null {
   }
   if (['server.properties', 'eula.txt', 'server.jar'].includes(lower)) {
     return 'Flytower writes this itself.'
+  }
+  if (['ops.json', 'whitelist.json', 'banned-players.json', 'banned-ips.json'].includes(lower)) {
+    return 'Who can join and manage the server is up to you, not the pack.'
   }
   if (lower.startsWith('libraries/') || lower.startsWith('versions/')) {
     return 'Flytower downloads these itself.'

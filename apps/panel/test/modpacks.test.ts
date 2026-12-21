@@ -96,8 +96,10 @@ describe('planning a modpack', () => {
     ])
     expect(plan.optional.map((i) => i.title)).toEqual(['Chunky'])
     expect(plan.skipped).toEqual([
+      { path: 'mods/sodium.jar', reason: "Only for players' games, not servers." },
       { path: 'resourcepacks/x.zip', reason: 'Not something a server runs.' },
       { path: 'mods/secret.jar', reason: "Not on Modrinth, so it can't be checked." },
+      { path: 'mods/emi.jar', reason: "Only for players' games, not servers." },
     ])
   })
 
@@ -113,6 +115,9 @@ describe('planning a modpack', () => {
     expect(refusedOverride('mods/extra.jar')).toContain('never copied')
     expect(refusedOverride('server.properties')).toBe('Flytower writes this itself.')
     expect(refusedOverride('libraries/x/y.txt')).toBe('Flytower downloads these itself.')
+    for (const f of ['ops.json', 'whitelist.json', 'banned-players.json', 'Banned-IPs.json']) {
+      expect(refusedOverride(f)).toContain('up to you')
+    }
     expect(refusedOverride('config/lithium.properties')).toBeNull()
   })
 })

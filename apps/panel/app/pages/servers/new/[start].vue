@@ -129,6 +129,8 @@ watch(
 )
 
 const snapshots = ref(false)
+/** A saved starter's own version stays on offer, even a snapshot the list leaves out. */
+const keptVersion = computed(() => (starter.value?.kept ? starter.value.minecraft : null))
 const {
   data: mcVersions,
   status: mcStatus,
@@ -140,7 +142,8 @@ const {
 watch(
   mcVersions,
   (list) => {
-    if (!list?.some((v) => v.id === form.value.mcVersion)) {
+    const current = form.value.mcVersion
+    if (current !== keptVersion.value && !list?.some((v) => v.id === current)) {
       form.value.mcVersion = list?.find((v) => v.stable)?.id ?? list?.[0]?.id ?? ''
     }
   },
@@ -191,12 +194,16 @@ const mcErrorText = computed(() =>
       "Couldn't load versions")
     : undefined,
 )
-const mcItems = computed(() =>
-  (mcVersions.value ?? []).map((v) => ({
+const mcItems = computed(() => {
+  const list = (mcVersions.value ?? []).map((v) => ({
     label: v.stable ? v.id : `${v.id} (snapshot)`,
     value: v.id,
-  })),
-)
+  }))
+  const kept = keptVersion.value
+  return kept && !list.some((i) => i.value === kept)
+    ? [{ label: kept, value: kept }, ...list]
+    : list
+})
 const loaderItems = computed(() =>
   (loaders.value ?? []).map((l) => ({
     label: l.name,
