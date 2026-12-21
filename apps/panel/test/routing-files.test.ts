@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  MOD_FILE,
+  OLD_MOD_FILE,
   parseSystemdTime,
   prepareServer,
   readIpBans,
@@ -32,7 +32,6 @@ proxies:
 scoreboards:
   save-empty-scoreboard-teams: true
 `
-const mod = new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3])
 const at = (ms: number) => new Date(ms)
 const age = (path: string, ms: number) => utimes(path, ms / 1000, ms / 1000)
 
@@ -71,38 +70,32 @@ describe('parseSystemdTime', () => {
   })
 })
 
-describe('Fabric', () => {
-  test('gets the mod when routed and loses it when not', async () => {
-    await prepareServer(dir, 'fabric', true, mod)
-    expect(new Uint8Array(await readFile(join(dir, 'mods', MOD_FILE)))).toEqual(mod)
-    await prepareServer(dir, 'fabric', false, mod)
-    expect(await Bun.file(join(dir, 'mods', MOD_FILE)).exists()).toBe(false)
+describe('Servers with the probe', () => {
+  test('lose the old proxy mod, routed or not', async () => {
+    const jar = join(dir, 'mods', OLD_MOD_FILE)
+    for (const routed of [true, false]) {
+      await mkdir(join(dir, 'mods'), { recursive: true })
+      await writeFile(jar, 'old')
+      await prepareServer(dir, 'fabric', routed)
+      expect(await Bun.file(jar).exists()).toBe(false)
+    }
+    await prepareServer(dir, 'vanilla', true)
   })
-  test('reads headers only once started after the mod arrived', async () => {
-    await prepareServer(dir, 'fabric', true, mod)
-    const jar = join(dir, 'mods', MOD_FILE)
-    await age(jar, 1_000_000)
-    expect(await readsProxyHeaders(dir, 'fabric', at(1_000_000))).toBe(true)
-    expect(await readsProxyHeaders(dir, 'fabric', at(2_000_000))).toBe(true)
-    expect(await readsProxyHeaders(dir, 'fabric', at(990_000))).toBe(false)
-    expect(await readsProxyHeaders(dir, 'fabric', null)).toBe(false)
-  })
-  test('without the mod in the release, nothing is installed', async () => {
-    await prepareServer(dir, 'fabric', true, null)
-    expect(await readsProxyHeaders(dir, 'fabric', new Date())).toBe(false)
+  test('are asked about headers through the probe, not their files', async () => {
+    expect(await readsProxyHeaders(dir, 'quilt', new Date())).toBe(false)
   })
 })
 
 describe('Paper', () => {
   test('waits for Paper to write its config', async () => {
-    await prepareServer(dir, 'paper', true, null)
+    await prepareServer(dir, 'paper', true)
     expect(await Bun.file(join(dir, 'config', 'paper-global.yml')).exists()).toBe(false)
   })
   test('turns the setting on, and reads headers only after the next start', async () => {
     await mkdir(join(dir, 'config'))
     const path = join(dir, 'config', 'paper-global.yml')
     await writeFile(path, PAPER)
-    await prepareServer(dir, 'paper', true, null)
+    await prepareServer(dir, 'paper', true)
     expect(await readFile(path, 'utf8')).toContain('  proxy-protocol: true')
     const marker = join(dir, 'config', '.flytower-proxy-protocol')
     await age(marker, 1_000_000)
@@ -111,7 +104,7 @@ describe('Paper', () => {
     await age(path, 1_005_000)
     expect(await readsProxyHeaders(dir, 'paper', at(1_002_000))).toBe(true)
 
-    await prepareServer(dir, 'paper', false, null)
+    await prepareServer(dir, 'paper', false)
     expect(await readFile(path, 'utf8')).toBe(PAPER)
     expect(await readsProxyHeaders(dir, 'paper', new Date(Date.now() + 10_000))).toBe(false)
   })

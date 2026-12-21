@@ -1,10 +1,11 @@
 /**
- * The server-side half of real player addresses (#76): putting our flytower-proxy mod in a
- * Fabric server, turning on Paper's own PROXY protocol setting, telling whether a running
- * server has picked either up, and reading vanilla's IP bans for the router to enforce.
+ * The server-side half of real player addresses (#76): turning on Paper's own PROXY protocol
+ * setting, telling whether a running Paper server has picked it up, and reading vanilla's IP
+ * bans for the router to enforce. Every other server reads the headers through flytower-probe
+ * (#424), which the routing service asks directly.
  */
 import { watch, type FSWatcher } from 'node:fs'
-import { lstat, mkdir, rm } from 'node:fs/promises'
+import { lstat, rm } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { LOADERS, type LoaderId } from '@flytower/providers'
@@ -12,9 +13,12 @@ import { readNoFollow, replaceFile } from '../files'
 
 export type Loader = LoaderId
 
-/** Where the mod goes in a Fabric server, and the name it has in the release. */
-export const MOD_FILE = 'flytower-proxy.jar'
-const modPath = (dir: string) => join(dir, 'mods', MOD_FILE)
+/**
+ * The flytower-proxy mod that Fabric servers had before flytower-probe took its place. The panel
+ * takes it out of any server it finds it in.
+ */
+export const OLD_MOD_FILE = 'flytower-proxy.jar'
+const modPath = (dir: string) => join(dir, 'mods', OLD_MOD_FILE)
 const paperGlobal = (dir: string) => join(dir, 'config', 'paper-global.yml')
 /**
  * Paper rewrites paper-global.yml every time it starts, so its age says nothing. The panel
@@ -51,30 +55,15 @@ export function setPaperProxyProtocol(text: string, on: boolean): string | null 
 }
 
 /**
- * Gets a server ready to read real addresses, or undoes that when it's no longer routed. Fabric
- * servers get the mod (or lose it); Paper servers get the setting, once Paper has written its
- * config on first start. Changes take effect at the server's next restart. `mod` is the
- * release's copy of the jar, or null if this install doesn't have one.
+ * Gets a server ready to read real addresses, or undoes that when it's no longer routed. Paper
+ * servers get the setting, once Paper has written its config on first start; it takes effect at
+ * the server's next restart. The probe needs nothing, so its servers only lose the old mod.
  */
-export async function prepareServer(
-  dir: string,
-  loader: Loader,
-  routed: boolean,
-  mod: Uint8Array | null,
-): Promise<void> {
+export async function prepareServer(dir: string, loader: Loader, routed: boolean): Promise<void> {
   const proxy = LOADERS[loader].proxy
-  if (proxy === 'mod') {
-    const dest = modPath(dir)
-    if (!routed || !mod) {
-      if (await lstat(dest).catch(() => null)) await rm(dest, { force: true })
-      return
-    }
-    const have = await Bun.file(dest)
-      .bytes()
-      .catch(() => null)
-    if (have && Buffer.compare(have, mod) === 0) return
-    await mkdir(join(dir, 'mods'), { recursive: true })
-    await replaceFile(dest, mod)
+  if (proxy === 'probe') {
+    const old = modPath(dir)
+    if (await lstat(old).catch(() => null)) await rm(old, { force: true })
   } else if (proxy === 'paper') {
     const path = paperGlobal(dir)
     const text = await readNoFollow(path)
@@ -104,7 +93,7 @@ export function parseSystemdTime(text: string): Date | null {
 const SLACK_MS = 1000
 
 /**
- * True when a running server reads PROXY headers: the mod or setting was in place before the
+ * True when a running Paper server reads PROXY headers: the setting was in place before the
  * server last started (`since`). The router mustn't send headers to a server that doesn't
  * expect them, because the player couldn't join at all.
  */
@@ -113,14 +102,12 @@ export async function readsProxyHeaders(
   loader: Loader,
   since: Date | null,
 ): Promise<boolean> {
-  const proxy = LOADERS[loader].proxy
-  if (!since || !proxy) return false
+  if (!since || LOADERS[loader].proxy !== 'paper') return false
   const startedAfter = async (path: string) => {
     const st = await lstat(path).catch(() => null)
     return st?.isFile() ? st.mtimeMs < since.getTime() + SLACK_MS : null
   }
-  if (proxy === 'mod') return (await startedAfter(modPath(dir))) === true
-  // Paper: the setting is on, and the panel didn't turn it on since the server started. If the
+  // The setting is on, and the panel didn't turn it on since the server started. If the
   // panel never changed it, someone set it by hand and Paper has been reading it all along.
   const text = await readNoFollow(paperGlobal(dir)).catch(() => null)
   if (text === null || setPaperProxyProtocol(text, true) !== null) return false

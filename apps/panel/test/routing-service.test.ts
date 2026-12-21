@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RouteTable } from '@flytower/protocol'
 import { openDb, schema, type Db } from '../server/db'
-import { MOD_FILE } from '../server/routing/files'
+import { OLD_MOD_FILE } from '../server/routing/files'
 import { Routing, RoutingError } from '../server/routing/service'
 import { setSetting } from '../server/settings'
 import type { StatusMap } from '../server/jobs/status'
@@ -18,6 +18,8 @@ let statuses: StatusMap
 let since: Date | null
 let routing: Routing
 let routerDown: boolean
+let probes: Record<string, { at: number; proxy: boolean }>
+let probeNext: Record<string, boolean>
 
 const server = (name: string, over: Partial<typeof schema.servers.$inferInsert> = {}) =>
   db
@@ -47,6 +49,8 @@ beforeEach(async () => {
   statuses = {}
   since = null
   routerDown = false
+  probes = {}
+  probeNext = {}
   routing = new Routing({
     db,
     agent: (async (verb: string, params: unknown) => {
@@ -65,7 +69,8 @@ beforeEach(async () => {
     brand: () => 'Flytower',
     serverDir: (name) => join(root, name),
     since: async () => since,
-    mod: async () => new Uint8Array([1, 2, 3]),
+    probe: (name) => probes[name] ?? null,
+    probeNext: (name) => probeNext[name] ?? false,
     fixPermissions: async () => {},
     retryMs: 60_000,
   })
@@ -114,22 +119,34 @@ describe('Routing', () => {
     expect(routing.enable(25565)).rejects.toBeInstanceOf(RoutingError)
   })
 
-  test('a Fabric server gets the mod and real addresses once restarted', async () => {
+  test('a Fabric server gets real addresses once its probe reports from this start', async () => {
     server('modded', { loader: 'fabric', hostname: 'modded.example.com', port: 25570 })
-    await mkdir(join(root, 'modded'))
+    await mkdir(join(root, 'modded', 'mods'), { recursive: true })
+    await writeFile(join(root, 'modded', 'mods', OLD_MOD_FILE), 'old')
     statuses = { modded: 'active' }
-    since = new Date(Date.now() - 60_000) // started before the mod arrived
+    since = new Date(Date.now() - 60_000)
+    probeNext = { modded: true }
+    // A report from before this start doesn't count.
+    probes = { modded: { at: since.getTime() - 1_000, proxy: true } }
     await routing.enable(25565)
-    expect(await Bun.file(join(root, 'modded', 'mods', MOD_FILE)).exists()).toBe(true)
+    expect(await Bun.file(join(root, 'modded', 'mods', OLD_MOD_FILE)).exists()).toBe(false)
     expect(tables.at(-1)!.routes[0]!.proxyProtocol).toBe(false)
     expect(await routing.addresses()).toEqual([{ name: 'modded', real: false, afterRestart: true }])
 
-    since = new Date(Date.now() + 5_000) // restarted
+    probes = { modded: { at: Date.now(), proxy: true } }
     await routing.syncNow()
     expect(tables.at(-1)!.routes[0]!.proxyProtocol).toBe(true)
+    expect(await routing.addresses()).toEqual([{ name: 'modded', real: true, afterRestart: true }])
 
-    await routing.disable()
-    expect(await Bun.file(join(root, 'modded', 'mods', MOD_FILE)).exists()).toBe(false)
+    // A probe without its decoder hook, or none at all: no headers.
+    probes = { modded: { at: Date.now(), proxy: false } }
+    await routing.syncNow()
+    expect(tables.at(-1)!.routes[0]!.proxyProtocol).toBe(false)
+    probes = {}
+    probeNext = {}
+    expect(await routing.addresses()).toEqual([
+      { name: 'modded', real: false, afterRestart: false },
+    ])
   })
 
   test("sends the server's IP bans", async () => {

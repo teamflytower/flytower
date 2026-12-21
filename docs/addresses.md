@@ -43,9 +43,9 @@ When a server is stopped or starting, the router answers for it, in the server l
 
 Behind the router, a server sees every connection as coming from the machine itself. So that bans, logs and plugins see each player's real address:
 
-- **Fabric** servers get Flytower's own small mod, `flytower-proxy`, which the panel puts in `mods/` while the server has a hostname. It ships with each Flytower release and is signed with it. It only listens to the router: connections from anywhere else are left alone.
-- **Paper** servers do it by themselves. The panel turns on `proxies.proxy-protocol` in `config/paper-global.yml` (after the server's first start, when Paper writes that file).
-- **Vanilla** servers can't. They see every player as `127.0.0.1`. Don't use `/ban-ip` with a player's name there, since it would ban the router and so everyone; use `/ban` instead.
+- **Vanilla, Fabric, Quilt and NeoForge** servers do it through flytower-probe, the small Java agent Flytower starts them with (Minecraft 26.1 and later, with **Time every tick** on under Settings). It ships with each Flytower release and is signed with it. It only listens to the router: connections from anywhere else are left alone. Servers that had Flytower's old `flytower-proxy` mod lose it, since the probe does its job.
+- **Paper** and **Purpur** servers do it by themselves. The panel turns on `proxies.proxy-protocol` in `config/paper-global.yml` (after the server's first start, when Paper writes that file).
+- Servers without either see every player as `127.0.0.1`. Don't use `/ban-ip` with a player's name there, since it would ban the router and so everyone; use `/ban` instead.
 
 Either way it starts at the server's next restart. The **Real addresses** column on the Addresses page says which servers have it now, and which will after a restart.
 
@@ -53,7 +53,7 @@ The router also enforces each server's IP bans (`banned-ips.json`) itself, befor
 
 ### Turning it off
 
-**Turn off** gives every server its own public port back, takes the mod out of Fabric servers, and turns Paper's setting off. Restart your servers for it to take effect.
+**Turn off** gives every server its own public port back and turns Paper's setting off. The probe stays, and simply sees no headers. Restart your servers for it to take effect.
 
 ## The panel's own address
 

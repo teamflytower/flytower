@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// TestHeader replays protocol/fixtures/proxy-v2.jsonl, which the flytower-proxy mod reads too.
+// TestHeader replays protocol/fixtures/proxy-v2.jsonl, which flytower-probe reads too.
 func TestHeader(t *testing.T) {
 	f, err := os.Open("../../../protocol/fixtures/proxy-v2.jsonl")
 	if err != nil {

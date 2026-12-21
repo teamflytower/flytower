@@ -56,6 +56,37 @@ describe('flytower-probe', () => {
     expect(closed).toEqual(['lobby'])
   })
 
+  it('says when a probe starts reporting, restarts or changes its hooks', async () => {
+    let now = 1_000_000
+    let send: (e: SubEvent<'probe.follow'>) => void = () => {}
+    const probes = new ProbeWatcher(
+      async (_server, h) => {
+        send = h.onEvent
+        return { close() {} }
+      },
+      () => now,
+    )
+    const changed: string[] = []
+    const stop = probes.onChange((server) => changed.push(server))
+    probes.watch(['survival'])
+    await Promise.resolve()
+
+    send(summary)
+    now += 10_000
+    send({ ...summary, uptime: 80 })
+    expect(changed).toEqual(['survival'])
+    send({ ...summary, uptime: 90, hooks: { ...summary.hooks, proxy: 'ok' } })
+    expect(changed).toHaveLength(2)
+    send({ ...summary, uptime: 3, hooks: { ...summary.hooks, proxy: 'ok' } }) // restarted
+    expect(changed).toHaveLength(3)
+    now += 60_000
+    send({ ...summary, uptime: 70, hooks: { ...summary.hooks, proxy: 'ok' } }) // after a gap
+    expect(changed).toHaveLength(4)
+    stop()
+    send({ ...summary, uptime: 1 })
+    expect(changed).toHaveLength(4)
+  })
+
   it('tries again when the agent offers no subscription', async () => {
     let offered = false
     let opens = 0
