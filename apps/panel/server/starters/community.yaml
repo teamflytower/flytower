@@ -1,0 +1,15 @@
+# A public server on Paper: ranks, homes and warps, and a log of who broke what.
+title: Community
+description: Paper with LuckPerms, EssentialsX and CoreProtect.
+icon: i-lucide-users
+spec:
+  loader:
+    type: paper
+  memory: 4G
+  properties:
+    difficulty: normal
+  content:
+    - modrinth: luckperms
+    - modrinth: essentialsx
+    - modrinth: coreprotect
+    - modrinth: chunky

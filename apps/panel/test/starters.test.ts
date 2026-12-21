@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  ProviderError,
+  type ContentProvider,
+  type LoaderProvider,
+  type ResolvedContent,
+} from '@flytower/providers'
+import { parseStarter, Starters, starterVersion } from '../server/starters/load'
+
+const dir = join(import.meta.dir, '../server/starters')
+const files = Object.fromEntries(
+  readdirSync(dir)
+    .filter((f) => f.endsWith('.yaml'))
+    .map((f) => [f, readFileSync(join(dir, f), 'utf8')]),
+)
+
+describe('built-in starters', () => {
+  it('all parse, in the planned order', () => {
+    expect(new Starters(files).list().map((s) => s.id)).toEqual([
+      'survival',
+      'fast-survival',
+      'creative-flat',
+      'community',
+      'small-machine',
+    ])
+  })
+
+  it('are all in files.ts', () => {
+    const bundled = readFileSync(join(dir, 'files.ts'), 'utf8')
+    for (const f of Object.keys(files)) expect(bundled).toContain(`'${f}'`)
+  })
+
+  it('summarise loader, memory and content', () => {
+    const fast = new Starters(files).list().find((s) => s.id === 'fast-survival')
+    expect(fast).toMatchObject({ loader: 'fabric', memoryMb: 4096, content: 5 })
+  })
+
+  it('refuse a starter with a name, a bad file name or a stray key', () => {
+    const ok = 'title: A\ndescription: B\nspec:\n  loader:\n    type: vanilla\n'
+    expect(parseStarter(ok).ok).toBe(true)
+    expect(parseStarter(ok + '  name: nope\n').ok).toBe(false)
+    expect(parseStarter(ok + 'extra: 1\n').ok).toBe(false)
+    expect(() => new Starters({ 'blank.yaml': ok })).toThrow('bad file name')
+    expect(() => new Starters({ 'x1.yaml': 'title: A\n' })).toThrow('Starter x1.yaml')
+  })
+})
+
+describe('starter Minecraft version', () => {
+  const loader = {
+    async minecraftVersions() {
+      return [
+        { id: '26.5-pre1', stable: false },
+        { id: '26.4', stable: true },
+        { id: '26.3', stable: true },
+        { id: '26.2', stable: true },
+      ]
+    },
+  } as unknown as LoaderProvider
+
+  /** A Modrinth stand-in where each project supports the listed releases. */
+  function modrinth(supports: Record<string, string[]>): ContentProvider {
+    return {
+      id: 'modrinth',
+      name: 'Modrinth',
+      async resolve(ref, target) {
+        if (!supports[ref.project]?.includes(target.minecraft)) {
+          throw new ProviderError(`${ref.project} has no version for ${target.minecraft}.`)
+        }
+        return {
+          source: 'modrinth',
+          projectId: ref.project,
+          slug: ref.project,
+          title: ref.project,
+          versionId: `${ref.project}-${target.minecraft}`,
+          versionNumber: '1.0',
+          kind: 'mod',
+          filename: `${ref.project}.jar`,
+          url: `https://cdn.example/${ref.project}.jar`,
+          hash: { algorithm: 'sha512', value: 'a'.repeat(128) },
+          size: 1,
+          dependencies: [],
+          incompatible: [],
+        } as unknown as ResolvedContent
+      },
+    } as ContentProvider
+  }
+
+  const starter = (content: string[]) =>
+    new Starters({
+      'xy.yaml': `title: X\ndescription: Y\nspec:\n  loader:\n    type: fabric\n  content:\n${content.map((c) => `    - modrinth: ${c}\n`).join('')}`,
+    }).get('xy')!
+
+  it('is the newest release when there is no content', async () => {
+    const s = new Starters(files).get('survival')!
+    expect(await starterVersion(s, { loader, modrinth: modrinth({}) })).toEqual({
+      minecraft: '26.4',
+      newest: '26.4',
+    })
+  })
+
+  it('is the newest release everything supports', async () => {
+    const m = modrinth({ lithium: ['26.4', '26.3', '26.2'], c2me: ['26.3', '26.2'] })
+    expect(await starterVersion(starter(['lithium', 'c2me']), { loader, modrinth: m })).toEqual({
+      minecraft: '26.3',
+      newest: '26.4',
+    })
+  })
+
+  it('is null when nothing recent runs it all', async () => {
+    const m = modrinth({ lithium: ['26.4'], c2me: ['26.2'] })
+    expect(
+      (await starterVersion(starter(['lithium', 'c2me']), { loader, modrinth: m })).minecraft,
+    ).toBeNull()
+  })
+})

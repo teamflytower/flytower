@@ -69,6 +69,8 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'servers/index.post.ts': 'servers.create',
   'servers/from-spec.post.ts': 'servers.create',
   'servers/preview.post.ts': 'servers.create',
+  'starters/index.get.ts': 'servers.create',
+  'starters/[id].get.ts': 'servers.create',
   'servers/defaults.get.ts': 'servers.create',
   'imports/index.post.ts': 'servers.create',
   'imports/archives.get.ts': 'servers.create',
