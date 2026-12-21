@@ -164,7 +164,7 @@ export interface PlanInput {
 
 const lockedKey = (l: Pick<LockedItem, 'source' | 'projectId'>) => `${l.source}:${l.projectId}`
 
-function toWanted(item: ServerSpec['content'][number]): WantedContent {
+export function toWanted(item: ServerSpec['content'][number]): WantedContent {
   const off = isEnabled(item) ? {} : { optional: true }
   if ('modrinth' in item) {
     return { modrinth: item.modrinth, version: item.version, kind: item.kind, ...off }

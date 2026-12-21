@@ -49,33 +49,35 @@ export const docAnchors = {
   },
   'new-server.name': {
     label: 'Name',
-    route: '/servers/new',
+    route: '/servers/new/blank',
     kind: 'field',
     need: 'servers.create',
   },
   'new-server.loader': {
     label: 'Loader',
-    route: '/servers/new',
+    route: '/servers/new/blank',
     kind: 'field',
     need: 'servers.create',
   },
   'new-server.memory': {
     label: 'Memory',
-    route: '/servers/new',
+    route: '/servers/new/blank',
     kind: 'field',
     need: 'servers.create',
   },
   'new-server.port': {
     label: 'Port',
-    route: '/servers/new',
+    route: '/servers/new/blank',
     kind: 'field',
     need: 'servers.create',
+    shownWhen: 'you open More options',
   },
   'new-server.create': {
     label: 'Create server',
-    route: '/servers/new',
+    route: '/servers/new/blank',
     kind: 'button',
     need: 'servers.create',
+    shownWhen: 'you press Review',
   },
 
   // Backups

@@ -132,7 +132,8 @@ describe('docs, anchors and the panel agree', () => {
     const problems: string[] = []
     for (const [id, anchor] of Object.entries(docAnchors)) {
       const path = anchor.route.split('#')[0]!
-      if (!routes.some((r) => routeScore(path, r.replace(/\*\*$/, 'x')) !== null)) {
+      // The page's own route is the pattern, so `/servers/new/blank` finds `new/[start].vue`.
+      if (!routes.some((r) => routeScore(r, path) !== null)) {
         problems.push(`${id}: no panel page matches ${path}`)
       }
       if ('need' in anchor && !isPermission(anchor.need)) {

@@ -28,6 +28,7 @@ function setup(
     failVerb?: Verb
     resolveError?: Error
     totalMemoryMb?: number
+    installContent?: (name: string, report: (message: string) => void) => Promise<void>
     /** Resolve as an installer loader, like NeoForge. */
     installer?: boolean
     installFails?: boolean
@@ -103,6 +104,7 @@ function setup(
     bus,
     sleep: async () => {},
     totalMemoryMb: () => opts.totalMemoryMb ?? 32768,
+    installContent: opts.installContent,
   })
   return { db, root, calls, runner, bus }
 }
@@ -311,6 +313,50 @@ describe('create-server job', () => {
     expect(runner.recover()).toBe(1)
     expect(runner.get(1)?.message).toContain('The panel restarted')
     expect(runner.get(2)?.state).toBe('succeeded')
+  })
+})
+
+describe('content in the create job', () => {
+  it('installs asked-for content before the first start', async () => {
+    const order: string[] = []
+    const { calls, runner, bus } = setup({
+      installContent: async (name, report) => {
+        order.push(`install ${name} after ${calls.map((c) => c[0]).join(',')}`)
+        report('Lithium (1 of 1)')
+      },
+    })
+    const seen: JobEvent[] = []
+    const { jobId, done } = runner.createServer(input, undefined, {
+      content: [{ modrinth: 'lithium' }],
+    })
+    bus.subscribe(`job:${jobId}`, (e) => seen.push(e as JobEvent))
+    expect(await done).toMatchObject({ state: 'succeeded' })
+    expect(order).toEqual(['install survival after runtime.install,server.create,server.configure'])
+    expect(
+      seen.some((e) => e.step === 'Installing content' && e.message === 'Lithium (1 of 1)'),
+    ).toBe(true)
+  })
+
+  it('skips the step when there is nothing to install', async () => {
+    let called = false
+    const { runner } = setup({ installContent: async () => void (called = true) })
+    expect(await runner.createServer(input).done).toMatchObject({ state: 'succeeded' })
+    expect(called).toBe(false)
+  })
+
+  it('rolls the server back when content fails to install', async () => {
+    const { db, calls, runner } = setup({
+      installContent: async () => {
+        throw new Error('Lithium has no build for 26.3.')
+      },
+    })
+    const final = await runner.createServer(input, undefined, {
+      content: [{ modrinth: 'lithium' }],
+    }).done
+    expect(final).toMatchObject({ state: 'failed', message: 'Lithium has no build for 26.3.' })
+    expect(calls.map((c) => c[0])).not.toContain('service.start')
+    expect(calls.map((c) => c[0])).toContain('server.delete')
+    expect(db.select().from(schema.servers).all()).toEqual([])
   })
 })
 

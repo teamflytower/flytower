@@ -259,14 +259,42 @@ export class SpecService {
   }
 
   async plan(name: string, spec: ServerSpec, upgrade?: true | string[]): Promise<PublicPlan> {
-    const { db } = this.deps
     const needs = await this.needs(name, spec, upgrade)
+    const plan = await this.draft(name, spec, upgrade)
+    this.sweep()
+    const id = Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString('hex')
+    this.plans.set(id, {
+      plan,
+      fingerprint: await this.fingerprint(name),
+      at: this.now(),
+      needs,
+    })
+    return publicPlan(id, plan)
+  }
+
+  /**
+   * Installs the content a server made a moment ago asks for, inside its create job: the
+   * server hasn't started yet, so nothing restarts and there's nothing to back up.
+   */
+  async installNew(name: string, report: (message: string) => void): Promise<void> {
+    const plan = await this.draft(name, await this.currentSpec(name))
+    if (plan.problems.length) throw new SpecError(plan.problems[0]!)
+    // The create job owns the progress; this only passes on what's being fetched.
+    const job = {
+      id: 0,
+      step: (index: number, message?: string | null) => report(message ?? SPEC_STEPS[index]!),
+    } as unknown as JobTracker
+    await this.run(name, { ...plan, backup: false, restart: false }, job)
+  }
+
+  private async draft(name: string, spec: ServerSpec, upgrade?: true | string[]): Promise<Plan> {
+    const { db } = this.deps
     const row = this.row(name)
     const dir = this.deps.serverDir(name)
     const props = await this.deps.readProperties(name)
     const lock = await readLock(dir)
     const levelName = levelNameOf(props)
-    const plan = await makePlan({
+    return makePlan({
       row,
       props,
       lock,
@@ -298,15 +326,6 @@ export class SpecService {
       },
       now: () => new Date(this.now()),
     })
-    this.sweep()
-    const id = Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString('hex')
-    this.plans.set(id, {
-      plan,
-      fingerprint: await this.fingerprint(name),
-      at: this.now(),
-      needs,
-    })
-    return publicPlan(id, plan)
   }
 
   /**

@@ -20,6 +20,7 @@ import { ServerSpec, type ServerSpecInput } from '../shared/spec'
 import { openDb, schema } from '../server/db'
 import { JobRunner, type AgentCall } from '../server/jobs/runner'
 import { SpecService } from '../server/spec/apply'
+import { previewCreate } from '../server/spec/preview'
 import { writeZip } from '../server/zip'
 import { LOCK_FILE, readLock } from '../server/spec/lock'
 import { parseProperties, stringifyProperties, setProperties, toRecord } from '../server/properties'
@@ -1522,5 +1523,90 @@ describe('background update check', () => {
     expect(await service.problemsAt('survival', '26.4')).toEqual([])
     expect(modrinthCalls[0]).toBe('bulk 26.4 any')
     expect(modrinthCalls).toContain('resolve lithium')
+  })
+})
+
+describe("a new server's content", () => {
+  it('installs what the server asks for, without a backup or a restart', async () => {
+    const { db, dir, service, calls, snapshots } = setup()
+    db.update(schema.servers)
+      .set({ content: [{ modrinth: 'chunky' }] })
+      .where(eq(schema.servers.name, 'survival'))
+      .run()
+    const seen: string[] = []
+    await service.installNew('survival', (m) => seen.push(m))
+    const lock = await readLock(dir)
+    expect(lock.content.map((l) => l.slug).sort()).toEqual(['chunky', 'fabric-api'])
+    for (const l of lock.content) expect(existsSync(join(dir, l.path))).toBe(true)
+    expect(snapshots).toEqual([])
+    expect(calls).not.toContain('service.stop')
+    expect(calls).not.toContain('service.start')
+    expect(seen.some((m) => m.startsWith('Chunky'))).toBe(true)
+  })
+
+  it("stops when the content can't be had", async () => {
+    const { db, service } = setup()
+    db.update(schema.servers)
+      .set({ content: [{ modrinth: 'nothing-here' }] })
+      .where(eq(schema.servers.name, 'survival'))
+      .run()
+    await expect(service.installNew('survival', () => {})).rejects.toThrow(
+      'No project nothing-here',
+    )
+  })
+})
+
+describe('create preview', () => {
+  const loaders = {
+    vanilla: fakeLoader('vanilla'),
+    fabric: fakeLoader('fabric'),
+    paper: fakeLoader('paper'),
+    quilt: fakeLoader('quilt'),
+    neoforge: fakeLoader('neoforge'),
+    purpur: fakeLoader('purpur'),
+  }
+  const deps = (over: Partial<Parameters<typeof previewCreate>[1]> = {}) => ({
+    loaders,
+    modrinth: fakeModrinth(),
+    nameTaken: () => false,
+    portTaken: () => false,
+    memoryProblem: () => null,
+    ...over,
+  })
+  const spec = (extra: Partial<ServerSpecInput> = {}) =>
+    ServerSpec.parse({ name: 'fresh', loader: { type: 'fabric', minecraft: '26.3' }, ...extra })
+
+  it('lists the server, Java and content with dependencies', async () => {
+    const p = await previewCreate(spec({ content: [{ modrinth: 'chunky' }] }), deps())
+    expect(p).toMatchObject({
+      loader: 'fabric',
+      minecraft: '26.3',
+      loaderVersion: '0.21.0',
+      javaMajor: 25,
+      memoryMb: 4096,
+      downloadBytes: 200,
+      problems: [],
+    })
+    expect(p.content.map((c) => [c.title, c.requiredBy])).toEqual([
+      ['Chunky', []],
+      ['Fabric API', ['Chunky']],
+    ])
+  })
+
+  it('says what stops it', async () => {
+    const p = await previewCreate(
+      spec({ port: 25570, memory: '8G', content: [{ modrinth: 'essentials' }] }),
+      deps({
+        nameTaken: (n) => n === 'fresh',
+        portTaken: (port) => port === 25570,
+        memoryProblem: () => 'This machine can give a new server at most 6.5 GB.',
+      }),
+    )
+    expect(p.problems).toEqual([
+      "There's already a server called fresh.",
+      'Port 25570 is already used by another server.',
+      'This machine can give a new server at most 6.5 GB.',
+      "EssentialsX is a plugin, which a fabric server can't run.",
+    ])
   })
 })
