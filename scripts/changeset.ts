@@ -57,6 +57,25 @@ export interface Changeset {
   pr?: number
 }
 
+/**
+ * CHANGES.json, a release asset listed in the signed SHA256SUMS: every changeset in the
+ * release. The panel reads it for each release it would skip to show breaking notes first.
+ */
+export interface ChangesFile {
+  version: string
+  /** The release these changes are counted from, or null for the first. */
+  previous: string | null
+  changes: {
+    type: ChangeType
+    area: string
+    text: string
+    /** What people must do, from the note's "To update:" paragraph (every breaking note has one). */
+    upgrade: string | null
+    issues: number[]
+    pr: number | null
+  }[]
+}
+
 /** Whether a path is a changeset note (and not the folder's README). */
 export function isChangeset(path: string): boolean {
   return (

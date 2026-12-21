@@ -188,7 +188,9 @@ jobs:
         run: |
           mkdir -p .github/release-notes
           cp "$RUNNER_TEMP"/release-notes/*.md .github/release-notes/
-          bun "$RUNNER_TEMP/release-notes.ts" "$TAG" > dist/NOTES.md
+          bun "$RUNNER_TEMP/release-notes.ts" "$TAG" --json dist/CHANGES.json > dist/NOTES.md
+          # Signed with the archives, so the panel can trust its breaking notes.
+          (cd dist && sha256sum CHANGES.json >> SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -296,4 +298,4 @@ jobs:
           gh release create "$TAG" "${flags[@]}" --target "$TARGET_SHA" \
             --title "Flytower $version" \
             --notes-file dist/NOTES.md \
-            dist/flytower-*.tar.gz dist/caddy-dns-*.tar.gz dist/install.sh dist/SHA256SUMS dist/SHA256SUMS.sig
+            dist/flytower-*.tar.gz dist/caddy-dns-*.tar.gz dist/install.sh dist/CHANGES.json dist/SHA256SUMS dist/SHA256SUMS.sig

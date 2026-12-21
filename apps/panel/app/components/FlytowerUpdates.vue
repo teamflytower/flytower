@@ -1,5 +1,7 @@
 <script setup lang="ts">
 /** Updating Flytower itself, and going back. Minecraft servers keep running throughout. */
+import ExperimentConfirmModal from '~/components/ExperimentConfirmModal.vue'
+
 interface Status {
   current: string
   /** When `current` was released; null for a test build. */
@@ -22,6 +24,18 @@ interface Status {
     /** A newer nightly, while on Nightly. */
     build?: string
   } | null
+  /** Breaking notes from every release the update takes in. */
+  before: {
+    notes: {
+      version: string
+      area: string
+      text: string
+      upgrade: string | null
+      issues: number[]
+      pr: number | null
+    }[]
+    unread: { version: string; url: string }[]
+  } | null
   experiment: { build: string; version: string; from: string | null; since: string | null } | null
   experimentsEnabled: boolean
   checkError: string | null
@@ -29,6 +43,7 @@ interface Status {
 
 const withElevation = useElevation()
 const toast = useToast()
+const confirm = useOverlay().create(ExperimentConfirmModal)
 const { data, refresh } = await useFetch<Status>('/api/system/updates', { key: 'system-updates' })
 const testBuilds = useTestBuilds()
 const checking = ref(false)
@@ -113,9 +128,40 @@ async function follow(target: string) {
   toast.add({ title: 'Still updating', description: 'Check back in a minute.', color: 'warning' })
 }
 
+/** "Before you update", as Markdown: each breaking note with the release it came in. */
+const beforeNotes = computed(() => {
+  const b = data.value?.before
+  if (!b) return ''
+  const several = new Set(b.notes.map((n) => n.version)).size > 1
+  return [
+    ...b.notes.map(
+      (n) =>
+        `- ${several ? `**${n.version}**, ` : ''}**${n.area}:** ${n.text}${n.upgrade ? ` **To update:** ${n.upgrade}` : ''}`,
+    ),
+    ...b.unread.map((u) => `- Couldn't check [${u.version}](${u.url}). Read its notes first.`),
+  ].join('\n')
+})
+
 async function install(version: string, rollback = false) {
   const build = data.value?.latest?.version === version ? data.value.latest.build : undefined
   if (build) return testBuilds.tryBuild(build, 'the newest nightly', true, true)
+  // Ask first when there are breaking notes, or releases whose notes couldn't be checked.
+  const before = rollback ? null : data.value?.before
+  const points = [
+    ...(before?.notes ?? []).map(
+      (n) => `${n.area}: ${n.text}${n.upgrade ? ` To update: ${n.upgrade}` : ''}`,
+    ),
+    ...(before?.unread ?? []).map((u) => `Couldn't check ${u.version}. Read its notes first.`),
+  ]
+  if (points.length) {
+    const ok = await confirm.open({
+      title: `Update to ${version}?`,
+      description: 'Before you update:',
+      confirmLabel: 'Update',
+      points,
+    }).result
+    if (!ok) return
+  }
   working.value = version
   try {
     await withElevation(() =>
@@ -202,6 +248,18 @@ const when = (at: string) => formatDateTime(at)
             @click="install(data.latest.version)"
           />
         </div>
+        <UAlert
+          v-if="beforeNotes"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          title="Before you update"
+          data-e2e="before-update"
+        >
+          <template #description>
+            <MarkdownNotes :source="beforeNotes" />
+          </template>
+        </UAlert>
         <MarkdownNotes :source="data.latest.notes" class="max-h-64 overflow-auto" />
         <p v-if="data.latest.build" class="text-xs text-warning">
           A newer nightly. It keeps the data you have now; going back to a release later still puts
