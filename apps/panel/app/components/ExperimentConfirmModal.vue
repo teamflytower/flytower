@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** Confirms trying a test build, or going back from one: both put the database somewhere. */
+/**
+ * Confirms a step with points to read first: trying a test build or going back from one (both
+ * put the database somewhere), or an update with breaking notes.
+ */
 defineProps<{ title: string; description: string; confirmLabel: string; points: string[] }>()
 const emit = defineEmits<{ close: [boolean] }>()
 </script>
