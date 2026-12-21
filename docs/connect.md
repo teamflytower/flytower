@@ -21,10 +21,7 @@ The panel makes its own key for Connect and keeps it encrypted. It also makes a 
 
 ## What the panel sends
 
-While it's linked, the panel keeps one connection open to Connect and sends:
-
-- the version of Flytower it runs, and
-- a fresh sign-in token every few minutes.
+When you link, the panel sends its public key and the version of Flytower it runs. While it's linked, it keeps one connection open to Connect and sends only a fresh sign-in token every few minutes.
 
 Connect uses the address the connection comes from for your server's address. It only ever sends back data, such as your addresses and what your plan includes, and the panel checks it like any other input.
 
@@ -39,4 +36,4 @@ If your plan includes backup storage, **System**, **Off-site storage** offers **
 
 ## Unlinking
 
-Press **Unlink** on the card. Your addresses stop working and uptime checks stop at once. You can also remove the panel from your Connect account, and the panel then shows it as not linked.
+Press **Unlink** on the card. Your addresses stop working and uptime checks stop at once. You can also remove the panel from your Connect account. If the panel is online it then shows as not linked. If it was offline, it shows that Connect refused its key; press **Unlink** to finish.
