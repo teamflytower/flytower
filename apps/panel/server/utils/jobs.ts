@@ -21,6 +21,7 @@ export function useJobs(): JobRunner {
       reservedPorts: () => useRouting().reservedPorts(),
       serverChanged: (name) => useRouting().serverChanged(name),
     },
+    installContent: (name, report) => useSpecs().installNew(name, report),
   })
   return runner
 }

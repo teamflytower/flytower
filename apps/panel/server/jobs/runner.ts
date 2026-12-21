@@ -75,6 +75,8 @@ export interface RunnerDeps {
   totalMemoryMb?: () => number
   /** The hostname router (#76): its port is never given to a server, and new servers join it. */
   routing?: { reservedPorts(): number[]; serverChanged(name: string): Promise<void> }
+  /** Installs a new server's asked-for content before it first starts (spec/apply.ts). */
+  installContent?: (name: string, report: (message: string) => void) => Promise<void>
 }
 
 export const STEPS = CREATE_SERVER_STEPS
@@ -253,7 +255,10 @@ export class JobRunner {
 
   private stepper(id: number, steps: readonly string[]) {
     return (
-      label: (typeof IMPORT_STEPS)[number] | (typeof CLONE_STEPS)[number],
+      label:
+        | (typeof IMPORT_STEPS)[number]
+        | (typeof CLONE_STEPS)[number]
+        | (typeof CREATE_SERVER_STEPS)[number],
       message: string | null = null,
     ) => {
       const index = steps.indexOf(label)
@@ -392,6 +397,12 @@ export class JobRunner {
         .run()
       // With routing on, a server with a hostname listens on 127.0.0.1 behind the router.
       await this.deps.routing?.serverChanged(input.name)
+
+      // Mods and plugins go in before the first start, so the world is made with them.
+      if (!given && extras.content?.length && this.deps.installContent) {
+        step('Installing content')
+        await this.deps.installContent(input.name, (message) => step('Installing content', message))
+      }
 
       step('Starting the server')
       await agent('service.start', { server: input.name })
