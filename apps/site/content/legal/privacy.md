@@ -428,9 +428,13 @@ rights at risk, we would tell you and the Information Commissioner's Office as t
 
 The website is written for people who run Minecraft servers. It is not aimed at children, and we do not
 knowingly collect personal data from children under 13. Because younger people are interested in
-Minecraft, the site is designed to be safe for everyone by default: no accounts, no profiling, no
-behavioural advertising and no chat on the site itself. The mailing list and the waitlist are for adults who run servers. If you believe a child has sent us personal
-data, email us and we will delete it.
+Minecraft, the website is designed to be safe for everyone by default: no accounts on the website
+itself, no profiling, no behavioural advertising and no chat. The mailing list and the waitlist are
+for adults who run servers.
+
+Flytower accounts and Flytower Connect are for people aged 18 or over, or 13 to 17 with a parent's or
+guardian's permission. We do not knowingly create an account for anyone under 13. If you believe a
+child under 13 has an account or has sent us personal data, email us and we will delete it.
 
 ## Your rights
 

@@ -17,7 +17,7 @@ Email [hello@flytower.dev](mailto:hello@flytower.dev).
 ## Your account
 
 - You need an invite to create an account while we open up gradually.
-- You must be 18 or over, or have a parent's or guardian's permission.
+- You must be 18 or over, or 13 to 17 with a parent's or guardian's permission.
 - Keep your email and passkeys secure. You are responsible for what happens under your account.
 - One person per account. You may link as many boxes (machines running the Flytower panel) as you like.
 
