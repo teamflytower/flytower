@@ -74,6 +74,13 @@ fn java(major: i64) -> Result<(), String> {
     check((8..=99).contains(&major), "javaMajor must be from 8 to 99")
 }
 
+fn launch(l: &str) -> Result<(), String> {
+    check(
+        crate::units::is_launch(l),
+        "launch must be \"-jar <file>.jar\" or \"@libraries/<path>/unix_args.txt\"",
+    )
+}
+
 fn servers(list: &[String]) -> Result<(), String> {
     check(list.len() <= 100, "at most 100 servers")?;
     list.iter().try_for_each(|s| server(s))
@@ -146,6 +153,34 @@ pub struct CreateParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallParams {
+    pub name: String,
+    pub args: Vec<String>,
+    #[serde(default, rename = "javaMajor")]
+    pub java_major: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallResult {
+    pub output: String,
+}
+
+/// One argument for a loader's installer: plain words, options and relative paths that stay
+/// inside the install folder. `verbs.ts` checks the same.
+#[must_use]
+pub fn is_install_arg(a: &str) -> bool {
+    !a.is_empty()
+        && a.len() <= 200
+        && a.split('=').all(|p| !p.starts_with('/'))
+        && a.split(['/', '=']).all(|s| s != "..")
+        && a.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b'.' | b'_' | b'+' | b'=' | b':' | b'/' | b'@' | b'-')
+        })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub name: String,
@@ -155,6 +190,12 @@ pub struct ConfigureParams {
     pub port: Option<i64>,
     #[serde(default)]
     pub java_major: Option<i64>,
+    /// How the server starts after the JVM's flags; see `units::is_launch`.
+    #[serde(default)]
+    pub launch: Option<String>,
+    /// Whether the server loads flytower-probe from its next start.
+    #[serde(default)]
+    pub probe: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -243,10 +284,11 @@ pub enum Params {
     RouterEnable(PortParam),
     RouterDisable,
     JournalTail(JournalParams),
+    ServerInstall(InstallParams),
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 30] = [
+pub const VERBS: [&str; 31] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -277,6 +319,7 @@ pub const VERBS: [&str; 30] = [
     "router.enable",
     "router.disable",
     "journal.tail",
+    "server.install",
 ];
 
 fn de<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
@@ -345,8 +388,13 @@ impl Params {
                 p.memory_mb.map_or(Ok(()), memory)?;
                 p.port.map_or(Ok(()), port)?;
                 p.java_major.map_or(Ok(()), java)?;
+                p.launch.as_deref().map_or(Ok(()), launch)?;
                 check(
-                    p.memory_mb.is_some() || p.port.is_some() || p.java_major.is_some(),
+                    p.memory_mb.is_some()
+                        || p.port.is_some()
+                        || p.java_major.is_some()
+                        || p.launch.is_some()
+                        || p.probe.is_some(),
                     "nothing to change",
                 )?;
                 Self::ServerConfigure(p)
@@ -438,6 +486,17 @@ impl Params {
                 let p: JournalParams = de(params)?;
                 check((1..=500).contains(&p.lines), "lines must be from 1 to 500")?;
                 Self::JournalTail(p)
+            }
+            "server.install" => {
+                let p: InstallParams = de(params)?;
+                server(&p.name)?;
+                check((1..=16).contains(&p.args.len()), "1 to 16 args")?;
+                p.java_major.map_or(Ok(()), java)?;
+                check(
+                    p.args.iter().all(|a| is_install_arg(a)),
+                    "args are plain words, options and relative paths inside the folder",
+                )?;
+                Self::ServerInstall(p)
             }
             _ => return Ok(None),
         };
@@ -742,6 +801,10 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
             de::<JournalResult>(result)?.lines.len() <= 500,
             "at most 500 lines",
         ),
+        "server.install" => check(
+            de::<InstallResult>(result)?.output.chars().count() <= 8000,
+            "at most 8000 characters of output",
+        ),
         _ => Err(format!("unknown verb {verb}")),
     }
 }
@@ -772,12 +835,25 @@ pub enum SubParams {
     ServiceEvents(UsageParams),
     /// A server's `logs/latest.log`, line by line, and new crash reports if asked.
     LogFollow(LogFollowParams),
+    /// A server's flytower-probe reports.
+    ProbeFollow(ProbeFollowParams),
     /// Counts to `count`, one event every `interval_ms`. Only test builds start it.
     TestingTicks(TicksParams),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProbeFollowParams {
+    pub server: String,
+}
+
 /// Every subscription verb, in the same order as `subscriptions` in `verbs.ts`.
-pub const SUBSCRIPTIONS: [&str; 3] = ["log.follow", "service.events", "testing.ticks"];
+pub const SUBSCRIPTIONS: [&str; 4] = [
+    "log.follow",
+    "service.events",
+    "probe.follow",
+    "testing.ticks",
+];
 
 impl SubParams {
     /// Checks `params` for the subscription `verb`. `Ok(None)` means it doesn't exist.
@@ -799,6 +875,11 @@ impl SubParams {
                 let p: UsageParams = de(params)?;
                 servers(&p.servers)?;
                 Self::ServiceEvents(p)
+            }
+            "probe.follow" => {
+                let p: ProbeFollowParams = de(params)?;
+                server(&p.server)?;
+                Self::ProbeFollow(p)
             }
             "testing.ticks" => {
                 let p: TicksParams = de(params)?;
@@ -859,7 +940,7 @@ pub struct TickEvent {
 pub fn check_sub_result(verb: &str, result: &Value) -> Result<(), String> {
     match verb {
         "service.events" => de::<ServiceStates>(result).map(drop),
-        "log.follow" | "testing.ticks" => de::<EmptyResult>(result).map(drop),
+        "log.follow" | "probe.follow" | "testing.ticks" => de::<EmptyResult>(result).map(drop),
         _ => Err(format!("unknown subscription {verb}")),
     }
 }
@@ -872,6 +953,7 @@ pub fn check_event(verb: &str, event: &Value) -> Result<(), String> {
     match verb {
         "log.follow" => check_log_event(event),
         "service.events" => de::<ServiceChange>(event).and_then(|c| server(&c.server)),
+        "probe.follow" => crate::probe::check_event(event),
         "testing.ticks" => check(de::<TickEvent>(event)?.n >= 1, "n counts from 1"),
         _ => Err(format!("unknown subscription {verb}")),
     }
@@ -925,6 +1007,31 @@ mod tests {
             assert!(
                 !matches!(check_result(verb, &Value::Null), Err(e) if e.starts_with("unknown"))
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod install_arg_tests {
+    use super::is_install_arg;
+
+    #[test]
+    fn install_args_stay_in_the_folder() {
+        for ok in [
+            "--install-server",
+            ".",
+            "install",
+            "26.3",
+            "0.30.2",
+            "--install-dir=.",
+            "--download-server",
+        ] {
+            assert!(is_install_arg(ok), "{ok}");
+        }
+        for bad in [
+            "", "/etc", "..", "../x", "a/../b", "--dir=..", "a b", "$(x)", "a;b",
+        ] {
+            assert!(!is_install_arg(bad), "{bad}");
         }
     }
 }

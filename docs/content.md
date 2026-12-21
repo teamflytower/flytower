@@ -16,11 +16,16 @@ A server's Content tab.
 
 ## What each loader runs
 
-| Loader  | Mods (`mods/`) | Plugins (`plugins/`) | Datapacks (`world/datapacks/`) |
-| ------- | -------------- | -------------------- | ------------------------------ |
-| Vanilla |                |                      | ✓                              |
-| Fabric  | ✓              |                      | ✓                              |
-| Paper   |                | ✓                    | ✓                              |
+| Loader   | Mods (`mods/`) | Plugins (`plugins/`) | Datapacks (`world/datapacks/`) |
+| -------- | -------------- | -------------------- | ------------------------------ |
+| Vanilla  |                |                      | ✓                              |
+| Fabric   | ✓              |                      | ✓                              |
+| Quilt    | ✓              |                      | ✓                              |
+| NeoForge | ✓              |                      | ✓                              |
+| Paper    |                | ✓                    | ✓                              |
+| Purpur   |                | ✓                    | ✓                              |
+
+Quilt servers are offered Quilt mods and Fabric ones, since Quilt runs most Fabric mods. A Fabric mod that needs something Quilt lacks shows its own error in the server log.
 
 ## Sources
 

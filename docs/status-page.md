@@ -41,7 +41,7 @@ Leaderboards only show while the page shows names and the server keeps [player s
 
 ## Modpack for players
 
-On a Fabric server, the page can offer a **modpack** (`.mrpack`): one file players open in the **Modrinth app** or **Prism Launcher** to get a ready-to-play instance with the right Minecraft, Fabric and mods. It's on by default while the page is on; switch off **Offer a modpack for players** to hide it.
+On a Fabric, Quilt or NeoForge server, the page can offer a **modpack** (`.mrpack`): one file players open in the **Modrinth app** or **Prism Launcher** to get a ready-to-play instance with the right Minecraft, loader and mods. It's on by default while the page is on; switch off **Offer a modpack for players** to hide it.
 
 What goes in it:
 

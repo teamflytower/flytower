@@ -4,6 +4,7 @@
  */
 import {
   ACCEPTS,
+  LOADERS,
   resolveAll,
   type ContentProvider,
   type LoaderId,
@@ -78,6 +79,8 @@ export interface SettingsChange {
   /** Off-site storage to copy backups to; null for none. */
   offsiteTarget?: number | null
   restartWhenUnresponsive?: boolean
+  /** Whether flytower-probe times every tick. */
+  probe?: boolean
   /** The whole list of scheduled tasks, in order, when it changes. */
   schedules?: TaskSpec[]
   /** The time zone schedules are read in. */
@@ -324,6 +327,17 @@ function planBasics(
       label: 'Restart when not responding',
       from: row.restartWhenUnresponsive ? 'On' : 'Off',
       to: spec.recovery.restartWhenUnresponsive ? 'On' : 'Off',
+    })
+  }
+  if (spec.probe !== undefined && spec.probe !== row.probe) {
+    settings.probe = spec.probe
+    changes.push({
+      area: 'settings',
+      action: 'set',
+      label: 'Tick probe',
+      from: row.probe ? 'On' : 'Off',
+      to: spec.probe ? 'On' : 'Off',
+      note: 'From the next restart',
     })
   }
 }
@@ -709,17 +723,6 @@ async function keepSwitchedOff(
   }
 }
 
-const LOADER_NAMES: Record<LoaderId, string> = {
-  vanilla: 'Vanilla',
-  fabric: 'Fabric',
-  paper: 'Paper',
-}
-/** What a loader calls its own version, for plan lines. */
-const LOADER_VERSION_LABEL: Partial<Record<LoaderId, string>> = {
-  fabric: 'Fabric loader',
-  paper: 'Paper build',
-}
-
 /**
  * Works out a Minecraft version or loader change: the jar to install, the Java it needs,
  * and whether it's allowed (worlds only go forwards).
@@ -744,7 +747,7 @@ async function planServer(
     problems.push("Changing the Minecraft version or loader isn't available here.")
     return undefined
   }
-  const name = LOADER_NAMES[want.type]
+  const { name } = LOADERS[want.type]
 
   if (mcChanged) {
     const versions = (await provider.minecraftVersions({ includeSnapshots: true })).map((v) => v.id)
@@ -782,7 +785,7 @@ async function planServer(
       area: 'settings',
       action: 'set',
       label: 'Loader',
-      from: LOADER_NAMES[row.loader as LoaderId] ?? row.loader,
+      from: LOADERS[row.loader as LoaderId]?.name ?? row.loader,
       to: name,
     })
   }
@@ -790,9 +793,17 @@ async function planServer(
     changes.push({
       area: 'settings',
       action: row.loaderVersion ? 'set' : 'add',
-      label: LOADER_VERSION_LABEL[want.type] ?? 'Loader version',
+      label: LOADERS[want.type].versionLabel ?? 'Loader version',
       from: row.loaderVersion ?? undefined,
       to: resolved.loaderVersion,
+    })
+  }
+  if (resolved.install) {
+    changes.push({
+      area: 'settings',
+      action: 'add',
+      label: `${name} installer`,
+      note: 'Runs once to fetch the game and its libraries',
     })
   }
   if (resolved.javaMajor !== row.javaMajor) {

@@ -104,7 +104,7 @@ describe('missingBuilds', () => {
       '26.4',
       provider,
     )
-    expect(got).toEqual(['B has no version for fabric on Minecraft 26.4.'])
+    expect(got).toEqual(['B has no version for Fabric on Minecraft 26.4.'])
     expect(calls).toEqual([{ loaders: ['fabric'], minecraft: '26.4' }])
   })
 

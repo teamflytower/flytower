@@ -57,14 +57,18 @@ function setup() {
     diskUsedMb: 10_000,
     diskTotalMb: 80_000,
   })
+  const asked: string[] = []
   const sampler = new MetricsSampler({
     db,
     agent,
     names: () => ['survival'],
-    rcon: async (_s, cmd) =>
-      cmd === 'list'
+    rcon: async (_s, cmd) => {
+      asked.push(cmd)
+      return cmd === 'list'
         ? 'There are 3 of a max of 20 players online: a, b, c'
-        : 'Average time per tick: 12.5ms (Target: 50.0ms)',
+        : 'Average time per tick: 12.5ms (Target: 50.0ms)'
+    },
+    probeMspt: () => probed,
     machine,
     cores: 4,
     now: () => now,
@@ -76,7 +80,9 @@ function setup() {
     total += 100
     active = opts.up ?? true
   }
-  return { db, sampler, advance, now: () => now }
+  let probed: number | null = null
+  const probe = (mspt: number | null) => (probed = mspt)
+  return { db, sampler, advance, now: () => now, asked, probe }
 }
 
 describe('MetricsSampler', () => {
@@ -93,6 +99,23 @@ describe('MetricsSampler', () => {
       memMb: 3000,
       diskMb: 10_000,
     })
+  })
+
+  it("takes tick time from the server's probe when it has one", async () => {
+    const { db, sampler, advance, asked, probe } = setup()
+    probe(0.42)
+    await sampler.sample()
+    expect(asked).toEqual(['list'])
+    advance({ cores: 1, machinePct: 40 })
+    probe(null)
+    await sampler.sample()
+    expect(asked).toEqual(['list', 'list', 'tick query'])
+    const rows = db
+      .select()
+      .from(schema.metrics)
+      .all()
+      .filter((r) => r.server === 'survival')
+    expect(rows.map((r) => r.mspt)).toEqual([0.42, 12.5])
   })
 
   it('leaves gaps while a server is stopped, and buckets by range', async () => {

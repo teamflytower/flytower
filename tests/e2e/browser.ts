@@ -104,3 +104,28 @@ export function api<T>(view: View, path: string, init?: { method?: string; body?
     `fetch(${JSON.stringify(path)}, ${opts}).then(async (r) => ({ status: r.status, body: await r.json().catch(() => null) }))`,
   )
 }
+
+/**
+ * First-run setup the way a person does it: the setup token (a wrong one first), a passkey,
+ * then one of the recovery codes back. Ends signed in, on the home page.
+ */
+export async function firstRunSetup(view: View, token: string) {
+  await waitForPath(view, '/setup')
+  await fill(view, 'input', 'not-the-token')
+  await clickButton(view, 'Continue')
+  await waitForText(view, 'That setup token is not right')
+  await fill(view, 'input', token)
+  await clickButton(view, 'Continue')
+  await waitForText(view, 'Create your passkey')
+  await fill(view, 'input', 'Smoke Test')
+  await clickButton(view, 'Create passkey')
+  await waitForText(view, 'Save your recovery codes')
+  const codes = await view.evaluate<string[]>(
+    `[...document.querySelectorAll('ol li')].map((li) => li.innerText.trim())`,
+  )
+  if (codes.length !== 10) throw new Error(`expected 10 recovery codes, got ${codes.length}`)
+  await clickButton(view, "I've saved them")
+  await fill(view, 'input', codes[0]!)
+  await clickButton(view, 'Finish setup')
+  await waitForPath(view, '/')
+}

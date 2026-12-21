@@ -27,7 +27,7 @@ interface VersionInfo {
 }
 
 /** "1.21.4" before "1.21.4-rc1" before "1.21.3", and 26.x after 1.x. */
-function compareMc(a: string, b: string): number {
+export function compareMc(a: string, b: string): number {
   const split = (v: string) => {
     const [main = '', pre] = v.split('-')
     return { nums: main.split('.').map((n) => Number(n) || 0), pre: pre ?? null }

@@ -62,7 +62,7 @@ interface PackPreview {
   skipped: { title: string; reason: string }[]
   empty: boolean
 }
-const fabric = computed(() => server.value?.loader === 'fabric')
+const fabric = computed(() => !!(server.value && LOADERS[server.value.loader].modpack))
 const {
   data: pack,
   error: packError,

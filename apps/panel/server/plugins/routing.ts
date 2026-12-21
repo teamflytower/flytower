@@ -4,9 +4,12 @@
 export default defineNitroPlugin((nitro) => {
   const routing = useRouting()
   const stop = useStatus().watch(() => routing.sync())
+  // A probe that starts reading PROXY headers (or stops) changes what the router may send.
+  const stopProbes = useProbes().onChange(() => routing.sync())
   routing.sync()
   nitro.hooks.hook('close', () => {
     stop()
+    stopProbes()
     routing.close()
   })
 })

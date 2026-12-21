@@ -11,6 +11,7 @@ import type {
   ResolvedContent,
 } from './content.ts'
 import { ACCEPTS } from './content.ts'
+import { LOADERS, PLUGIN_LOADERS } from './loaders.ts'
 import { ProviderError, type Fetch } from './types.ts'
 
 const API = 'https://api.modrinth.com/v2'
@@ -26,6 +27,8 @@ interface SearchResponse {
     downloads: number
     project_type: string
     server_side: string
+    /** Its loaders among its categories. */
+    categories?: string[]
   }[]
   total_hits: number
 }
@@ -64,8 +67,12 @@ interface Version {
 const CHANNEL_RANK = { release: 0, beta: 1, alpha: 2 } as const
 
 /** Loaders to ask Modrinth for. Datapacks are their own "loader" there. */
-export const loadersFor = (kind: ContentKind, target: Pick<ContentTarget, 'loader'>) =>
-  kind === 'datapack' ? ['datapack'] : kind === 'plugin' ? PLUGIN_LOADERS : [target.loader]
+export const loadersFor = (kind: ContentKind, target: Pick<ContentTarget, 'loader'>): string[] =>
+  kind === 'datapack'
+    ? ['datapack']
+    : kind === 'plugin'
+      ? [...PLUGIN_LOADERS]
+      : [...LOADERS[target.loader].modrinth]
 
 /** Most hashes sent in one bulk update request. */
 const HASHES_PER_REQUEST = 500
@@ -77,9 +84,6 @@ const chunks = <T>(list: T[], size: number) =>
     list.slice(i * size, (i + 1) * size),
   )
 
-/** Plugin platforms whose plugins run on Paper. */
-export const PLUGIN_LOADERS = ['paper', 'bukkit', 'spigot', 'purpur']
-
 /** Newest release first, then betas, then alphas. */
 export function rankVersions<T extends { version_type: string; date_published: string }>(
   list: T[],
@@ -90,6 +94,29 @@ export function rankVersions<T extends { version_type: string; date_published: s
         CHANNEL_RANK[b.version_type as keyof typeof CHANNEL_RANK] ||
       b.date_published.localeCompare(a.date_published),
   )
+}
+
+/**
+ * Where one release has a file for each of several loaders the server runs (Quilt and Fabric,
+ * on Quilt), puts the file for the loader it prefers first, keeping the releases in order.
+ */
+export function preferLoaders<T extends { version_number: string; loaders: string[] }>(
+  ranked: T[],
+  prefs: string[],
+): T[] {
+  if (prefs.length < 2) return ranked
+  const pref = (v: T) => Math.min(...v.loaders.map((l) => prefs.indexOf(l)).filter((i) => i >= 0))
+  const release = new Map<string, number>()
+  ranked.forEach((v, i) => release.has(v.version_number) || release.set(v.version_number, i))
+  return ranked
+    .map((v, i) => ({ v, i }))
+    .sort(
+      (a, b) =>
+        release.get(a.v.version_number)! - release.get(b.v.version_number)! ||
+        pref(a.v) - pref(b.v) ||
+        a.i - b.i,
+    )
+    .map(({ v }) => v)
 }
 
 export function modrinthProvider(
@@ -140,10 +167,11 @@ export function modrinthProvider(
     const modish = p.project_type === 'mod' || p.project_type === 'plugin'
     if (
       p.project_type === 'mod' &&
-      p.loaders.some((l) => l !== 'datapack' && !PLUGIN_LOADERS.includes(l))
+      p.loaders.some((l) => l !== 'datapack' && !(PLUGIN_LOADERS as readonly string[]).includes(l))
     )
       can.push('mod')
-    if (modish && p.loaders.some((l) => PLUGIN_LOADERS.includes(l))) can.push('plugin')
+    if (modish && p.loaders.some((l) => (PLUGIN_LOADERS as readonly string[]).includes(l)))
+      can.push('plugin')
     if (p.project_type === 'datapack' || p.loaders.includes('datapack')) can.push('datapack')
     if (wanted) {
       if (!can.includes(wanted)) {
@@ -165,7 +193,10 @@ export function modrinthProvider(
       loaders: JSON.stringify(loadersFor(kind, target)),
       game_versions: JSON.stringify([target.minecraft]),
     })
-    return rankVersions((await get<Version[]>(`/project/${p.id}/version?${q}`)) ?? [])
+    return preferLoaders(
+      rankVersions((await get<Version[]>(`/project/${p.id}/version?${q}`)) ?? []),
+      loadersFor(kind, target),
+    )
   }
 
   function toResolved(p: Project, v: Version, kind: ContentKind): ResolvedContent {
@@ -210,7 +241,8 @@ export function modrinthProvider(
         // Modrinth files most plugins as mods that run on plugin platforms.
         kind === 'plugin' ? ['project_type:plugin', 'project_type:mod'] : [`project_type:${kind}`],
         [`versions:${target.minecraft}`],
-        ...(kind === 'mod' ? [[`categories:${target.loader}`]] : []),
+        // Quilt runs Fabric mods too.
+        ...(kind === 'mod' ? [LOADERS[target.loader].modrinth.map((l) => `categories:${l}`)] : []),
         ...(kind === 'plugin' ? [PLUGIN_LOADERS.map((l) => `categories:${l}`)] : []),
         // Client-only mods usually do nothing on a server, so they're left out unless asked for.
         ...(sided ? [['server_side:required', 'server_side:optional']] : []),
@@ -223,6 +255,12 @@ export function modrinthProvider(
         index: query ? 'relevance' : 'downloads',
       })
       const res = await get<SearchResponse>(`/search?${q}`)
+      // A mod listed under another of the loaders this one runs (Fabric, on Quilt) says so.
+      const madeFor = (categories: string[] = []) => {
+        if (kind !== 'mod' || categories.includes(target.loader)) return {}
+        const other = categories.find((c) => LOADERS[target.loader].modrinth.includes(c))
+        return other ? { madeFor: other } : {}
+      }
       const hits = (res?.hits ?? [])
         .filter((h) => !sided || h.server_side !== 'unsupported')
         .map((h): ContentHit => ({
@@ -235,6 +273,7 @@ export function modrinthProvider(
           iconUrl: h.icon_url || null,
           downloads: h.downloads,
           kind,
+          ...madeFor(h.categories),
           serverSide:
             h.server_side === 'required' ||
             h.server_side === 'optional' ||

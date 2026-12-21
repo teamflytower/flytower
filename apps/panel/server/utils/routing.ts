@@ -1,16 +1,11 @@
-import { dirname, join } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { callRouter } from '@flytower/protocol/client'
-import { MOD_FILE, parseSystemdTime } from '../routing/files'
+import { parseSystemdTime } from '../routing/files'
 import { Routing } from '../routing/service'
+import { probeFits } from '../../shared/probe'
+import { schema } from '../db'
 
 let routing: Routing | undefined
-
-/**
- * The release's copy of the flytower-proxy mod: mods/ next to bin/, where bin/bun runs the
- * panel. FLYTOWER_PROXY_MOD points elsewhere, for development.
- */
-const modPath = () =>
-  process.env.FLYTOWER_PROXY_MOD || join(dirname(process.execPath), '..', 'mods', MOD_FILE)
 
 /** The one hostname-routing service for this process (#76). */
 export function useRouting(): Routing {
@@ -27,10 +22,23 @@ export function useRouting(): Routing {
       const { active, since } = await agent('service.status', { server: name })
       return active === 'active' && since ? parseSystemdTime(since) : null
     },
-    mod: () =>
-      Bun.file(modPath())
-        .bytes()
-        .catch(() => null),
+    probe: (name) => {
+      const report = useProbes().fresh(name)
+      const at = useProbes().state(name)?.summary?.at
+      return report && at !== undefined ? { at, proxy: report.hooks.proxy === 'ok' } : null
+    },
+    probeNext: (name) => {
+      const row = useDb()
+        .select({
+          probe: schema.servers.probe,
+          mcVersion: schema.servers.mcVersion,
+          javaMajor: schema.servers.javaMajor,
+        })
+        .from(schema.servers)
+        .where(eq(schema.servers.name, name))
+        .get()
+      return !!row && row.probe && probeFits(row.mcVersion, row.javaMajor)
+    },
     fixPermissions: async (name) => {
       await agent('server.permissions', { name }, { timeoutMs: 120_000 })
     },
