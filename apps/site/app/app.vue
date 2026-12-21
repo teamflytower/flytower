@@ -19,14 +19,22 @@ useHead({
   // "Page · Flytower", unless the title already leads with the name (the home page's does).
   titleTemplate: (title) =>
     !title ? site.name : title.startsWith(site.name) ? title : `${title} · ${site.name}`,
-  meta: [{ name: 'theme-color', content: '#10151f' }],
+  meta: [
+    { name: 'theme-color', content: '#f5f7fa', media: '(prefers-color-scheme: light)' },
+    { name: 'theme-color', content: '#10151f', media: '(prefers-color-scheme: dark)' },
+  ],
 })
 </script>
 
 <template>
   <UApp>
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-elevated focus:px-4 focus:py-2 focus:text-highlighted focus:ring-2 focus:ring-primary"
+      >Skip to content</a
+    >
     <SiteHeader />
-    <UMain>
+    <UMain id="main" tabindex="-1" class="focus:outline-none">
       <NuxtLayout>
         <NuxtPage />
       </NuxtLayout>
