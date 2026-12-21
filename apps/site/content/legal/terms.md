@@ -23,6 +23,8 @@ Flytower is not registered for VAT.
 ## Other terms that apply
 
 - The [Privacy Policy](/legal/privacy) explains how personal data is handled.
+- The [Flytower Connect terms](/legal/connect) apply to accounts and the paid Connect plan, and the
+  [Data processing terms](/legal/data-processing) to backups stored with Connect.
 - The [Sponsorship and donations terms](/legal/sponsorship) apply if you support the project financially.
 - The [Advertising and referrals policy](/legal/advertising) explains how the website earns money.
 - The [Accessibility statement](/legal/accessibility) explains how we try to make the site usable by

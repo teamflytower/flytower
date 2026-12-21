@@ -1,5 +1,5 @@
 ---
-description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric or Paper, the version, memory and port, then review the plan and start it.'
+description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric, Quilt, NeoForge, Paper or Purpur, the version, memory and port, then review the plan and start it.'
 section: Getting started
 order: 3
 panelRoute:
@@ -25,7 +25,13 @@ The Details step of a new server.
 3. Pick a :ui[loader]{anchor="new-server.loader"} (Blank only; a starter brings its own):
    - **Vanilla**: Mojang's server, unchanged. Datapacks only.
    - **Fabric**: for mods (performance mods like Lithium, or gameplay mods). Datapacks work too.
+   - **Quilt**: for Quilt mods and most Fabric ones. Datapacks work too.
+   - **NeoForge**: for NeoForge mods, including the big modpacks. Datapacks work too.
    - **Paper**: for plugins (from Modrinth or Hangar), with Paper's own performance improvements. Datapacks work too.
+   - **Purpur**: Paper with more settings to change gameplay. Paper's plugins work on it.
+
+   Quilt and NeoForge are set up by their own official installers, which Flytower runs for you in a locked-down sandbox.
+
 4. Pick the **Minecraft version**. The newest release is chosen for you; with a starter, the newest one all its mods or plugins support.
 5. Choose :ui[memory]{anchor="new-server.memory"}. The slider stops at what the machine has free (see _Memory budget_ below).
 6. **More options** has the :ui[port]{anchor="new-server.port"} (the next free one, from 25565, is filled in), the loader's own version, and **Show snapshots** for test versions of Minecraft.
@@ -51,7 +57,7 @@ Starter mods and plugins come from Modrinth, at their newest versions for the Mi
 
 ## Other ways to start
 
-- **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot and Purpur come in as Paper, which reads the same worlds and plugins. `server.properties`, the whitelist, ops and bans come across.
+- **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Quilt, NeoForge, Paper, Spigot and Purpur servers are recognised. Spigot comes in as Paper, which reads the same worlds and plugins. Forge servers aren't supported. `server.properties`, the whitelist, ops and bans come across.
 - **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower. Content it lists is installed before the server first starts.
 - **Clone** (a server's **Settings**, **Maintenance**): a copy with the same settings and content, with or without its world.
 - **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import**.

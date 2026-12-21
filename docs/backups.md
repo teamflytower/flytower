@@ -72,6 +72,13 @@ So when the key is made, Flytower asks you to download the **recovery kit**: a s
 
 On a new panel, before switching encryption on, open **System**, **Off-site storage**, **Use a recovery kit** and paste the kit. The panel then uses that key, so it can restore copies the old machine made, and new copies use it too. A panel that already has a key never replaces it, so copies made with it can't be stranded.
 
+Then find the old copies:
+
+1. Add the same storage again. If you used [Flytower Connect](connect.md), link the panel and enter the Connect recovery code (it's in the kit) when you approve, so the panel comes back as the same box.
+2. Press **Find copies** (the search icon) on the storage's row. Copies the panel doesn't know yet are listed under each server's **Backups** as off-site only, ready to restore. A server's copies show once a server with the same name exists.
+
+Find copies works for plain copies too. Encrypted copies made with a different key are skipped.
+
 #### Decrypting by hand
 
 The kit is also an age identity file, so any copy can be opened without Flytower, using [age](https://age-encryption.org) 1.3 or later:

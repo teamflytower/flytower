@@ -17,8 +17,13 @@ export function useMetrics(): MetricsSampler {
         .all()
         .map((r) => r.name),
     rcon: (name, command) => useConsole().command(name, command, { echo: false, timeoutMs: 5000 }),
+    probeMspt: (name) => {
+      const minute = useProbes().fresh(name)?.windows['1m']
+      return minute?.ticks ? minute.mean : null
+    },
     machine: () => readMachine(useRuntimeConfig().serversDir),
     onSample: (sample) => {
+      syncProbes()
       afterSample(sample)
       useJobs().bus.publish('metrics', liveMetrics())
     },

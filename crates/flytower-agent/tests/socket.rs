@@ -327,9 +327,13 @@ fn says_hello() {
     )
     .unwrap();
     let subscriptions: Vec<Value> = if cfg!(feature = "testing") {
-        vec![json!("log.follow"), json!("testing.ticks")]
+        vec![
+            json!("log.follow"),
+            json!("probe.follow"),
+            json!("testing.ticks"),
+        ]
     } else {
-        vec![json!("log.follow")]
+        vec![json!("log.follow"), json!("probe.follow")]
     };
     assert_eq!(
         res["result"],

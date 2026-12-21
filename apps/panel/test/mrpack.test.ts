@@ -182,7 +182,7 @@ describe('players modpack', () => {
   })
 
   test('is only for Fabric servers', () => {
-    expect(packUnavailable({ ...server, loader: 'paper' })).toBe('Modpacks are for Fabric servers.')
+    expect(packUnavailable({ ...server, loader: 'paper' })).toBe('Modpacks are for modded servers.')
     expect(packUnavailable(server)).toBeNull()
   })
 

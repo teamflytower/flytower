@@ -11,6 +11,9 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       '**/.wrangler/**',
+      // Gradle's output for the Java mods, test reports included.
+      'mods/*/build/**',
+      'mods/*/.gradle/**',
     ],
   },
   js.configs.recommended,

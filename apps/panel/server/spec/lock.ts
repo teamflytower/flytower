@@ -140,8 +140,8 @@ export function contentDir(kind: LockedItem['kind'], levelName: string) {
 }
 
 /**
- * The hostname router's proxy mod, which the panel puts in Fabric servers itself while
- * routing is on (server/routing/files.ts). It isn't the server's content.
+ * The hostname router's old proxy mod, which the panel put in Fabric servers itself and now
+ * takes out (server/routing/files.ts). It isn't the server's content.
  */
 const PANEL_FILES = new Set(['mods/flytower-proxy.jar'])
 

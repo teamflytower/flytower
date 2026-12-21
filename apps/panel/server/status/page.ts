@@ -2,11 +2,10 @@
  * What a server's public status page shows, built only from what its settings allow. Pure,
  * so the rules for what leaves the panel are tested in one place.
  */
+import { LOADERS, type LoaderId } from '@flytower/providers'
 import { showsLeaderboard, type PublicPage, type PublicStatus } from '../../shared/public-page'
 import type { RosterView } from './roster'
 import { packFilename } from './mrpack'
-
-const LOADERS: Record<string, string> = { vanilla: 'Vanilla', fabric: 'Fabric', paper: 'Paper' }
 
 export interface PageInput {
   row: {
@@ -69,7 +68,7 @@ export function publicStatus(input: PageInput): PublicStatus {
     state,
     players,
     pack:
-      input.hasPack && page.pack.enabled && row.loader === 'fabric'
+      input.hasPack && page.pack.enabled && LOADERS[row.loader as LoaderId]?.modpack
         ? {
             url: `/api/public/servers/${encodeURIComponent(row.name)}/pack.mrpack`,
             filename: packFilename(row.displayName),
@@ -78,7 +77,7 @@ export function publicStatus(input: PageInput): PublicStatus {
     map: input.hasMap ? { url: `/s/${encodeURIComponent(row.name)}/map/` } : null,
     leaderboard: showsLeaderboard(page, input.statsEnabled),
     version: page.show.version
-      ? { minecraft: row.mcVersion, loader: LOADERS[row.loader] ?? row.loader }
+      ? { minecraft: row.mcVersion, loader: LOADERS[row.loader as LoaderId]?.name ?? row.loader }
       : null,
   }
 }
