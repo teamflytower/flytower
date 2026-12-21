@@ -16,7 +16,9 @@ function fakeConnect(limitBytes = 1e9) {
   const calls: string[] = []
   let reads = 0
   let clock = 1_000_000
-  const prefix = 'boxes/box_1/'
+  let prefix = 'boxes/box_1/'
+  /** Keys Connect has ended early: the bucket refuses them. */
+  let ended = 0
   const access = (
     scope: string,
     expiresAt = clock + 3_600_000,
@@ -33,6 +35,7 @@ function fakeConnect(limitBytes = 1e9) {
   const used = () => [...objects.values()].reduce((n, o) => n + o.byteLength, 0)
   const uploads = new Map<string, { key: string; size: number }>()
   const client = {
+    boxId: 'box_1',
     async startBackupUpload(name: string, size: number) {
       calls.push(`start ${name} ${size}`)
       if (used() + size > limitBytes) {
@@ -64,7 +67,7 @@ function fakeConnect(limitBytes = 1e9) {
   const bucket = (a: BucketAccess): Bucket => {
     const scope = (a as BucketAccess & { scope: string }).scope
     const allowed = (key: string) => {
-      if (a.expiresAt < clock) throw new Error('ExpiredToken')
+      if (a.expiresAt < clock || a.expiresAt <= ended) throw new Error('ExpiredToken')
       if (scope.endsWith('/') ? !key.startsWith(scope) : key !== scope)
         throw new Error('AccessDenied')
     }
@@ -96,6 +99,13 @@ function fakeConnect(limitBytes = 1e9) {
     calls,
     reads: () => reads,
     tick: (ms: number) => (clock += ms),
+    /** Unlinked and linked again as another box. */
+    relink: (boxId: string) => {
+      client.boxId = boxId
+      prefix = `boxes/${boxId}/`
+    },
+    /** Ends every key handed out so far. */
+    endKeys: () => (ended = clock + 3_600_000),
     now: () => clock,
   }
 }
@@ -214,6 +224,22 @@ describe('Flytower Connect as a backup target', () => {
     s.connect.tick(56 * 60_000)
     expect(await s.store.size('survival/a.age')).toBe(3)
     expect(s.connect.reads()).toBe(2)
+  })
+
+  it('gets new read keys after a relink as another box, or when the keys stop working', async () => {
+    const s = setup()
+    s.connect.objects.set('boxes/box_1/survival/a.age', new Uint8Array(3))
+    s.connect.objects.set('boxes/box_2/survival/a.age', new Uint8Array(7))
+    expect(await s.store.size('survival/a.age')).toBe(3)
+    s.connect.relink('box_2')
+    expect(await s.store.size('survival/a.age')).toBe(7)
+    expect(s.connect.reads()).toBe(2)
+
+    s.connect.endKeys()
+    await expect(s.store.size('survival/a.age')).rejects.toThrow('ExpiredToken')
+    s.connect.tick(1)
+    expect(await s.store.size('survival/a.age')).toBe(7)
+    expect(s.connect.reads()).toBe(3)
   })
 
   it('lists its own copies by name', async () => {
