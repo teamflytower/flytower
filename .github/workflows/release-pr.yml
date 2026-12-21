@@ -1,0 +1,95 @@
+name: Release pull request
+
+# Pull requests merge into `dev`. This keeps one `dev` -> `main` pull request open, titled with
+# the version it would release and showing its notes. Merging it (a plain merge) is the
+# release: E2E runs on main, then Release builds it and waits at sign (release.yml).
+#
+# After a hotfix merged straight to `main`, it opens a `main` -> `dev` pull request so `dev`
+# picks the fix up. Nothing is ever backported: `dev` is always ahead of `main`.
+#
+# Pull requests opened with GITHUB_TOKEN don't start other workflows, so these two get no CI
+# of their own. That's fine: every commit on them already passed CI on its way into `dev`, and
+# Release only ships a merge that E2E passed on.
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: true
+
+jobs:
+  release-pr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: Keep the release pull request up to date
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git fetch -q origin dev main
+          ahead="$(git rev-list --count origin/main..origin/dev)"
+          open="$(gh pr list --base main --head dev --state open --json number --jq '.[0].number // empty')"
+          if [[ "$ahead" == 0 ]]; then
+            echo "dev has nothing main lacks"
+            if [[ -n "$open" ]]; then gh pr close "$open" --comment "Nothing left to release."; fi
+          else
+            git checkout -q --detach origin/dev
+            version="$(bun scripts/changeset.ts next)"
+            # Releases are tagged on main's merge commits, which dev never gets: look on main.
+            last="$(git describe --tags --abbrev=0 --match 'v*' --exclude 'v*-*' origin/main 2>/dev/null || true)"
+            worth="$(bun scripts/changeset.ts pending HEAD origin/main)"
+            {
+              if [[ "$worth" == true ]]; then
+                echo "Merging this releases **$version** to everyone, once E2E passes on main and the release is approved at sign. The version is worked out at merge time, so it can move on if another release lands first."
+              else
+                echo "Nothing here needs a release yet (no changesets, or only internal ones). Merging still brings \`main\` up to date, without releasing."
+              fi
+              echo
+              echo "Use a plain merge commit."
+              echo
+              echo "---"
+              echo
+              bun scripts/release-notes.ts HEAD "$last" | sed "s#\.\.\.HEAD#...dev#"
+            } > "$RUNNER_TEMP/body.md"
+            # GitHub refuses bodies over 65,536 characters.
+            if [[ "$(wc -c < "$RUNNER_TEMP/body.md")" -gt 60000 ]]; then
+              head -c 60000 "$RUNNER_TEMP/body.md" > "$RUNNER_TEMP/cut.md"
+              printf '\n\n…cut short; the release notes will have the rest.\n' >> "$RUNNER_TEMP/cut.md"
+              mv "$RUNNER_TEMP/cut.md" "$RUNNER_TEMP/body.md"
+            fi
+            title="Release $version"
+            if [[ "$worth" != true ]]; then title="Bring main up to date (no release)"; fi
+            if [[ -n "$open" ]]; then
+              gh pr edit "$open" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            else
+              gh pr create --base main --head dev --title "$title" --body-file "$RUNNER_TEMP/body.md"
+            fi
+          fi
+
+      # Runs on every push, not only to main: a later push to dev cancels this run, and the
+      # sync must not be lost with it. It does nothing when dev already has main's work.
+      - name: Bring hotfixes on main into dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Merge commits alone (a release landing on main) need nothing: dev has their content.
+          behind="$(git rev-list --count --no-merges origin/dev..origin/main)"
+          open="$(gh pr list --base dev --head main --state open --json number --jq '.[0].number // empty')"
+          if [[ "$behind" == 0 || -n "$open" ]]; then exit 0; fi
+          gh pr create --base dev --head main --title "chore: bring main into dev" \
+            --body "\`main\` has commits \`dev\` lacks (a hotfix). Merge this with a plain merge commit so \`dev\` stays ahead of \`main\`."
