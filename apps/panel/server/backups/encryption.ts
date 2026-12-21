@@ -60,6 +60,22 @@ export async function plainSize(cipherSize: number, recipient: string): Promise<
   return null
 }
 
+/**
+ * Passes a stream through, letting the rest of the panel run between chunks. A long copy is
+ * read, encrypted or decrypted in one chain of promises, which otherwise never hands the event
+ * loop back: the panel stopped answering for the whole of a large upload.
+ */
+export function breathing(input: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  return input.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        controller.enqueue(chunk)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      },
+    }),
+  )
+}
+
 /** Decrypts a stream with an identity. Tampered or truncated input errors while reading. */
 export async function decryptStream(input: ReadableStream<Uint8Array>, identity: string) {
   const d = new Decrypter()
