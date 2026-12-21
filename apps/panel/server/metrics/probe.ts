@@ -50,10 +50,14 @@ export class ProbeWatcher {
     }
     for (const server of wanted) {
       if (this.subs.has(server)) continue
-      const sub = this.open(server, {
+      // A stream's end only forgets that stream, not a newer one. (It ends asynchronously,
+      // so `sub` is set by then.)
+      const sub: Promise<{ close(): void } | null> = this.open(server, {
         onEvent: (event) => this.take(server, event),
         // Ended for good (the server went, say): try again on the next watch.
-        onEnd: () => this.subs.delete(server),
+        onEnd: () => {
+          if (this.subs.get(server) === sub) this.subs.delete(server)
+        },
       }).catch(() => null)
       this.subs.set(server, sub)
       // No subscription to be had: forget it, so a later watch can try again.

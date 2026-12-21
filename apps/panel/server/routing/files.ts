@@ -19,6 +19,12 @@ export type Loader = LoaderId
  */
 export const OLD_MOD_FILE = 'flytower-proxy.jar'
 const modPath = (dir: string) => join(dir, 'mods', OLD_MOD_FILE)
+/**
+ * Tells flytower-probe the router is in front of the server, so it reads PROXY headers. It
+ * looks for it about once a second, so no restart is needed either way.
+ */
+export const PROBE_MARKER = '.flytower-routed'
+const probeMarker = (dir: string) => join(dir, PROBE_MARKER)
 const paperGlobal = (dir: string) => join(dir, 'config', 'paper-global.yml')
 /**
  * Paper rewrites paper-global.yml every time it starts, so its age says nothing. The panel
@@ -57,13 +63,21 @@ export function setPaperProxyProtocol(text: string, on: boolean): string | null 
 /**
  * Gets a server ready to read real addresses, or undoes that when it's no longer routed. Paper
  * servers get the setting, once Paper has written its config on first start; it takes effect at
- * the server's next restart. The probe needs nothing, so its servers only lose the old mod.
+ * the server's next restart. Servers with the probe get a marker it reads at once, and lose
+ * the old mod.
  */
 export async function prepareServer(dir: string, loader: Loader, routed: boolean): Promise<void> {
   const proxy = LOADERS[loader].proxy
   if (proxy === 'probe') {
+    // A server whose folder has gone has nothing to tell.
+    if (!(await lstat(dir).catch(() => null))?.isDirectory()) return
     const old = modPath(dir)
     if (await lstat(old).catch(() => null)) await rm(old, { force: true })
+    const marker = probeMarker(dir)
+    const there = !!(await lstat(marker).catch(() => null))
+    if (routed && !there)
+      await replaceFile(marker, 'The hostname router is in front of this server.\n')
+    if (!routed && there) await rm(marker, { force: true })
   } else if (proxy === 'paper') {
     const path = paperGlobal(dir)
     const text = await readNoFollow(path)
@@ -91,6 +105,11 @@ export function parseSystemdTime(text: string): Date | null {
 
 /** systemd's timestamps are to the second, so a file written just before a start can look later. */
 const SLACK_MS = 1000
+
+/** Whether the probe has been told the router is in front of the server. */
+export async function probeRouted(dir: string): Promise<boolean> {
+  return !!(await lstat(probeMarker(dir)).catch(() => null))?.isFile()
+}
 
 /**
  * True when a running Paper server reads PROXY headers: the setting was in place before the

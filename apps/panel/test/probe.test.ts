@@ -87,6 +87,25 @@ describe('flytower-probe', () => {
     expect(changed).toHaveLength(4)
   })
 
+  it("an old stream's end doesn't forget a newer one", async () => {
+    const ends: (() => void)[] = []
+    let opened = 0
+    const probes = new ProbeWatcher(async (_server, h) => {
+      opened++
+      ends.push(h.onEnd)
+      return { close() {} }
+    })
+    probes.watch(['survival'])
+    await Promise.resolve()
+    probes.watch([])
+    probes.watch(['survival'])
+    await Promise.resolve()
+    ends[0]!() // the first stream ends late
+    probes.watch(['survival'])
+    await Promise.resolve()
+    expect(opened).toBe(2)
+  })
+
   it('tries again when the agent offers no subscription', async () => {
     let offered = false
     let opens = 0

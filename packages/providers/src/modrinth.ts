@@ -96,6 +96,29 @@ export function rankVersions<T extends { version_type: string; date_published: s
   )
 }
 
+/**
+ * Where one release has a file for each of several loaders the server runs (Quilt and Fabric,
+ * on Quilt), puts the file for the loader it prefers first, keeping the releases in order.
+ */
+export function preferLoaders<T extends { version_number: string; loaders: string[] }>(
+  ranked: T[],
+  prefs: string[],
+): T[] {
+  if (prefs.length < 2) return ranked
+  const pref = (v: T) => Math.min(...v.loaders.map((l) => prefs.indexOf(l)).filter((i) => i >= 0))
+  const release = new Map<string, number>()
+  ranked.forEach((v, i) => release.has(v.version_number) || release.set(v.version_number, i))
+  return ranked
+    .map((v, i) => ({ v, i }))
+    .sort(
+      (a, b) =>
+        release.get(a.v.version_number)! - release.get(b.v.version_number)! ||
+        pref(a.v) - pref(b.v) ||
+        a.i - b.i,
+    )
+    .map(({ v }) => v)
+}
+
 export function modrinthProvider(
   fetchImpl: Fetch = globalThis.fetch,
   api: string = API,
@@ -170,7 +193,10 @@ export function modrinthProvider(
       loaders: JSON.stringify(loadersFor(kind, target)),
       game_versions: JSON.stringify([target.minecraft]),
     })
-    return rankVersions((await get<Version[]>(`/project/${p.id}/version?${q}`)) ?? [])
+    return preferLoaders(
+      rankVersions((await get<Version[]>(`/project/${p.id}/version?${q}`)) ?? []),
+      loadersFor(kind, target),
+    )
   }
 
   function toResolved(p: Project, v: Version, kind: ContentKind): ResolvedContent {

@@ -25,7 +25,13 @@ const CASES: Case[] = [
   { loader: 'neoforge', memoryMb: 2048, probe: true },
   { loader: 'purpur', memoryMb: 1536, probe: false },
 ]
-const picked = process.env.E2E_LOADERS?.split(',').map((s) => s.trim())
+// An empty list (the weekly run) means all of them.
+const picked = (process.env.E2E_LOADERS ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
+const unknown = picked.filter((l) => !CASES.some((c) => c.loader === l))
+if (unknown.length) throw new Error(`no such loader to test: ${unknown.join(', ')}`)
 
 const step = (msg: string) => console.log(`✓ ${msg}`)
 const view = await openBrowser(base + '/')
@@ -108,7 +114,7 @@ try {
   await firstRunSetup(view, token)
   step('setup')
   for (const c of CASES) {
-    if (picked && !picked.includes(c.loader)) continue
+    if (picked.length && !picked.includes(c.loader)) continue
     await check(c)
   }
   console.log('loader test passed')

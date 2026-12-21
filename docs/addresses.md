@@ -47,7 +47,7 @@ Behind the router, a server sees every connection as coming from the machine its
 - **Paper** and **Purpur** servers do it by themselves. The panel turns on `proxies.proxy-protocol` in `config/paper-global.yml` (after the server's first start, when Paper writes that file).
 - Servers without either see every player as `127.0.0.1`. Don't use `/ban-ip` with a player's name there, since it would ban the router and so everyone; use `/ban` instead.
 
-Either way it starts at the server's next restart. The **Real addresses** column on the Addresses page says which servers have it now, and which will after a restart.
+Through the probe it starts within a few seconds (the probe only reads headers while the panel says the router is in front of the server); Paper's setting starts at the server's next restart. The **Real addresses** column on the Addresses page says which servers have it now, and which will after a restart.
 
 The router also enforces each server's IP bans (`banned-ips.json`) itself, before a banned address reaches the server.
 

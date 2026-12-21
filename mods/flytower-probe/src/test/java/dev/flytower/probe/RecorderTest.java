@@ -32,6 +32,24 @@ class RecorderTest {
     }
 
     @Test
+    void startUpIsNotCountedAsTickingTime() {
+        AtomicLong clock = new AtomicLong(0);
+        Recorder r = new Recorder(clock::get, 100 * MS);
+        clock.set(40 * Recorder.SECOND); // 40 s loading the worlds
+        assertEquals(0, r.ticking(clock.get()));
+        for (int i = 0; i < 400; i++) {
+            clock.addAndGet(50 * MS);
+            r.serverTick(5 * MS);
+        }
+        long now = clock.get();
+        long up = r.ticking(now);
+        // From the start of the first tick, not from when the probe loaded.
+        assertEquals(20 * Recorder.SECOND - 45 * MS, up);
+        long[] minute = r.server.since(now - 60 * Recorder.SECOND);
+        assertEquals(20.05, Recorder.window(minute, 60 * Recorder.SECOND, up).tps());
+    }
+
+    @Test
     void keepsOnlyTheWindowAndTheLatestTicks() {
         AtomicLong clock = new AtomicLong(0);
         Recorder r = new Recorder(clock::get, 100 * MS);

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   OLD_MOD_FILE,
+  PROBE_MARKER,
+  probeRouted,
   parseSystemdTime,
   prepareServer,
   readIpBans,
@@ -80,6 +82,13 @@ describe('Servers with the probe', () => {
       expect(await Bun.file(jar).exists()).toBe(false)
     }
     await prepareServer(dir, 'vanilla', true)
+  })
+  test('are told when the router is in front, and when it no longer is', async () => {
+    await prepareServer(dir, 'quilt', true)
+    expect(await probeRouted(dir)).toBe(true)
+    expect(await Bun.file(join(dir, PROBE_MARKER)).exists()).toBe(true)
+    await prepareServer(dir, 'quilt', false)
+    expect(await probeRouted(dir)).toBe(false)
   })
   test('are asked about headers through the probe, not their files', async () => {
     expect(await readsProxyHeaders(dir, 'quilt', new Date())).toBe(false)
