@@ -11,7 +11,7 @@ import type {
   ResolvedContent,
 } from './content.ts'
 import { ACCEPTS } from './content.ts'
-import { ProviderError, type Fetch } from './types.ts'
+import { ProviderError, SourceDown, type Fetch } from './types.ts'
 
 const API = 'https://api.modrinth.com/v2'
 
@@ -111,11 +111,11 @@ export function modrinthProvider(
         signal: AbortSignal.timeout(20_000),
       })
     } catch {
-      throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
+      throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
     }
     if (res.status === 404) return null
-    if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
-    if (!res.ok) throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
+    if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
+    if (!res.ok) throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
     return res.json() as Promise<T>
   }
 

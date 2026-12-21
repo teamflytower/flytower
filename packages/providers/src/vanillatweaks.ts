@@ -5,7 +5,7 @@
  */
 import { cached, USER_AGENT } from './http.ts'
 import type { ResolvedContent } from './content.ts'
-import { ProviderError, type Fetch } from './types.ts'
+import { ProviderError, SourceDown, type Fetch } from './types.ts'
 
 const SITE = 'https://vanillatweaks.net'
 
@@ -109,7 +109,7 @@ export function vanillaTweaksProvider(fetchImpl: Fetch = globalThis.fetch, site:
         signal: AbortSignal.timeout(20_000),
       })
     } catch {
-      throw new ProviderError(
+      throw new SourceDown(
         "Couldn't reach Vanilla Tweaks. Check the server's internet connection, or upload the pack in Files.",
       )
     }

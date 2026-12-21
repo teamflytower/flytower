@@ -7,7 +7,7 @@
  */
 import { cached, USER_AGENT } from './http.ts'
 import { rankVersions } from './modrinth.ts'
-import { ProviderError, type Fetch } from './types.ts'
+import { SourceDown, type Fetch } from './types.ts'
 
 const API = 'https://api.modrinth.com/v2'
 
@@ -121,12 +121,12 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
           signal: AbortSignal.timeout(20_000),
         })
       } catch {
-        throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
+        throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
       }
       if (res.status === 404) return null
-      if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
+      if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
       if (!res.ok)
-        throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
+        throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
       return res.json()
     }) as Promise<T | null>
   }
@@ -145,11 +145,11 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
         signal: AbortSignal.timeout(30_000),
       })
     } catch {
-      throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
+      throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
     }
     if (res.status === 404) return null
-    if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
-    if (!res.ok) throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
+    if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
+    if (!res.ok) throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
     return res.json() as Promise<T>
   }
 

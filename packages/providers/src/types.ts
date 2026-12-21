@@ -38,3 +38,8 @@ export interface LoaderProvider {
 export class ProviderError extends Error {
   override name = 'ProviderError'
 }
+
+/** The source couldn't be reached, was busy or answered with an error: try again later. */
+export class SourceDown extends ProviderError {
+  override name = 'SourceDown'
+}

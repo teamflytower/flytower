@@ -2,11 +2,19 @@ import { z } from 'zod'
 import { ServerSpec } from './spec'
 
 /**
- * A starter: a server spec without the parts that belong to one server (name, port, address)
+ * A starter: a server spec without the parts that belong to one server (`PER_SERVER`)
  * and without a Minecraft version, which the wizard picks as the newest one everything in it
  * supports. Built-in starters are YAML files in server/starters, reviewed like any code.
  */
-export const StarterSpec = ServerSpec.omit({ name: true, port: true, hostname: true })
+export const PER_SERVER = ['name', 'displayName', 'port', 'hostname', 'public'] as const
+
+export const StarterSpec = ServerSpec.omit({
+  name: true,
+  displayName: true,
+  port: true,
+  hostname: true,
+  public: true,
+})
   .extend({
     loader: ServerSpec.shape.loader.partial({ minecraft: true, version: true }),
   })
