@@ -317,7 +317,9 @@ async function pending(args: string[]) {
     console.error(`${notes.length} changesets since ${from || 'the start'}`)
     console.log('true')
   } else {
-    console.error(`Nothing to release since ${from || 'the start'}: no changesets, or only internal ones`)
+    console.error(
+      `Nothing to release since ${from || 'the start'}: no changesets, or only internal ones`,
+    )
     console.log('false')
   }
 }

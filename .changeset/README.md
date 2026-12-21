@@ -45,5 +45,8 @@ The **Changeset** check fails a pull request with no note unless it only touches
 tests, workflows or the website, or carries the `no-changeset` label (for refactors and
 other changes with nothing to tell).
 
-`bun scripts/changeset.ts next` suggests the next beta version from the notes since the last
-release, and `--stable` the next stable one.
+Every merge to `main` with notes people would notice (anything but `internal`) is released
+once E2E passes, waiting at sign for approval. Releases are named `YEAR.MONTH.N`, where N
+counts that month's releases from 1 (`2026.12.1`, `2026.12.2`, then `2027.1.1`).
+`bun scripts/changeset.ts next` prints the version a release made now would get, and
+`bun scripts/changeset.ts pending` whether there's anything to release.
