@@ -650,6 +650,7 @@ export class SpecService {
         ...(s.restartWhenUnresponsive !== undefined
           ? { restartWhenUnresponsive: s.restartWhenUnresponsive }
           : {}),
+        ...(s.pack !== undefined ? { pack: s.pack } : {}),
         ...(s.probe !== undefined ? { probe: s.probe } : {}),
         ...(s.publicPage ? { publicPage: s.publicPage } : {}),
         ...(s.stats ? { stats: s.stats } : {}),

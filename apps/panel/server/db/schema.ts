@@ -1,4 +1,4 @@
-import type { ContentItem } from '../../shared/spec'
+import type { ContentItem, PackRef } from '../../shared/spec'
 import type { PublicPage } from '../../shared/public-page'
 import type { StatsSettings } from '../../shared/stats-settings'
 import type { MapSettings } from '../../shared/map-settings'
@@ -123,6 +123,8 @@ export const servers = sqliteTable(
     offsiteTarget: integer('offsite_target'),
     /** The spec's content list as written; the lockfile in the server folder pins it. */
     content: text('content', { mode: 'json' }).$type<ContentItem[]>().notNull().default([]),
+    /** The Modrinth modpack this server follows, at the version it's on; null for none. */
+    pack: text('pack', { mode: 'json' }).$type<PackRef>(),
     /** Restart once, automatically, when the console stops answering for five minutes. */
     restartWhenUnresponsive: integer('restart_when_unresponsive', { mode: 'boolean' })
       .notNull()

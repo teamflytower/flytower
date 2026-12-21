@@ -64,6 +64,8 @@ export interface SpecExtras {
   map?: ServerSpec['map']
   /** A folder of files to copy into the new server before it starts: a modpack's overrides. */
   files?: string
+  /** The Modrinth modpack the new server follows. */
+  pack?: ServerSpec['pack']
 }
 
 export interface RunnerDeps {
@@ -419,6 +421,7 @@ export class JobRunner {
               }
             : {}),
           content: extras.content ?? [],
+          pack: extras.pack ?? null,
           hostname: extras.hostname ?? null,
           restartWhenUnresponsive: extras.recovery?.restartWhenUnresponsive ?? false,
           probe: extras.probe ?? true,

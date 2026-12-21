@@ -14,7 +14,7 @@ import {
   type ResolvedContent,
   type WantedContent,
 } from '@flytower/providers'
-import { isEnabled, mbToMemory, type ServerSpec } from '../../shared/spec'
+import { isEnabled, mbToMemory, type PackRef, type ServerSpec } from '../../shared/spec'
 import {
   describePublicPage,
   readPublicPage,
@@ -79,6 +79,8 @@ export interface SettingsChange {
   /** Off-site storage to copy backups to; null for none. */
   offsiteTarget?: number | null
   restartWhenUnresponsive?: boolean
+  /** The modpack followed; null for none. */
+  pack?: PackRef | null
   /** Whether flytower-probe times every tick. */
   probe?: boolean
   /** The whole list of scheduled tasks, in order, when it changes. */
@@ -317,6 +319,16 @@ function planBasics(
       label: key,
       from: props[key],
       to: value,
+    })
+  }
+  if (spec.pack !== undefined && JSON.stringify(spec.pack) !== JSON.stringify(row.pack ?? null)) {
+    settings.pack = spec.pack
+    changes.push({
+      area: 'settings',
+      action: spec.pack ? (row.pack ? 'set' : 'add') : 'remove',
+      label: 'Modpack followed',
+      from: row.pack ? `${row.pack.modrinth} (${row.pack.version})` : undefined,
+      to: spec.pack ? `${spec.pack.modrinth} (${spec.pack.version})` : undefined,
     })
   }
   if (spec.recovery && spec.recovery.restartWhenUnresponsive !== row.restartWhenUnresponsive) {

@@ -82,6 +82,8 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
   'starters/[id].delete.ts': 'servers.create',
   'starters/[id]/yaml.get.ts': 'servers.create',
   'servers/[name]/starter.post.ts': 'servers.create',
+  'servers/[name]/modpack/index.get.ts': 'server.view',
+  'servers/[name]/modpack/update.post.ts': 'content.manage',
   'servers/defaults.get.ts': 'servers.create',
   'imports/index.post.ts': 'servers.create',
   'imports/archives.get.ts': 'servers.create',

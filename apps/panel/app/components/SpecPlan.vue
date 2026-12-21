@@ -101,7 +101,7 @@ const ACTIONS = {
             <p>
               <span class="sr-only">{{ ACTIONS[c.action].word }}: </span>
               <span class="font-medium">{{ c.label }}</span>
-              <span v-if="c.from !== undefined || c.to !== undefined" class="text-muted">
+              <span v-if="c.from !== undefined || c.to !== undefined" class="ml-1.5 text-muted">
                 <template v-if="c.from !== undefined">
                   <span class="font-mono">{{ c.from || '(empty)' }}</span>
                 </template>

@@ -66,6 +66,15 @@ To start new servers like one you already have, open its **Settings**, **Mainten
 - Every mod and datapack is matched to Modrinth by its checksum and pinned to that exact version. Mods Modrinth doesn't know, and client-only ones such as Sodium, are left out; **Left out** lists them.
 - Mods the pack marks optional are switched on; turn off any you don't want.
 - The pack's config files (its `overrides` and `server-overrides` folders) are copied in before the first start. Code in them (`.jar` files and the like) never is, and nor is `server.properties`.
+- A datapack the pack pins for another Minecraft version is still installed, with a warning: Minecraft loads it anyway.
+
+### Following a pack
+
+A server made from a Modrinth pack remembers it (`pack:` in its spec). When the pack's author releases a newer version on the same channel, the Content tab shows **Update to** with the new version, and it counts in the server's updates.
+
+Updating swaps the pack's own mods for the new version's and moves Minecraft and Fabric with it. Mods you added yourself stay, and so does an optional mod you switched off. The pack's config files aren't copied again, so your edits to them are kept. You see the full plan before anything changes, and a backup is taken first.
+
+Remove `pack:` from the spec to stop following it.
 
 ## Other ways to start
 

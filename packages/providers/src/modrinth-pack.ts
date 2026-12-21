@@ -59,6 +59,7 @@ export interface ModpackVersion {
   versionNumber: string
   name: string
   channel: 'release' | 'beta' | 'alpha'
+  published: string
   minecraft: string[]
   loaders: string[]
   file: { url: string; filename: string; size: number; sha512: string }
@@ -290,6 +291,7 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
             versionNumber: v.version_number,
             name: (v as { name?: string }).name ?? v.version_number,
             channel: v.version_type,
+            published: v.date_published,
             minecraft: v.game_versions,
             loaders: v.loaders,
             file: { url: f.url, filename: f.filename, size: f.size, sha512: f.hashes.sha512 },

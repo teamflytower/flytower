@@ -127,5 +127,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "20261221125858_flytower_probe",
     "sql": "ALTER TABLE `servers` ADD `probe` integer DEFAULT true NOT NULL;"
+  },
+  {
+    "tag": "20261221142829_follow_pack",
+    "sql": "ALTER TABLE `servers` ADD `pack` text;"
   }
 ]
