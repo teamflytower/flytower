@@ -99,6 +99,7 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
             ctx,
         ),
         Params::ServerPermissions(p) => server::permissions(&p.name, ctx),
+        Params::ServerInstall(p) => server::install(&p.name, &p.args, p.java_major, ctx),
         Params::ServerDelete(p) => server::remove(&p.name, ctx),
         Params::RuntimeInstall(p) => runtime::install(p.major, ctx),
         Params::RuntimeUpdate(p) => runtime::update(p.major, ctx),

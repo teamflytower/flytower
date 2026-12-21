@@ -230,7 +230,9 @@ export class ImportService {
     const detected = await detect(out)
     if (detected.unsupported) {
       throw new ImportError(
-        `This looks like a ${detected.unsupported} server. Flytower runs vanilla, Fabric, Paper and Purpur.`,
+        detected.unsupported === 'Forge'
+          ? "This looks like a Forge server, which Flytower can't run. NeoForge runs many Forge mods."
+          : `Importing ${detected.unsupported} servers isn't supported yet. Create one and upload the world into it.`,
       )
     }
     // The upload itself is no longer needed.

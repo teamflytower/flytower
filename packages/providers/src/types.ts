@@ -20,6 +20,20 @@ export interface ResolvedServer {
   hash: ExpectedHash | null
   javaMajor: number
   loaderVersion: string | null
+  /**
+   * Set when `url` is the loader's installer rather than the server (NeoForge, Quilt). The
+   * agent runs `java -jar installer.jar <args>` once in an empty folder; `keep` is what to
+   * move from there into the server folder, and `launch` is how the server then starts.
+   */
+  install?: ServerInstall
+}
+
+export interface ServerInstall {
+  args: string[]
+  /** Top-level files and folders the installer makes that the server needs. */
+  keep: string[]
+  /** The start line after the JVM's flags, like `@libraries/…/unix_args.txt`. */
+  launch: string
 }
 
 import type { LoaderId } from './loaders.ts'

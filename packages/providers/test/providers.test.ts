@@ -2,7 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtemp, exists } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createLoaders, downloadVerified, Mojang, ProviderError, type Fetch } from '../src/index.ts'
+import {
+  createLoaders,
+  downloadVerified,
+  Mojang,
+  neoforgeMinecraft,
+  ProviderError,
+  type Fetch,
+} from '../src/index.ts'
 
 const fixture = (name: string) => Bun.file(join(import.meta.dir, 'fixtures', name)).text()
 
@@ -28,6 +35,10 @@ function fixtureFetch(calls: string[] = []): Fetch {
       fixture('paper-builds-26.3.json'),
     'https://fill.papermc.io/v3/projects/paper/versions/26.3': () =>
       fixture('paper-version-26.3.json'),
+    'https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge': () =>
+      fixture('neoforge-versions.json'),
+    'https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.119/neoforge-26.3.0.119-installer.jar.sha256':
+      async () => 'b'.repeat(64),
     'https://api.purpurmc.org/v2/purpur': () => fixture('purpur-project.json'),
     'https://api.purpurmc.org/v2/purpur/26.3': () => fixture('purpur-26.3.json'),
     'https://api.purpurmc.org/v2/purpur/26.3/2662': () => fixture('purpur-26.3-2662.json'),
@@ -153,6 +164,53 @@ describe('paper', () => {
   test('says plainly when a version has no builds', async () => {
     const { paper } = createLoaders(fixtureFetch())
     await expect(paper.resolve('1.99')).rejects.toThrow("Paper doesn't support Minecraft 1.99 yet.")
+  })
+})
+
+describe('neoforge', () => {
+  test('reads the Minecraft version from both numbering schemes', () => {
+    expect(neoforgeMinecraft('26.3.0.119')).toBe('26.3')
+    expect(neoforgeMinecraft('26.4.1.4-beta')).toBe('26.4.1')
+    expect(neoforgeMinecraft('21.1.77')).toBe('1.21.1')
+    expect(neoforgeMinecraft('21.0.167')).toBe('1.21')
+    expect(neoforgeMinecraft('20.2.3-beta')).toBe('1.20.2')
+    expect(neoforgeMinecraft('0.25w14craftmine.3-beta')).toBeNull()
+  })
+
+  test('lists Minecraft versions and builds newest first', async () => {
+    const { neoforge } = createLoaders(fixtureFetch())
+    expect((await neoforge.minecraftVersions()).map((v) => v.id)).toEqual([
+      '26.4.1',
+      '26.4',
+      '26.3',
+      '1.21.1',
+      '1.21',
+      '1.20.4',
+      '1.20.2',
+    ])
+    expect(await neoforge.loaderVersions('26.4.1')).toEqual([
+      { id: '26.4.1.4-beta', stable: false },
+      { id: '26.4.1.3-beta', stable: false },
+    ])
+  })
+
+  test('resolves the installer with its sha256 and how to run it', async () => {
+    const { neoforge } = createLoaders(fixtureFetch())
+    expect(await neoforge.resolve('26.3')).toEqual({
+      url: 'https://maven.neoforged.net/releases/net/neoforged/neoforge/26.3.0.119/neoforge-26.3.0.119-installer.jar',
+      hash: { algorithm: 'sha256', value: 'b'.repeat(64) },
+      javaMajor: 25,
+      loaderVersion: '26.3.0.119',
+      install: {
+        args: ['--install-server', '.'],
+        keep: ['libraries'],
+        launch: '@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt',
+      },
+    })
+    await expect(neoforge.resolve('26.3', '26.3.0.1')).rejects.toThrow('no build 26.3.0.1')
+    await expect(neoforge.resolve('1.99')).rejects.toThrow(
+      "NeoForge doesn't support Minecraft 1.99 yet.",
+    )
   })
 })
 
