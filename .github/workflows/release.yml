@@ -31,12 +31,6 @@ on:
 permissions:
   contents: read
 
-# A newer release replaces one still waiting at sign: both would take the same version, and
-# the newer one holds everything the older one did.
-concurrency:
-  group: release
-  cancel-in-progress: true
-
 jobs:
   # After a merge to main: release only when E2E passed on a push and there are changesets
   # people would notice (not only internal ones) since the last release.
@@ -67,7 +61,8 @@ jobs:
             echo "E2E on ${HEAD_SHA:0:7} was a $E2E_EVENT run that ended $E2E_RESULT: no release"
             echo "release=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          echo "release=$(bun scripts/changeset.ts pending "$HEAD_SHA")" >> "$GITHUB_OUTPUT"
+          result="$(bun scripts/changeset.ts pending "$HEAD_SHA")"
+          echo "release=$result" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -205,6 +200,12 @@ jobs:
   sign:
     needs: build
     runs-on: ubuntu-24.04
+    # A newer release replaces one still waiting at sign: both would take the same version,
+    # and the newer one holds everything the older one did. Only runs that reach sign join
+    # the group, so a run that releases nothing can't cancel one that does.
+    concurrency:
+      group: release-sign
+      cancel-in-progress: true
     # Holds FLYTOWER_SIGNING_KEY. Its deployment rules (main and v* tags, Matt's approval)
     # keep pull requests and other branches away from the key.
     environment: release
