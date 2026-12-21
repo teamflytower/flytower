@@ -22,7 +22,8 @@ watch(
 const items = computed(() => [
   { label: 'Nowhere: keep backups on this machine only', value: NONE },
   ...(targets.value ?? []).map((t) => ({
-    label: `${t.name} (${t.bucket})${t.encrypt ? ', encrypted' : ''}`,
+    // Connect has no bucket of its own to show.
+    label: `${t.name}${t.bucket ? ` (${t.bucket})` : ''}${t.encrypt ? ', encrypted' : ''}`,
     value: t.id,
   })),
 ])
