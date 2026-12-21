@@ -7,7 +7,9 @@
  *   bun run changeset --type fix --area panel --issue 12 --message "…"
  *   bun scripts/changeset.ts check <base>  the pull request check (CI)
  *   bun scripts/changeset.ts next          the version a release made now would get (YEAR.MONTH.N)
- *   bun scripts/changeset.ts pending [ref] "true" if there are notes worth releasing since the last release
+ *   bun scripts/changeset.ts pending [ref] [released]
+ *                                     "true" if ref has notes worth releasing since the last release
+ *                                     (the newest release tag in released's history, default ref)
  *
  * A note looks like this (see .changeset/README.md):
  *
@@ -311,7 +313,9 @@ async function lastRelease(to: string): Promise<string> {
  */
 async function pending(args: string[]) {
   const to = args[0] ?? 'HEAD'
-  const from = await lastRelease(to)
+  // Releases are tagged on main's merge commits, which dev never gets, so on dev pass
+  // origin/main as the second argument to find the last release.
+  const from = await lastRelease(args[1] ?? to)
   const notes = await changesetsBetween(from, to)
   if (worthReleasing(notes.map((n) => n.type))) {
     console.error(`${notes.length} changesets since ${from || 'the start'}`)
