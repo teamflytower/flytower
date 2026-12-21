@@ -61,7 +61,7 @@ To start new servers like one you already have, open its **Settings**, **Mainten
 
 ## Modpacks
 
-**Modpack** on the Start page searches Modrinth for Fabric packs a server can run, or takes a `.mrpack` file you upload. The pack sets the Minecraft and Fabric versions.
+**Modpack** on the Start page searches Modrinth for Fabric, Quilt and NeoForge packs a server can run, or takes a `.mrpack` file you upload. The pack sets the Minecraft version and the loader with its version. Forge packs aren't supported.
 
 - Every mod and datapack is matched to Modrinth by its checksum and pinned to that exact version. Mods Modrinth doesn't know, and client-only ones such as Sodium, are left out; **Left out** lists them.
 - Mods the pack marks optional are switched on; turn off any you don't want.

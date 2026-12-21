@@ -55,12 +55,15 @@ export interface PackPlan {
   problems: string[]
 }
 
-/** Loaders packs ask for that Flytower doesn't run yet. */
-const NOT_YET: Record<string, string> = {
-  'quilt-loader': 'Quilt',
-  forge: 'Forge',
-  neoforge: 'NeoForge',
+/** The mod loaders a pack can ask for, by the name `.mrpack` files use. */
+const MOD_LOADERS: Record<string, LoaderId> = {
+  'fabric-loader': 'fabric',
+  'quilt-loader': 'quilt',
+  neoforge: 'neoforge',
 }
+
+/** Loaders packs ask for that Flytower doesn't run. */
+const NOT_YET: Record<string, string> = { forge: 'Forge' }
 
 export interface PlanDeps {
   byHashes(sha512s: string[]): Promise<Map<string, HashMatch>>
@@ -75,19 +78,19 @@ export async function planPack(index: PackIndex, deps: PlanDeps): Promise<PackPl
   let loader: LoaderId = 'vanilla'
   let loaderVersion: string | null = null
   for (const [dep, version] of Object.entries(index.dependencies)) {
-    if (dep === 'fabric-loader') {
-      loader = 'fabric'
+    if (MOD_LOADERS[dep]) {
+      loader = MOD_LOADERS[dep]
       loaderVersion = version
     } else if (NOT_YET[dep]) {
-      problems.push(`This is a ${NOT_YET[dep]} pack, which Flytower can't run yet.`)
+      problems.push(`This is a ${NOT_YET[dep]} pack, which Flytower can't run.`)
     }
   }
 
   const CLIENT_ONLY = "Only for players' games, not servers."
-  // Only what runs on a server: mods for Fabric, and datapacks for any loader.
+  // Only what runs on a server: mods for a mod loader, and datapacks for any loader.
   const kindOf = (path: string): 'mod' | 'datapack' | null => {
     if (path.includes('..')) return null
-    if (loader === 'fabric' && /^mods\/[^/]+\.jar$/.test(path)) return 'mod'
+    if (loader !== 'vanilla' && /^mods\/[^/]+\.jar$/.test(path)) return 'mod'
     if (/^datapacks\/[^/]+\.zip$/.test(path)) return 'datapack'
     return null
   }

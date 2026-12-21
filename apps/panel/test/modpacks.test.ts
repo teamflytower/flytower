@@ -103,12 +103,22 @@ describe('planning a modpack', () => {
     ])
   })
 
-  it("refuses loaders Flytower can't run yet", async () => {
-    const plan = await planPack(
-      index({ dependencies: { minecraft: '1.21.1', neoforge: '21.1' } }),
+  it('takes Quilt and NeoForge packs, and refuses Forge ones', async () => {
+    for (const [dep, loader] of [
+      ['quilt-loader', 'quilt'],
+      ['neoforge', 'neoforge'],
+    ] as const) {
+      const plan = await planPack(
+        index({ dependencies: { minecraft: '26.3', [dep]: '1.0' } }),
+        deps,
+      )
+      expect(plan).toMatchObject({ loader, loaderVersion: '1.0', problems: [] })
+    }
+    const forge = await planPack(
+      index({ dependencies: { minecraft: '1.20.1', forge: '47.1' } }),
       deps,
     )
-    expect(plan.problems).toEqual(["This is a NeoForge pack, which Flytower can't run yet."])
+    expect(forge.problems).toEqual(["This is a Forge pack, which Flytower can't run."])
   })
 
   it('never copies code or what Flytower writes', () => {
