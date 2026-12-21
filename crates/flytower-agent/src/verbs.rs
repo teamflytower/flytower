@@ -153,6 +153,34 @@ pub struct CreateParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InstallParams {
+    pub name: String,
+    pub args: Vec<String>,
+    #[serde(default, rename = "javaMajor")]
+    pub java_major: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallResult {
+    pub output: String,
+}
+
+/// One argument for a loader's installer: plain words, options and relative paths that stay
+/// inside the install folder. `verbs.ts` checks the same.
+#[must_use]
+pub fn is_install_arg(a: &str) -> bool {
+    !a.is_empty()
+        && a.len() <= 200
+        && a.split('=').all(|p| !p.starts_with('/'))
+        && a.split(['/', '=']).all(|s| s != "..")
+        && a.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(b, b'.' | b'_' | b'+' | b'=' | b':' | b'/' | b'@' | b'-')
+        })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ConfigureParams {
     pub name: String,
@@ -253,10 +281,11 @@ pub enum Params {
     RouterEnable(PortParam),
     RouterDisable,
     JournalTail(JournalParams),
+    ServerInstall(InstallParams),
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 30] = [
+pub const VERBS: [&str; 31] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -287,6 +316,7 @@ pub const VERBS: [&str; 30] = [
     "router.enable",
     "router.disable",
     "journal.tail",
+    "server.install",
 ];
 
 fn de<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
@@ -452,6 +482,17 @@ impl Params {
                 let p: JournalParams = de(params)?;
                 check((1..=500).contains(&p.lines), "lines must be from 1 to 500")?;
                 Self::JournalTail(p)
+            }
+            "server.install" => {
+                let p: InstallParams = de(params)?;
+                server(&p.name)?;
+                check((1..=16).contains(&p.args.len()), "1 to 16 args")?;
+                p.java_major.map_or(Ok(()), java)?;
+                check(
+                    p.args.iter().all(|a| is_install_arg(a)),
+                    "args are plain words, options and relative paths inside the folder",
+                )?;
+                Self::ServerInstall(p)
             }
             _ => return Ok(None),
         };
@@ -756,6 +797,10 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
             de::<JournalResult>(result)?.lines.len() <= 500,
             "at most 500 lines",
         ),
+        "server.install" => check(
+            de::<InstallResult>(result)?.output.chars().count() <= 8000,
+            "at most 8000 characters of output",
+        ),
         _ => Err(format!("unknown verb {verb}")),
     }
 }
@@ -939,6 +984,31 @@ mod tests {
             assert!(
                 !matches!(check_result(verb, &Value::Null), Err(e) if e.starts_with("unknown"))
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod install_arg_tests {
+    use super::is_install_arg;
+
+    #[test]
+    fn install_args_stay_in_the_folder() {
+        for ok in [
+            "--install-server",
+            ".",
+            "install",
+            "26.3",
+            "0.30.2",
+            "--install-dir=.",
+            "--download-server",
+        ] {
+            assert!(is_install_arg(ok), "{ok}");
+        }
+        for bad in [
+            "", "/etc", "..", "../x", "a/../b", "--dir=..", "a b", "$(x)", "a;b",
+        ] {
+            assert!(!is_install_arg(bad), "{bad}");
         }
     }
 }

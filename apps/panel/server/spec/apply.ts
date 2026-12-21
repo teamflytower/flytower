@@ -44,7 +44,7 @@ import type { ServerPermission } from '../../shared/permissions'
 import { budgetProblem, type MemoryUser } from '../memory'
 
 export const PLAN_TTL_MS = 15 * 60_000
-const STAGING = '.flytower-staging'
+import { INSTALL_DIR, runInstaller, STAGING } from './install'
 
 export class SpecError extends JobError {}
 
@@ -414,8 +414,19 @@ export class SpecService {
           { vendor: 'temurin', major: s.javaMajor },
           { timeoutMs: 10 * 60_000 },
         )
-        job.step(2, `Minecraft ${s.minecraft}`)
-        await downloadVerified(this.deps.fetch, s.url, join(staging, 'new', 'server.jar'), s.hash)
+        if (s.install) {
+          job.step(2, `${LOADERS[s.loader].name} installer`)
+          await runInstaller({
+            name,
+            dir,
+            resolved: s,
+            fetch: this.deps.fetch,
+            agent: this.deps.agent,
+          })
+        } else {
+          job.step(2, `Minecraft ${s.minecraft}`)
+          await downloadVerified(this.deps.fetch, s.url, join(staging, 'new', 'server.jar'), s.hash)
+        }
       }
       for (const [i, d] of work.downloads.entries()) {
         job.step(2, `${d.title} (${i + 1} of ${work.downloads.length})`)
@@ -475,8 +486,25 @@ export class SpecService {
         await move(from, to)
       }
       if (work.server) {
-        await move(join(dir, 'server.jar'), join(staging, 'old', 'server.jar'))
-        await move(join(staging, 'new', 'server.jar'), join(dir, 'server.jar'))
+        const s = work.server
+        // An installer's files replace the old ones. Libraries from a loader that installed
+        // them go too: a server.jar unpacks its own on start.
+        const replaced = s.install
+          ? [...new Set(['server.jar', 'libraries', ...s.install.keep])]
+          : [
+              'server.jar',
+              ...(LOADERS[this.row(name).loader as LoaderId]?.installer ? ['libraries'] : []),
+            ]
+        for (const f of replaced) {
+          if (await lstat(join(dir, f)).catch(() => null)) {
+            await move(join(dir, f), join(staging, 'old', f))
+          }
+        }
+        if (s.install) {
+          for (const k of s.install.keep) await move(join(dir, INSTALL_DIR, k), join(dir, k))
+        } else {
+          await move(join(staging, 'new', 'server.jar'), join(dir, 'server.jar'))
+        }
       }
       await writeLock(dir, lock)
 
@@ -520,8 +548,24 @@ export class SpecService {
     const game = plan.work.server
     const row = this.row(name)
     const javaMajor = game && game.javaMajor !== row.javaMajor ? game.javaMajor : undefined
-    if (s.memoryMb !== undefined || s.port !== undefined || javaMajor !== undefined) {
-      await agent('server.configure', { name, memoryMb: s.memoryMb, port: s.port, javaMajor })
+    // How the server starts, set whenever a loader with an installer comes or goes.
+    const launch =
+      game && (game.install || LOADERS[row.loader as LoaderId]?.installer)
+        ? (game.install?.launch ?? '-jar server.jar')
+        : undefined
+    if (
+      s.memoryMb !== undefined ||
+      s.port !== undefined ||
+      javaMajor !== undefined ||
+      launch !== undefined
+    ) {
+      await agent('server.configure', {
+        name,
+        memoryMb: s.memoryMb,
+        port: s.port,
+        javaMajor,
+        launch,
+      })
     }
     const props = { ...s.properties }
     if (s.port !== undefined) props['server-port'] = String(s.port)

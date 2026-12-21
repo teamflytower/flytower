@@ -4,10 +4,11 @@
  * Kept free of network code so the browser can import it (`@flytower/providers/loaders`).
  */
 
-export type LoaderId = 'vanilla' | 'fabric' | 'paper' | 'purpur'
+export type LoaderId = 'vanilla' | 'fabric' | 'neoforge' | 'paper' | 'purpur'
 export const LOADER_IDS = [
   'vanilla',
   'fabric',
+  'neoforge',
   'paper',
   'purpur',
 ] as const satisfies readonly LoaderId[]
@@ -39,6 +40,11 @@ export interface LoaderInfo {
    * can't be made from it.
    */
   modpack: string | null
+  /**
+   * True when the server is made by running the loader's installer, which fills `libraries/`
+   * with the server's own files (rather than a jar that unpacks itself).
+   */
+  installer: boolean
 }
 
 /** Plugin platforms whose plugins run on Paper. */
@@ -55,6 +61,20 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     reload: 'reload',
     proxy: 'mod',
     modpack: 'fabric-loader',
+    installer: false,
+  },
+  neoforge: {
+    id: 'neoforge',
+    name: 'NeoForge',
+    description: 'Runs NeoForge mods',
+    versionLabel: 'NeoForge version',
+    accepts: ['mod', 'datapack'],
+    modrinth: ['neoforge'],
+    reload: 'reload',
+    // Real addresses come with flytower-probe (#424).
+    proxy: null,
+    modpack: 'neoforge',
+    installer: true,
   },
   paper: {
     id: 'paper',
@@ -67,6 +87,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     reload: 'minecraft:reload',
     proxy: 'paper',
     modpack: null,
+    installer: false,
   },
   purpur: {
     id: 'purpur',
@@ -79,6 +100,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     // Purpur reads Paper's config/paper-global.yml.
     proxy: 'paper',
     modpack: null,
+    installer: false,
   },
   vanilla: {
     id: 'vanilla',
@@ -90,6 +112,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     reload: 'reload',
     proxy: null,
     modpack: null,
+    installer: false,
   },
 }
 

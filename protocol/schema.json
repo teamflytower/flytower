@@ -826,6 +826,50 @@
         "properties": {}
       }
     },
+    "server.install": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "args": {
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^(?!(.*=)?\\/)(?!(.*[/=])?\\.\\.(\\/|$))[A-Za-z0-9._+=:/@-]+$"
+            }
+          },
+          "javaMajor": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "name",
+          "args"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "output": {
+            "type": "string",
+            "maxLength": 8000
+          }
+        },
+        "required": [
+          "output"
+        ]
+      }
+    },
     "server.permissions": {
       "params": {
         "type": "object",

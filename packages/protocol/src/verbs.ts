@@ -12,6 +12,17 @@ const Launch = z
   .regex(new RegExp(`^(-jar ${SEGMENT}\\.jar|@libraries/(${SEGMENT}/)+unix_args\\.txt)$`))
 
 /**
+/**
+ * One argument for a loader's installer: plain words, options and relative paths, nothing that
+ * leaves the install folder. The agent checks it the same way.
+ */
+const InstallArg = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^(?!(.*=)?\/)(?!(.*[/=])?\.\.(\/|$))[A-Za-z0-9._+=:/@-]+$/)
+
+/**
  * Every operation the agent will perform. The agent refuses anything not listed here,
  * so this list is the whole of the panel's root access.
  */
@@ -371,6 +382,23 @@ export const verbs = {
   'journal.tail': {
     params: z.object({ lines: z.number().int().min(1).max(500) }).strict(),
     result: z.object({ lines: z.array(z.string()).max(500) }),
+  },
+  /**
+   * Runs a loader's installer (NeoForge, Quilt) once, as the server's own user in a sandbox
+   * like the server's, with the server's Java: `java -jar installer.jar <args>` inside
+   * `<server>/.flytower-staging/install`, which the panel has made and put the checked
+   * installer in. Only that folder is writable. `output` is the end of what it printed.
+   * `javaMajor` picks an installed Java other than the server's, for a change of version.
+   */
+  'server.install': {
+    params: z
+      .object({
+        name: ServerName,
+        args: z.array(InstallArg).min(1).max(16),
+        javaMajor: z.number().int().min(8).max(99).optional(),
+      })
+      .strict(),
+    result: z.object({ output: z.string().max(8000) }),
   },
 } as const
 

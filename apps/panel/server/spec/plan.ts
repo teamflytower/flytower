@@ -785,6 +785,14 @@ async function planServer(
       to: resolved.loaderVersion,
     })
   }
+  if (resolved.install) {
+    changes.push({
+      area: 'settings',
+      action: 'add',
+      label: `${name} installer`,
+      note: 'Runs once to fetch the game and its libraries',
+    })
+  }
   if (resolved.javaMajor !== row.javaMajor) {
     changes.push({
       area: 'settings',
