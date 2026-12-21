@@ -8,8 +8,9 @@
  *
  * Expects `bun run build` to have produced apps/panel/.output, cargo (with the toolchain in
  * crates/rust-toolchain.toml) for the Rust helpers, go (the version in go/go.mod) for the
- * Go ones, and Java 25 for the flytower-proxy mod and flytower-probe (Gradle comes with their wrappers). Without --bun it downloads the official Bun release matching packageManager in
- * package.json and checks its hash.
+ * Go ones, and Java 25 for flytower-probe (Gradle comes with its wrapper). Without --bun it
+ * downloads the official Bun release matching packageManager in package.json and checks its
+ * hash.
  */
 import { chmod, cp, mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -110,33 +111,18 @@ await cp(
   join(stage, 'systemd/flytower-router.service'),
 )
 
-// The flytower-proxy Fabric mod, which the panel puts in Fabric servers behind the hostname
-// router so they see players' real addresses (#76). A jar runs anywhere, so one build serves
-// both architectures; the second run finds it up to date. It's signed with the rest, through
-// SHA256SUMS. It has its own version (mod_version in its gradle.properties), not the
-// release's: the panel replaces a server's copy whenever the bytes differ, and a server only
-// reads real addresses again after a restart, so the jar must only change when the mod does.
-const modDir = join(repo, 'mods/flytower-proxy')
-const modVersion = /^mod_version=(\S+)$/m.exec(
-  await Bun.file(join(modDir, 'gradle.properties')).text(),
-)?.[1]
-if (!modVersion) throw new Error('mods/flytower-proxy/gradle.properties has no mod_version')
-await $`./gradlew jar --no-daemon --console=plain -q`.cwd(modDir)
-await mkdir(join(stage, 'mods'), { recursive: true })
-await cp(
-  join(modDir, `build/libs/flytower-proxy-${modVersion}.jar`),
-  join(stage, 'mods/flytower-proxy.jar'),
-)
-
 // flytower-probe, the Java agent servers on Minecraft 26.1 and later load to time every tick
-// (#421). Like the mod, one jar for both architectures, with its own version
-// (probe_version): a server loads a new one only when it restarts.
+// (#421) and read the hostname router's PROXY headers (#424). A jar runs anywhere, so one build
+// serves both architectures; the second run finds it up to date. It's signed with the rest,
+// through SHA256SUMS. It has its own version (probe_version): a server loads a new one only
+// when it restarts.
 const probeDir = join(repo, 'mods/flytower-probe')
 const probeVersion = /^probe_version=(\S+)$/m.exec(
   await Bun.file(join(probeDir, 'gradle.properties')).text(),
 )?.[1]
 if (!probeVersion) throw new Error('mods/flytower-probe/gradle.properties has no probe_version')
 await $`./gradlew jar --no-daemon --console=plain -q`.cwd(probeDir)
+await mkdir(join(stage, 'mods'), { recursive: true })
 await cp(
   join(probeDir, `build/libs/flytower-probe-${probeVersion}.jar`),
   join(stage, 'mods/flytower-probe.jar'),

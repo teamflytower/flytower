@@ -32,6 +32,7 @@ export interface ProbeState {
 export class ProbeWatcher {
   private subs = new Map<string, Promise<{ close(): void } | null>>()
   private states = new Map<string, ProbeState>()
+  private listeners = new Set<(server: string) => void>()
 
   constructor(
     private open: OpenProbe,
@@ -70,11 +71,27 @@ export class ProbeWatcher {
     this.watch([])
   }
 
+  /**
+   * Calls `fn` with a server's name when its probe starts reporting after a gap, or its hooks
+   * change: what the routing service needs to know to send PROXY headers. Returns the undo.
+   */
+  onChange(fn: (server: string) => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
   private take(server: string, event: SubEvent<'probe.follow'>) {
     const state = this.states.get(server) ?? { summary: null, spikes: [] }
     const now = this.now()
     if (event.type === 'summary') {
+      const before = this.fresh(server)
       state.summary = { at: now, report: event }
+      this.states.set(server, state)
+      const same =
+        before &&
+        JSON.stringify(before.hooks) === JSON.stringify(event.hooks) &&
+        before.uptime <= event.uptime
+      if (!same) for (const fn of this.listeners) fn(server)
     } else {
       state.spikes.push({ at: now - event.ago, ms: event.ms, gcMs: event.gcMs })
       if (state.spikes.length > KEEP_SPIKES)

@@ -1,4 +1,4 @@
-package dev.flytower.proxy;
+package dev.flytower.probe;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -9,7 +9,7 @@ import java.util.Arrays;
  * Reads a PROXY protocol version 2 header, the only kind the hostname router sends. See
  * https://www.haproxy.org/download/2.9/doc/proxy-protocol.txt, section 2.2.
  */
-public final class ProxyHeader {
+final class ProxyHeader {
     static final byte[] SIGNATURE = {0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A};
     /** The fixed part: signature, version and command, family, length. */
     static final int FIXED = 16;

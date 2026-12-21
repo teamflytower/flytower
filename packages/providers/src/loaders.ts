@@ -32,10 +32,10 @@ export interface LoaderInfo {
   /** The console command that reloads datapacks. */
   reload: string
   /**
-   * How it reads PROXY headers for real player addresses behind the router: our mod,
+   * How it reads PROXY headers for real player addresses behind the router: flytower-probe,
    * Paper's own setting, or not at all.
    */
-  proxy: 'mod' | 'paper' | null
+  proxy: 'probe' | 'paper' | null
   /**
    * Its name in a Modrinth modpack's (.mrpack) dependencies, or null when players' modpacks
    * can't be made from it.
@@ -60,7 +60,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     accepts: ['mod', 'datapack'],
     modrinth: ['fabric'],
     reload: 'reload',
-    proxy: 'mod',
+    proxy: 'probe',
     modpack: 'fabric-loader',
     installer: false,
   },
@@ -72,8 +72,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     accepts: ['mod', 'datapack'],
     modrinth: ['neoforge'],
     reload: 'reload',
-    // Real addresses come with flytower-probe (#424).
-    proxy: null,
+    proxy: 'probe',
     modpack: 'neoforge',
     installer: true,
   },
@@ -111,8 +110,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     accepts: ['mod', 'datapack'],
     modrinth: ['quilt', 'fabric'],
     reload: 'reload',
-    // Real addresses come with flytower-probe (#424).
-    proxy: null,
+    proxy: 'probe',
     modpack: 'quilt-loader',
     installer: true,
   },
@@ -124,7 +122,7 @@ export const LOADERS: Record<LoaderId, LoaderInfo> = {
     accepts: ['datapack'],
     modrinth: [],
     reload: 'reload',
-    proxy: null,
+    proxy: 'probe',
     modpack: null,
     installer: false,
   },

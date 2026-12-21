@@ -12,7 +12,14 @@ import { schema, type Db } from '../db'
 import { lowestFree, type AgentCall } from '../jobs/runner'
 import type { StatusMap } from '../jobs/status'
 import { getSetting, setSetting } from '../settings'
-import { BanWatcher, prepareServer, readIpBans, readsProxyHeaders, type Loader } from './files'
+import {
+  BanWatcher,
+  prepareServer,
+  probeRouted,
+  readIpBans,
+  readsProxyHeaders,
+  type Loader,
+} from './files'
 import {
   defaultRouterSettings,
   isRouted,
@@ -36,8 +43,13 @@ export interface RoutingDeps {
   serverDir: (name: string) => string
   /** When a server last started, or null if it isn't running. */
   since: (name: string) => Promise<Date | null>
-  /** The release's flytower-proxy mod, or null if this install has none. */
-  mod: () => Promise<Uint8Array | null>
+  /**
+   * What the server's flytower-probe last said, if it's current: when its summary came, and
+   * whether it reads PROXY headers. Null when it isn't running or hasn't reported.
+   */
+  probe: (name: string) => { at: number; proxy: boolean } | null
+  /** Whether the server loads flytower-probe from its next start (switched on, and fits). */
+  probeNext: (name: string) => boolean
   /** Gives the panel write access to a server's files again (the agent's server.permissions). */
   fixPermissions: (name: string) => Promise<void>
   /** The install's name, for the default messages. */
@@ -185,19 +197,39 @@ export class Routing {
   }
 
   /**
-   * Puts the proxy mod or Paper's setting in place (or takes it out). A config file the server
-   * wrote itself may not be the panel's to change until the agent fixes its permissions.
+   * Puts Paper's setting in place (or takes it out), and the old proxy mod out. A config file
+   * the server wrote itself may not be the panel's to change until the agent fixes its
+   * permissions.
    */
   private async prepare(s: { name: string; loader: Loader }, routed: boolean) {
     const dir = this.deps.serverDir(s.name)
-    const mod = LOADERS[s.loader].proxy === 'mod' ? await this.deps.mod() : null
     try {
-      await prepareServer(dir, s.loader, routed, mod)
+      await prepareServer(dir, s.loader, routed)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EACCES') throw err
       await this.deps.fixPermissions(s.name)
-      await prepareServer(dir, s.loader, routed, mod)
+      await prepareServer(dir, s.loader, routed)
     }
+  }
+
+  /**
+   * Whether a running server reads PROXY headers now. Through the probe, that's a report from
+   * this start that says its decoder hook is in, and the marker that tells it the router is in
+   * front.
+   */
+  private async reads(s: { name: string; loader: Loader }, since: Date | null) {
+    if (LOADERS[s.loader].proxy !== 'probe')
+      return readsProxyHeaders(this.deps.serverDir(s.name), s.loader, since)
+    const probe = this.deps.probe(s.name)
+    if (!since || !probe || !probe.proxy || probe.at < since.getTime()) return false
+    return probeRouted(this.deps.serverDir(s.name))
+  }
+
+  /** Whether a server will read PROXY headers once it next starts. */
+  private async readsNext(s: { name: string; loader: Loader }) {
+    if (LOADERS[s.loader].proxy !== 'probe')
+      return readsProxyHeaders(this.deps.serverDir(s.name), s.loader, new Date())
+    return this.deps.probeNext(s.name)
   }
 
   /** Sends the routes soon, folding changes that arrive together into one send. */
@@ -242,7 +274,7 @@ export class Routing {
       const since =
         statuses[s.name] === 'active' ? await this.deps.since(s.name).catch(() => null) : null
       extras[s.name] = {
-        proxyProtocol: await readsProxyHeaders(dir, s.loader, since),
+        proxyProtocol: await this.reads(s, since),
         bans: await readIpBans(dir),
       }
     }
@@ -301,11 +333,10 @@ export class Routing {
     const statuses = await this.deps.statuses()
     const out = []
     for (const s of this.servers().filter((s) => isRouted(settings, s))) {
-      const dir = this.deps.serverDir(s.name)
       const since =
         statuses[s.name] === 'active' ? await this.deps.since(s.name).catch(() => null) : null
-      const real = await readsProxyHeaders(dir, s.loader, since)
-      const afterRestart = real || (await readsProxyHeaders(dir, s.loader, new Date()))
+      const real = await this.reads(s, since)
+      const afterRestart = real || (await this.readsNext(s))
       out.push({ name: s.name, real, afterRestart })
     }
     return out
