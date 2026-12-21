@@ -1407,7 +1407,7 @@ describe("a new server's content", () => {
       .set({ content: [{ modrinth: 'nothing-here' }] })
       .where(eq(schema.servers.name, 'survival'))
       .run()
-    expect(service.installNew('survival', () => {})).rejects.toThrow('No project nothing-here')
+    await expect(service.installNew('survival', () => {})).rejects.toThrow('No project nothing-here')
   })
 })
 
