@@ -5,6 +5,7 @@ order: 3
 panelRoute:
   - '/'
   - '/servers/new'
+  - '/servers/new/**'
   - '/servers/import'
   - '/servers/:name'
   - '/servers/:name/**'
@@ -15,29 +16,31 @@ panelRoute:
 
 ## Create it
 
-::screenshot{name="new-server" anchor="new-server.loader" labels="new-server.name, new-server.loader, new-server.memory, new-server.port"}
-The New server form.
+::screenshot{name="new-server" anchor="new-server.loader" labels="new-server.name, new-server.loader, new-server.memory"}
+The Details step of a new server.
 ::
 
-1. **Servers**, :ui{anchor="servers.new"}.
-2. Give it a :ui[name]{anchor="new-server.name"}, which is what players see. The **short name** below it is used for its folder and can't change later.
+1. **Servers**, :ui{anchor="servers.new"}, then choose how to start. **Blank** lets you pick everything yourself.
+2. Give it a :ui[name]{anchor="new-server.name"}, which is what players see. Its **folder name** is shown under it; **Change** it if you like, but it can't change later.
 3. Pick a :ui[loader]{anchor="new-server.loader"}:
    - **Vanilla**: Mojang's server, unchanged. Datapacks only.
    - **Fabric**: for mods (performance mods like Lithium, or gameplay mods). Datapacks work too.
    - **Paper**: for plugins (from Modrinth or Hangar), with Paper's own performance improvements. Datapacks work too.
-4. Pick the **Minecraft version**. The newest release is chosen for you; tick **Snapshots** to see test versions.
+4. Pick the **Minecraft version**. The newest release is chosen for you.
 5. Choose :ui[memory]{anchor="new-server.memory"}. The slider stops at what the machine has free (see _Memory budget_ below).
-6. Leave :ui[port]{anchor="new-server.port"} empty to use the next free one, starting at 25565.
-7. :ui{anchor="new-server.create"}. Flytower installs the right Java, downloads the server, accepts the EULA for you (you agree to it by creating the server), and starts it.
+6. **More options** has the :ui[port]{anchor="new-server.port"} (the next free one, from 25565, is filled in), the loader's own version, and **Show snapshots** for test versions of Minecraft.
+7. **Review** lists what will be downloaded: the server, its Java, and any mods, plugins or datapacks with what they need. Tick the Minecraft EULA, then :ui{anchor="new-server.create"}. **Edit as YAML** opens the same server as a [spec](spec.md) to change anything the form doesn't cover.
+
+Flytower installs the right Java, downloads the server, installs its content, and starts it. When it's up, you get the address to share and links to the whitelist, content and backups.
 
 Players connect to :value{of="server.address"} (:ui{anchor="server.copy-address" do}). That's your VPS's address, with `:port` if it isn't 25565. To give each server a name of its own instead, see [Addresses and DNS](addresses.md).
 
 ## Other ways to start
 
-- **Import server**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot and Purpur come in as Paper, which reads the same worlds and plugins. `server.properties`, the whitelist, ops and bans come across.
-- **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower.
+- **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot and Purpur come in as Paper, which reads the same worlds and plugins. `server.properties`, the whitelist, ops and bans come across.
+- **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower. Content it lists is installed before the server first starts.
 - **Clone** (a server's **Settings**, **Maintenance**): a copy with the same settings and content, with or without its world.
-- **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import server**.
+- **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import**.
 
 ## The server's tabs
 
