@@ -234,7 +234,10 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
      */
     async searchModpacks(
       query: string,
-      { limit = 20, loaders = ['fabric', 'quilt', 'neoforge'] }: { limit?: number; loaders?: string[] } = {},
+      {
+        limit = 20,
+        loaders = ['fabric', 'quilt', 'neoforge'],
+      }: { limit?: number; loaders?: string[] } = {},
     ): Promise<ModpackHit[]> {
       const q = new URLSearchParams({
         query: query.slice(0, 100),
