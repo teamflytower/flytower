@@ -87,7 +87,7 @@ const hasContent = computed(
   () => !!(title.value.trim() || text.value.trim() || replyTo.value.trim()),
 )
 watch([kind, title, text, replyTo], () => {
-  // Only while writing: once sent, the fields stay on screen but the draft is done.
+  // Only while writing: once sent, the fields are emptied and the draft is done.
   if (!isOpen.value || reference.value || told.value !== null) return
   try {
     if (!hasContent.value) localStorage.removeItem(draftKey.value)
@@ -125,8 +125,8 @@ watch(isOpen, (open) => {
   void loadMods(prefill.value.crashed)
 })
 
-/** Empties the form and forgets the saved draft. */
-function clearForm() {
+/** Empties the fields for a fresh report, leaving any "sent" message on screen. */
+function emptyFields() {
   kind.value = 'bug'
   title.value = ''
   text.value = ''
@@ -134,8 +134,6 @@ function clearForm() {
   screenshots.value = []
   similar.value = []
   searchSeq++
-  reference.value = null
-  told.value = null
   page.value = route.fullPath.split('#')[0] ?? ''
   forgetDraft()
   void loadDiagnostics()
@@ -143,6 +141,22 @@ function clearForm() {
   prefill.value = {}
   void loadMods()
 }
+
+/** Empties the form and forgets the saved draft. */
+function clearForm() {
+  reference.value = null
+  told.value = null
+  emptyFields()
+}
+
+// Once sent, the form is empty for the next one (FB-1002). Writing again starts a new report,
+// so the "sent" message goes and the buttons come back.
+watch(hasContent, (has) => {
+  if (has && isOpen.value && (reference.value || told.value !== null)) {
+    reference.value = null
+    told.value = null
+  }
+})
 
 // ------------------------------------------------------------------ after a crash
 
@@ -285,7 +299,7 @@ async function sendToFlytower() {
       },
     })
     reference.value = res.reference
-    forgetDraft()
+    emptyFields()
   } catch (err) {
     toast.add({
       title: "Couldn't send the report",
@@ -310,7 +324,7 @@ async function tellAdmin() {
       },
     })
     told.value = res.reached
-    forgetDraft()
+    emptyFields()
   } catch (err) {
     toast.add({ title: "Couldn't tell an admin", description: errorMessage(err), color: 'error' })
   } finally {
