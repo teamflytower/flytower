@@ -7,7 +7,7 @@ import type { ExperimentsStatus } from '~~/shared/experiments'
 
 const toast = useToast()
 const withElevation = useElevation()
-const { working, tryBuild, leave, channelName } = useTestBuilds()
+const { working, tryBuild, leave } = useTestBuilds()
 const { data, refresh } = await useFetch<ExperimentsStatus>('/api/system/experiments')
 const saving = ref(false)
 const checking = ref(false)
@@ -94,20 +94,20 @@ const when = (at: string) => formatDateTime(at)
             }}{{ running.from ? `, since ${when(running.since!)}, from ${running.from}` : '' }}.
             {{
               running.from
-                ? `Going back installs ${data.backTo.version ?? `the newest ${data.backTo.channel} release`} and restores the database.`
+                ? `Going back installs ${data.backTo.version ?? 'the newest release'} and restores the database.`
                 : 'No database copy to go back to.'
             }}
           </p>
         </div>
         <UButton
           v-if="running.from"
-          :label="`Back to ${channelName(data.backTo.channel)}`"
+          label="Back to Stable"
           icon="i-lucide-undo-2"
           color="neutral"
           :loading="working === 'leave'"
           :disabled="!!working"
           data-e2e="experiment-leave"
-          @click="leave(data.backTo.channel, running.since)"
+          @click="leave(running.since)"
         />
       </div>
 

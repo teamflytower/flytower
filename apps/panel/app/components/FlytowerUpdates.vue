@@ -2,8 +2,8 @@
 /** Updating Flytower itself, and going back. Minecraft servers keep running throughout. */
 interface Status {
   current: string
-  channel: 'stable' | 'beta'
-  nativeRetired?: boolean
+  /** When `current` was released; null for a test build. */
+  releasedAt: string | null
   installed: string[]
   last: {
     state: 'running' | 'succeeded' | 'rolled-back' | 'failed'
@@ -46,24 +46,13 @@ async function check() {
 }
 
 const onNightly = computed(() => !!data.value?.experiment?.build.startsWith('nightly-'))
-const channels = computed(() => [
-  { value: 'stable', label: 'Stable', description: 'Only finished releases.' },
-  {
-    value: 'beta',
-    label: 'Beta',
-    description: 'New features early, with rough edges.',
-  },
-  ...(data.value?.experimentsEnabled || onNightly.value
-    ? [
-        {
-          value: 'nightly',
-          label: 'Nightly',
-          description: 'Every experiment, built nightly.',
-        },
-      ]
-    : []),
-])
-const channelValue = computed(() => (onNightly.value ? 'nightly' : data.value?.channel))
+// Every release is stable; Nightly (under Experiments) is the way to try features early.
+const showChannels = computed(() => !!data.value?.experimentsEnabled || onNightly.value)
+const channels = [
+  { value: 'stable', label: 'Stable', description: 'Every release.' },
+  { value: 'nightly', label: 'Nightly', description: 'Every experiment, built nightly.' },
+]
+const channelValue = computed(() => (onNightly.value ? 'nightly' : 'stable'))
 const savingChannel = ref(false)
 
 /** Joins the newest nightly, through the same path as trying a pull request. */
@@ -85,29 +74,11 @@ async function joinNightly() {
   }
 }
 
-async function setChannel(channel: Status['channel'] | 'nightly') {
-  if (channel === 'nightly') return joinNightly()
-  // While the Native notice shows, choosing the channel already picked confirms it.
-  if (!data.value || (channel === data.value.channel && !data.value.nativeRetired)) return
-  savingChannel.value = true
-  try {
-    await $fetch('/api/system/updates/channel', { method: 'PUT', body: { channel } })
-    data.value = await $fetch<Status>('/api/system/updates', { query: { check: true } })
-  } catch (err) {
-    toast.add({
-      title: "Couldn't change the channel",
-      description: errorMessage(err),
-      color: 'error',
-    })
-  } finally {
-    savingChannel.value = false
-  }
-}
-
-/** Running a beta with Stable chosen: nothing is offered until a newer stable release. */
-const onBetaStable = computed(
+/** Running a beta from before the Beta channel ended: the next release is offered. */
+const onBeta = computed(
   () =>
-    data.value?.channel === 'stable' &&
+    !!data.value &&
+    !data.value.experiment &&
     // A native build from 1.4 counts as the release it went with.
     data.value.current.replace(/[-.]native\.\d+$/, '').includes('-'),
 )
@@ -170,7 +141,10 @@ const when = (at: string) => formatDateTime(at)
     <div class="space-y-4 text-sm">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p class="font-medium">Flytower {{ data.current }}</p>
+          <p class="font-medium" data-e2e="flytower-version">
+            Flytower {{ data.current
+            }}{{ data.releasedAt ? `, released ${formatDate(data.releasedAt)}` : '' }}
+          </p>
           <p class="text-muted">
             {{ data.latest ? `${data.latest.version} is available.` : 'Up to date.' }}
           </p>
@@ -188,6 +162,7 @@ const when = (at: string) => formatDateTime(at)
       <p v-if="data.checkError" class="text-xs text-muted">{{ data.checkError }}</p>
 
       <URadioGroup
+        v-if="showChannels"
         :model-value="channelValue"
         :items="channels"
         legend="Update channel"
@@ -196,32 +171,17 @@ const when = (at: string) => formatDateTime(at)
         :ui="{ fieldset: 'grid gap-2 sm:auto-cols-fr sm:grid-flow-col', item: 'w-full' }"
         :disabled="savingChannel || !!working || !!testBuilds.working.value || !!data.experiment"
         data-e2e="update-channel"
-        @update:model-value="(v) => setChannel(v as Status['channel'] | 'nightly')"
+        @update:model-value="(v) => v === 'nightly' && joinNightly()"
       />
+      <p v-else class="text-xs text-muted">
+        Every release is stable. For features early, switch on Experiments.
+      </p>
       <p v-if="data.experiment" class="text-xs text-muted">
         {{ onNightly ? 'Each newer nightly is offered here.' : `Test builds get no updates.` }}
         Go back under Experiments to change channel.
       </p>
-      <UAlert
-        v-if="data.nativeRetired"
-        color="info"
-        variant="subtle"
-        icon="i-lucide-info"
-        title="The Native channel has ended"
-        :description="`Native builds aren't needed since 1.5.0. You're now offered ${data.channel === 'beta' ? 'betas and stable releases' : 'stable releases'}. Choose a channel above to hide this.`"
-        :actions="[
-          {
-            label: `Keep ${data.channel === 'beta' ? 'Beta' : 'Stable'}`,
-            color: 'neutral',
-            variant: 'outline',
-            disabled: savingChannel,
-            onClick: () => setChannel(data!.channel),
-          },
-        ]"
-        data-e2e="native-retired"
-      />
-      <p v-if="onBetaStable" class="text-xs text-muted">
-        You're on a beta. The next newer stable release will be offered.
+      <p v-if="onBeta && !data.latest" class="text-xs text-muted">
+        Betas have ended. The next release will be offered.
       </p>
 
       <div v-if="data.latest" class="space-y-3 rounded-md border border-default p-3">
@@ -230,12 +190,7 @@ const when = (at: string) => formatDateTime(at)
             <ULink :to="data.latest.url" target="_blank" class="font-medium text-primary">
               What's new in {{ data.latest.version }}
             </ULink>
-            <UBadge
-              v-if="data.latest.prerelease"
-              :label="data.latest.build ? 'Nightly' : 'Beta'"
-              color="warning"
-              variant="subtle"
-            />
+            <UBadge v-if="data.latest.build" label="Nightly" color="warning" variant="subtle" />
           </div>
           <UButton
             :label="`Update to ${data.latest.version}`"
@@ -251,10 +206,6 @@ const when = (at: string) => formatDateTime(at)
         <p v-if="data.latest.build" class="text-xs text-warning">
           A newer nightly. It keeps the data you have now; going back to a release later still puts
           the database back as it was before you joined Nightly.
-        </p>
-        <p v-else-if="data.latest.prerelease" class="text-xs text-warning">
-          This is a beta, for trying new features before they're released. Take a backup of anything
-          you care about first; you can go back afterwards.
         </p>
         <p class="text-xs text-muted">
           Servers keep running. If the update fails, Flytower goes back by itself.
