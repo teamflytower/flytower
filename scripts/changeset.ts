@@ -7,7 +7,10 @@
  *   bun run changeset --type fix --area panel --issue 12 --message "…"
  *   bun run changeset --type breaking --area agent --message "…" --upgrade "…"
  *   bun scripts/changeset.ts check <base>  the pull request check (CI)
- *   bun scripts/changeset.ts next [--stable]   suggest the next version from the notes so far
+ *   bun scripts/changeset.ts next          the version a release made now would get (YEAR.MONTH.N)
+ *   bun scripts/changeset.ts pending [ref] [released]
+ *                                     "true" if ref has notes worth releasing since the last release
+ *                                     (the newest release tag in released's history, default ref)
  *
  * A note looks like this (see .changeset/README.md):
  *
@@ -226,21 +229,28 @@ export function checkPullRequest(
 // --- Versions ---------------------------------------------------------------------------
 
 /**
- * The next version after `latest`, from the notes since it. A beta continues its line; a
- * stable release bumps minor for a feature or breaking change, otherwise patch.
+ * The version the next release takes: YEAR.MONTH.N, where N counts that month's releases
+ * from 1 (2026.12.1, 2026.12.2, then 2027.1.1). The month is the build's, in UTC. Always
+ * three numbers, so every comparator that read 1.x versions reads these too, and ranks them
+ * above any 1.x release.
  */
-export function nextVersion(latest: string, types: ChangeType[], stable: boolean): string {
-  const m = latest.replace(/^v/, '').match(/^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?/)
-  if (!m) throw new Error(`can't read version ${latest}`)
-  const [major, minor, patch] = [Number(m[1]), Number(m[2]), Number(m[3])]
-  if (m[4] !== undefined) {
-    return stable
-      ? `${major}.${minor}.${patch}`
-      : `${major}.${minor}.${patch}-beta.${Number(m[4]) + 1}`
+export function nextVersion(tags: string[], now: Date): string {
+  const year = now.getUTCFullYear()
+  const month = now.getUTCMonth() + 1
+  const prefix = `${year}.${month}.`
+  let last = 0
+  for (const t of tags) {
+    const v = t.trim().replace(/^v/, '')
+    if (!v.startsWith(prefix)) continue
+    const n = v.slice(prefix.length)
+    if (/^\d+$/.test(n)) last = Math.max(last, Number(n))
   }
-  const bigger = types.some((t) => t === 'feature' || t === 'breaking')
-  const next = bigger ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`
-  return stable ? next : `${next}-beta.1`
+  return `${prefix}${last + 1}`
+}
+
+/** Whether the notes since the last release hold anything people would notice. */
+export function worthReleasing(types: ChangeType[]): boolean {
+  return types.some((t) => t !== 'internal')
 }
 
 // --- Reading notes from git -------------------------------------------------------------
@@ -366,26 +376,48 @@ async function check(args: string[]) {
   if (!result.ok) process.exit(1)
 }
 
-async function next(args: string[]) {
-  const latest = (await $`git tag -l ${'v*'} --sort=-v:refname`.quiet().text())
-    .split('\n')
-    .find((t) => /^v\d+\.\d+\.\d+(-beta\.\d+)?$/.test(t))
-  if (!latest) throw new Error('no release tags')
-  const notes = await changesetsBetween(latest, 'HEAD')
-  console.log(
-    nextVersion(
-      latest,
-      notes.map((n) => n.type),
-      args.includes('--stable'),
-    ),
-  )
+async function next() {
+  const tags = (await $`git tag -l ${'v*'}`.quiet().text()).split('\n')
+  console.log(nextVersion(tags, new Date()))
+}
+
+/** The last full release before `to`: betas, test builds and native builds don't count. */
+async function lastRelease(to: string): Promise<string> {
+  return (
+    await $`git describe --tags --abbrev=0 --match ${'v*'} --exclude ${'v*-*'} ${to}`
+      .nothrow()
+      .quiet()
+      .text()
+  ).trim()
+}
+
+/**
+ * Prints "true" when `to` (default HEAD) has notes worth releasing since the last release,
+ * else "false" and why. The Release workflow runs this after each merge to main.
+ */
+async function pending(args: string[]) {
+  const to = args[0] ?? 'HEAD'
+  // Releases are tagged on main's merge commits, which dev never gets, so on dev pass
+  // origin/main as the second argument to find the last release.
+  const from = await lastRelease(args[1] ?? to)
+  const notes = await changesetsBetween(from, to)
+  if (worthReleasing(notes.map((n) => n.type))) {
+    console.error(`${notes.length} changesets since ${from || 'the start'}`)
+    console.log('true')
+  } else {
+    console.error(
+      `Nothing to release since ${from || 'the start'}: no changesets, or only internal ones`,
+    )
+    console.log('false')
+  }
 }
 
 if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2)
   try {
     if (command === 'check') await check(rest)
-    else if (command === 'next') await next(rest)
+    else if (command === 'next') await next()
+    else if (command === 'pending') await pending(rest)
     else await create(command === 'new' ? rest : process.argv.slice(2))
   } catch (e) {
     console.error((e as Error).message)
