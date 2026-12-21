@@ -49,6 +49,14 @@ export interface Settings {
    * Tell an admin. Unset means on.
    */
   'feedback.offered': boolean
+  /** Starters saved from servers or uploaded, as YAML, newest last. */
+  'starters.saved': SavedStarterRow[]
+}
+
+export interface SavedStarterRow {
+  id: string
+  yaml: string
+  savedAt: string
 }
 
 export interface StoredImage {

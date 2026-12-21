@@ -74,10 +74,13 @@ export interface StarterVersion {
   minecraft: string | null
   /** The newest release of all, to say why an older one was picked. */
   newest: string | null
+  /** The starter names its own version (a saved one does), so that one was kept. */
+  kept?: boolean
 }
 
 /**
- * The newest Minecraft release everything in a starter has a version for. Walks the
+ * The newest Minecraft release everything in a starter has a version for, or the one it names
+ * itself. Walks the
  * releases newest first, up to `tries` of them; the sources cache what they fetch, so
  * the usual answer (the newest) costs one pass.
  */
@@ -90,6 +93,8 @@ export async function starterVersion(
     .filter((v) => v.stable)
     .map((v) => v.id)
   const newest = releases[0] ?? null
+  const own = starter.spec.loader.minecraft
+  if (own) return { minecraft: own, newest, kept: true }
   const content = starter.spec.content
   if (!content.length) return { minecraft: newest, newest }
   const loader = starter.spec.loader.type

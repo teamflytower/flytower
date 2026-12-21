@@ -1,4 +1,5 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { STARTER_ICONS } from './shared/starters'
 let builtServer = false
 
 export default defineNuxtConfig({
@@ -47,7 +48,14 @@ export default defineNuxtConfig({
     },
   },
   // Bundle the icons we use into the client; the panel never fetches icons at runtime.
-  icon: { provider: 'none', clientBundle: { scan: true } },
+  // Starters name their icon in YAML, which the scan can't see.
+  icon: {
+    provider: 'none',
+    clientBundle: {
+      scan: true,
+      icons: STARTER_ICONS.map((i) => i.replace('i-lucide-', 'lucide:')),
+    },
+  },
   routeRules: {
     // Moved out of System in 1.2.0.
     '/system/account': { redirect: '/account' },
