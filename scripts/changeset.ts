@@ -183,7 +183,7 @@ export function protocolVersion(source: string): number | undefined {
  * whether it carries the no-changeset label, and PROTOCOL_VERSION before and after it.
  */
 export function checkPullRequest(
-  changed: { path: string; source: string | null; added?: boolean }[],
+  changed: { path: string; source: string | null; wasBreakingProtocol?: boolean }[],
   labelled: boolean,
   protocol?: { base?: number; head?: number },
 ): CheckResult {
@@ -194,8 +194,8 @@ export function checkPullRequest(
     try {
       const c = parseChangeset(f.path, f.source)
       notes++
-      // Only a new note asks for a new version: rewording an unreleased one doesn't.
-      if (c.type === 'breaking' && c.area === 'protocol' && f.added !== false) {
+      // Rewording a note that was already a breaking protocol note asks for no new version.
+      if (c.type === 'breaking' && c.area === 'protocol' && !f.wasBreakingProtocol) {
         const { base, head } = protocol ?? {}
         if (base === undefined || head === undefined) {
           errors.push(`${f.path}: can't read PROTOCOL_VERSION in ${PROTOCOL_FILE} to check it`)
@@ -332,13 +332,25 @@ async function check(args: string[]) {
     .split('\n')
     .filter(Boolean)
     .map((line) => line.split('\t'))
+  // Whether a note was already a breaking protocol note on the base branch, under its old path.
+  const wasBreakingProtocol = async (oldPath: string) => {
+    const shown = await $`git show ${`${base}:${oldPath}`}`.nothrow().quiet()
+    if (shown.exitCode !== 0) return false
+    try {
+      const c = parseChangeset(oldPath, shown.text())
+      return c.type === 'breaking' && c.area === 'protocol'
+    } catch {
+      return false
+    }
+  }
   const changed = await Promise.all(
     rows.map(async ([status = '', ...paths]) => {
       const path = paths[paths.length - 1]!
+      if (!isChangeset(path)) return { path, source: null }
       return {
         path,
-        added: status === 'A',
-        source: isChangeset(path) ? await Bun.file(path).text() : null,
+        source: await Bun.file(path).text(),
+        wasBreakingProtocol: status !== 'A' && (await wasBreakingProtocol(paths[0]!)),
       }
     }),
   )

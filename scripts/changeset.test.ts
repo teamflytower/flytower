@@ -124,20 +124,60 @@ describe('the pull request check', () => {
     const breaking = {
       path: '.changeset/p.md',
       source: note('type: breaking\narea: protocol', 'Frames changed.\n\nTo update: update both.'),
-      added: true,
     }
     const same = checkPullRequest([code, breaking], false, { base: 2, head: 2 })
     expect(same.ok).toBe(false)
     expect(same.messages[0]).toContain('raise PROTOCOL_VERSION')
     expect(checkPullRequest([code, breaking], false, { base: 2, head: 3 }).ok).toBe(true)
     expect(checkPullRequest([code, breaking], false, {}).ok).toBe(false)
-    // Rewording a note already on main asks for nothing more.
-    expect(checkPullRequest([{ ...breaking, added: false }], false, { base: 3, head: 3 }).ok).toBe(
-      true,
-    )
+    // Rewording a note that was already a breaking protocol note asks for nothing more.
+    expect(
+      checkPullRequest([{ ...breaking, wasBreakingProtocol: true }], false, { base: 3, head: 3 })
+        .ok,
+    ).toBe(true)
     // Breaking changes elsewhere don't touch the protocol version.
     const agent = { ...breaking, source: breaking.source.replace('protocol', 'agent') }
     expect(checkPullRequest([code, agent], false, { base: 2, head: 2 }).ok).toBe(true)
+  })
+
+  it('checks an existing note turned into a breaking protocol change', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
+    const script = join(import.meta.dir, 'changeset.ts')
+    const git = (...args: string[]) =>
+      $`git -c user.name=T -c user.email=t@example.com ${args}`.cwd(dir).quiet()
+    const envelope = (v: number) => `export const PROTOCOL_VERSION = ${v}\n`
+    const write = (path: string, text: string) => Bun.write(join(dir, path), text)
+
+    await git('init', '-q', '-b', 'main')
+    await write('packages/protocol/src/envelope.ts', envelope(1))
+    await write('.changeset/old.md', note('type: fix\narea: agent'))
+    await write(
+      '.changeset/proto.md',
+      note('type: breaking\narea: protocol', 'A.\n\nTo update: b.'),
+    )
+    await git('add', '-A')
+    await git('commit', '-qm', 'base')
+    await git('tag', 'base')
+    const check = () => $`bun ${script} check base`.cwd(dir).nothrow().quiet()
+
+    // fix/agent edited into breaking/protocol: the version must go up.
+    await write('.changeset/old.md', note('type: breaking\narea: protocol', 'A.\n\nTo update: b.'))
+    await git('commit', '-qam', 'edit')
+    const edited = await check()
+    expect(edited.exitCode).toBe(1)
+    expect(edited.stdout.toString()).toContain('.changeset/old.md: a breaking protocol change')
+    await write('packages/protocol/src/envelope.ts', envelope(2))
+    await git('commit', '-qam', 'raise')
+    expect((await check()).exitCode).toBe(0)
+
+    // Rewording a note that was already breaking/protocol needs no raise.
+    await git('reset', '-q', '--hard', 'base')
+    await write(
+      '.changeset/proto.md',
+      note('type: breaking\narea: protocol', 'A!\n\nTo update: b.'),
+    )
+    await git('commit', '-qam', 'reword')
+    expect((await check()).exitCode).toBe(0)
   })
 
   it('reads PROTOCOL_VERSION', () => {
