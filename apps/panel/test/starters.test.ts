@@ -10,7 +10,8 @@ import {
 } from '@flytower/providers'
 import { openDb } from '../server/db'
 import { parseStarter, Starters, starterVersion } from '../server/starters/load'
-import { SavedStarters, starterFromSpec } from '../server/starters/saved'
+import { MAX_SAVED, SavedStarters, starterFromSpec } from '../server/starters/saved'
+import { setSetting } from '../server/settings'
 import { ServerSpec } from '../shared/spec'
 import { SAVED_ID } from '../shared/starters'
 
@@ -47,6 +48,8 @@ describe('built-in starters', () => {
     expect(parseStarter(ok).ok).toBe(true)
     expect(parseStarter(ok + '  name: nope\n').ok).toBe(false)
     expect(parseStarter(ok + 'extra: 1\n').ok).toBe(false)
+    expect(parseStarter(ok + '  displayName: Mine\n').ok).toBe(false)
+    expect(parseStarter(ok + '  public:\n    enabled: true\n').ok).toBe(false)
     expect(() => new Starters({ 'blank.yaml': ok })).toThrow('bad file name')
     expect(() => new Starters({ 'x1.yaml': 'title: A\n' })).toThrow('Starter x1.yaml')
   })
@@ -181,6 +184,19 @@ describe('saved starters', () => {
     expect(store.remove(b)).toBe(true)
     expect(store.remove(b)).toBe(false)
     expect(store.list().map((s) => s.title)).toEqual(['A2'])
+  })
+
+  it('count only the ones that still read towards the limit', () => {
+    const db = openDb(':memory:')
+    const store = new SavedStarters(db)
+    const broken = Array.from({ length: MAX_SAVED }, (_, i) => ({
+      id: `saved-${String(i).padStart(8, '0')}`,
+      yaml: 'title: [',
+      savedAt: '2026-01-01T00:00:00Z',
+    }))
+    setSetting(db, 'starters.saved', broken)
+    expect(store.list()).toEqual([])
+    expect(store.add(starterFromSpec(spec, 'A', 'First.'))).toMatch(SAVED_ID)
   })
 
   it('keep the version a saved starter names', async () => {
