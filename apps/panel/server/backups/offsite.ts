@@ -8,7 +8,7 @@ import { stat } from 'node:fs/promises'
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
 import { schema, type Db } from '../db'
 import type { Notifier } from '../notify/types'
-import { decryptStream, encryptStream, plainSize, type BackupKeys } from './encryption'
+import { breathing, decryptStream, encryptStream, plainSize, type BackupKeys } from './encryption'
 
 export type Target = typeof schema.backupTargets.$inferSelect
 type Backup = typeof schema.backups.$inferSelect
@@ -372,6 +372,7 @@ export class OffsiteService {
         expected = sealed.size(row.bytes)
         body = sealed
       }
+      body = breathing(body)
       try {
         await store.put(row.offsiteKey, body, expected)
       } catch (err) {
@@ -651,7 +652,7 @@ async function download(
       throw fromStream(err)
     }
   }
-  const reader = body.getReader()
+  const reader = breathing(body).getReader()
   let sink: Bun.FileSink
   try {
     sink = Bun.file(path).writer()

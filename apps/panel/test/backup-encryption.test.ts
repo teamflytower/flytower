@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm'
 import { Decrypter } from 'age-encryption'
 import { openDb, schema, type Db } from '../server/db'
 import { OffsiteService, sealer, type ObjectStore } from '../server/backups/offsite'
-import { BackupKeys, parseKit } from '../server/backups/encryption'
+import { BackupKeys, breathing, encryptStream, parseKit } from '../server/backups/encryption'
 import { getSetting } from '../server/settings'
 
 const seal = sealer(async () => 'ab'.repeat(32))
@@ -270,5 +270,33 @@ describe('backup encryption', () => {
     const other = panel()
     await other.keys.ensure()
     await expect(keys.import(await other.keys.kit('x'))).rejects.toThrow('already has a backup key')
+  })
+})
+
+describe('breathing', () => {
+  it('lets timers run while a long copy is encrypted', async () => {
+    const keys = new BackupKeys({ db: openDb(':memory:'), seal: seal.seal, unseal: seal.unseal })
+    const { publicKey } = await keys.ensure()
+    const chunk = new Uint8Array(1024 * 1024)
+    let sent = 0
+    const plain = new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (sent >= 64) return c.close()
+        sent++
+        c.enqueue(chunk)
+      },
+    })
+    let ticks = 0
+    const timer = setInterval(() => ticks++, 1)
+    const reader = breathing(await encryptStream(plain, publicKey)).getReader()
+    let bytes = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.length
+    }
+    clearInterval(timer)
+    expect(bytes).toBeGreaterThan(64 * 1024 * 1024)
+    expect(ticks).toBeGreaterThan(0)
   })
 })
