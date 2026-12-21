@@ -1,3 +1,4 @@
+import { findPackUpdate } from '../modpacks/follow'
 import { eq } from 'drizzle-orm'
 import { schema } from '../db'
 import { installedRuntimes, latestTemurin } from '../java-updates'
@@ -28,7 +29,16 @@ export async function checkFlytower(force = true): Promise<FlytowerUpdate> {
 /** Newer compatible versions of a server's installed content. */
 export async function checkContent(name: string): Promise<ContentUpdates> {
   const updates = await useSpecs().contentUpdates(name)
-  return { updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })) }
+  const ref = useDb()
+    .select({ pack: schema.servers.pack })
+    .from(schema.servers)
+    .where(eq(schema.servers.name, name))
+    .get()?.pack
+  const found = ref ? await findPackUpdate(ref, usePackSource()) : null
+  return {
+    updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })),
+    pack: found ? { title: found.title, from: found.from, to: found.to } : null,
+  }
 }
 
 /** A newer Minecraft, and the newest one everything installed is ready for. */

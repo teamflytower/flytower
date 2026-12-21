@@ -1,15 +1,22 @@
 import { join } from 'node:path'
-import { modrinthPack } from '@flytower/providers'
+import { modrinthPack, type ModrinthPack } from '@flytower/providers'
 import { PackError, PackStage } from '../modpacks/service'
 
 let stage: PackStage | undefined
+let source: ModrinthPack | undefined
+
+/** Modrinth's modpack endpoints, shared so their cache is too. */
+export function usePackSource(): ModrinthPack {
+  source ??= modrinthPack(fetch, useRuntimeConfig().modrinthApi)
+  return source
+}
 
 /** Modpacks waiting to become servers. */
 export function useModpacks(): PackStage {
   const config = useRuntimeConfig()
   stage ??= new PackStage({
     dir: join(config.importsDir, 'modpacks'),
-    modrinth: modrinthPack(fetch, config.modrinthApi),
+    modrinth: usePackSource(),
   })
   return stage
 }

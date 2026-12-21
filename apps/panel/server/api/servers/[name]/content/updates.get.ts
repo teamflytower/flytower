@@ -7,8 +7,11 @@ export default defineEventHandler(async (event) => {
   const { name, specs } = await specContext(event)
   const plan = await specHttp(async () => specs.plan(name, await specs.currentSpec(name), true))
   const updates = plan.changes.filter((c) => c.action === 'update')
-  useUpdates().store('content', name, {
+  const checker = useUpdates()
+  checker.store('content', name, {
     updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })),
+    // The modpack's update comes from the background check; keep it.
+    pack: checker.snapshot().servers[name]?.content?.summary?.pack ?? null,
   })
   return { plan, updates }
 })
