@@ -173,15 +173,15 @@ const when = (at: string) => formatDateTime(at)
         data-e2e="update-channel"
         @update:model-value="(v) => v === 'nightly' && joinNightly()"
       />
+      <p v-else-if="onBeta && !data.latest" class="text-xs text-muted">
+        Betas have ended. The next release will be offered.
+      </p>
       <p v-else class="text-xs text-muted">
         Every release is stable. For features early, switch on Experiments.
       </p>
       <p v-if="data.experiment" class="text-xs text-muted">
         {{ onNightly ? 'Each newer nightly is offered here.' : `Test builds get no updates.` }}
         Go back under Experiments to change channel.
-      </p>
-      <p v-if="onBeta && !data.latest" class="text-xs text-muted">
-        Betas have ended. The next release will be offered.
       </p>
 
       <div v-if="data.latest" class="space-y-3 rounded-md border border-default p-3">
