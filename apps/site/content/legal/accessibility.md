@@ -1,7 +1,7 @@
 ---
 title: Accessibility statement
 description: How accessible the Flytower website is, what we know does not work well yet, and how to tell us about a problem.
-lastUpdated: '2026-12-18'
+lastUpdated: '2026-12-21'
 ---
 
 We want as many people as possible to be able to use the Flytower website at `https://flytower.dev`,
@@ -26,34 +26,18 @@ level AA. In practice that means you should be able to:
 
 We also try to write in plain English, and to explain technical terms the first time they appear.
 
-We are not there yet on every point. The next section says where we fall short.
+The next section says how close we are.
 
 ## How accessible the site is
 
-This website is **partially compliant** with WCAG 2.2 level AA. Most of it meets the standard, and the
-problems below are the ones we know about.
+This website is **partially compliant** with WCAG 2.2 level AA. Our own checks found no failures, but
+we have not yet tested the site with a screen reader, so there may be problems we do not know about.
+We will update this statement once we have.
 
-Known problems:
-
-- **Low-contrast small text.** In the dark theme, some small grey captions and the comments inside code
-  samples do not have enough contrast against their background.
-- **Links shown by colour alone.** In the light theme, a few links inside paragraphs on the Sponsor and
-  Advertise pages are not underlined, so they can be hard to tell apart from the text around them.
-- **Sideways scrolling when zoomed.** At 400% zoom, or on a very narrow screen, the changelog and one
-  documentation page scroll sideways.
-- **A code box that needs a mouse.** The install command on the home page can only be scrolled with a
-  mouse or touch. The copy button beside it works from the keyboard.
-- **A small link.** The "Edit this page" link in the documentation is smaller than the recommended
-  minimum size for a tap target.
-- **Theme does not follow your device.** The site starts in the dark theme whatever your device is set
-  to. You can switch to the light theme with the button in the header, and the choice is remembered.
-- **No skip link.** There is no "skip to main content" link yet, so keyboard users tab through the
-  header on each page.
-
-We are tracking these in the project's
-[issue tracker](https://github.com/teamflytower/flytower/issues/335) and will remove each one from this
-list as it is fixed. We have not yet tested the site with a screen reader, so there may be problems we
-do not know about.
+The problems found in our December 2026 check have been fixed: low-contrast text, links shown by
+colour alone, sideways scrolling when zoomed, a code box that needed a mouse, a small link, the missing
+skip link, and a theme that ignored your device's setting. The project's
+[issue tracker](https://github.com/teamflytower/flytower/issues/335) has the details.
 
 Some content is outside our control and may not meet the same standard:
 
@@ -65,15 +49,17 @@ Some content is outside our control and may not meet the same standard:
 
 ## How we test
 
-This statement is based on our own checks and not on an independent audit. On 18 December 2026 we:
+This statement is based on our own checks and not on an independent audit. On 18 December 2026 we
+first ran the checks below, and on 21 December 2026 we ran them again after fixing what they found:
 
 - ran automated checks against the WCAG 2.2 level A and AA rules on 16 pages, in both the light and the
   dark theme;
 - checked each of those pages at a width equal to 400% zoom;
-- checked the header and the legal pages with a keyboard alone.
+- checked the header, the skip link, the install command, the documentation and the legal pages with
+  a keyboard alone.
 
 We repeat these checks when the design changes. This statement was first prepared on 10 November 2026
-and last updated on 18 December 2026.
+and last updated on 21 December 2026.
 
 ## The Flytower software
 
