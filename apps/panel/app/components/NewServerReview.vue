@@ -58,11 +58,24 @@ async function create() {
   if (!answer.value?.ok) return
   creating.value = true
   try {
-    const r = await $fetch<{ ok: boolean; jobId?: number; hasContent?: boolean }>(
-      '/api/servers/from-spec',
-      { method: 'POST', body: { yaml: answer.value.yaml, acceptEula: acceptEula.value } },
-    )
-    if (r.ok && r.jobId) {
+    const r = await $fetch<{
+      ok: boolean
+      jobId?: number
+      hasContent?: boolean
+      issues?: { message: string }[]
+    }>('/api/servers/from-spec', {
+      method: 'POST',
+      body: { yaml: answer.value.yaml, acceptEula: acceptEula.value },
+    })
+    if (!r.ok) {
+      toast.add({
+        title: "Couldn't create the server",
+        description: r.issues?.map((i) => i.message).join(' '),
+        color: 'error',
+      })
+      return
+    }
+    if (r.jobId) {
       emit('created', { jobId: r.jobId, name: props.spec.name, hasContent: !!r.hasContent })
     }
   } catch (err) {

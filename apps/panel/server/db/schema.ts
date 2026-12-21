@@ -47,6 +47,8 @@ export const users = sqliteTable('users', {
     .default('auto'),
   /** An IANA zone such as Europe/London; null follows the browser. */
   timeZone: text('time_zone'),
+  /** When the person put the Getting started list away; null while it shows. */
+  gettingStartedHiddenAt: integer('getting_started_hidden_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
 })
 

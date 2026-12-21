@@ -121,6 +121,10 @@ export const migrations: { tag: string; sql: string }[] = [
     "sql": "ALTER TABLE `backup_targets` ADD `encrypt` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `backups` ADD `offsite_encrypted` integer DEFAULT false NOT NULL;"
   },
   {
+    "tag": "20261221122447_getting_started",
+    "sql": "ALTER TABLE `users` ADD `getting_started_hidden_at` integer;"
+  },
+  {
     "tag": "20261221125858_flytower_probe",
     "sql": "ALTER TABLE `servers` ADD `probe` integer DEFAULT true NOT NULL;"
   }
