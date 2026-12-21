@@ -273,8 +273,8 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
               {{ data.status.refused }} were turned away (a ban, a limit or not Minecraft).
             </p>
             <p class="mt-2 text-muted">
-              Fabric and Paper see real player addresses after a restart. Vanilla sees 127.0.0.1, so
-              the router enforces its IP bans.
+              Fabric, Paper and Purpur see real player addresses after a restart. Vanilla sees
+              127.0.0.1, so the router enforces its IP bans.
             </p>
           </div>
           <UAlert
