@@ -14,7 +14,7 @@
  * commits. Commits that still aren't Conventional Commits are listed under "Other changes".
  */
 import { $ } from 'bun'
-import { changesetsBetween, pullRequestFor, type ChangeType } from './changeset'
+import { changesetsBetween, noteText, pullRequestFor, type ChangeType } from './changeset'
 
 const REPO = 'https://github.com/teamflytower/flytower'
 const [to = 'HEAD', fromArg] = process.argv.slice(2)
@@ -138,7 +138,7 @@ for (const [title, type, match] of sections) {
       ...n.issues.map((i) => link('issues', i)),
       ...(n.pr && !n.issues.includes(n.pr) ? [link('pull', n.pr)] : []),
     ].join(', ')
-    out.push(`- **${n.area}:** ${n.text}${refs ? ` (${refs})` : ''}`)
+    out.push(`- **${n.area}:** ${noteText(n)}${refs ? ` (${refs})` : ''}`)
   }
   for (const c of list) {
     used.add(c)

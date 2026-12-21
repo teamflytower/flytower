@@ -5,6 +5,7 @@
  *
  *   bun run changeset                      ask for the type, area and text, then write the note
  *   bun run changeset --type fix --area panel --issue 12 --message "…"
+ *   bun run changeset --type breaking --area agent --message "…" --upgrade "…"
  *   bun scripts/changeset.ts check <base>  the pull request check (CI)
  *   bun scripts/changeset.ts next [--stable]   suggest the next version from the notes so far
  *
@@ -16,6 +17,10 @@
  *   issue: 279
  *   ---
  *   Off-site backups can be **encrypted on the box** before upload.
+ *
+ * A breaking note also needs a paragraph starting "To update:" saying what people must do
+ * (`--upgrade "…"` on the command line), and a breaking protocol note needs a higher
+ * PROTOCOL_VERSION in packages/protocol/src/envelope.ts.
  */
 import { $ } from 'bun'
 
@@ -41,8 +46,10 @@ export interface Changeset {
   type: ChangeType
   area: string
   issues: number[]
-  /** The note, on one line. */
+  /** The note, on one line, without its "To update:" paragraph. */
   text: string
+  /** What people must do after updating: the "To update:" paragraph, on one line. */
+  upgrade?: string
   /** The pull request that added it, when the release notes looked it up. */
   pr?: number
 }
@@ -87,15 +94,40 @@ export function parseChangeset(path: string, source: string): Changeset {
       if (!Number.isInteger(n) || n <= 0) throw new Error(`${path}: issue "${s}" isn't a number`)
       return n
     })
-  const text = m[2]!.trim().replace(/\s*\n\s*/g, ' ')
+  const oneLine = (s: string) => s.trim().replace(/\s*\n\s*/g, ' ')
+  const paragraphs = m[2]!
+    .split(/\n\s*\n/)
+    .map(oneLine)
+    .filter(Boolean)
+  const steps = paragraphs.filter((p) => UPGRADE.test(p))
+  if (steps.length > 1) throw new Error(`${path}: write one "To update:" paragraph, not several`)
+  const upgrade = steps[0]?.replace(UPGRADE, '').trim()
+  const text = paragraphs.filter((p) => !UPGRADE.test(p)).join(' ')
   if (!text) throw new Error(`${path}: write a sentence or two below the --- block`)
-  return { path, type, area, issues, text }
+  if (steps.length && !upgrade) throw new Error(`${path}: say what to do after "To update:"`)
+  if (type === 'breaking' && !upgrade) {
+    throw new Error(
+      `${path}: a breaking change needs a paragraph starting "To update:" that says what people must do`,
+    )
+  }
+  return { path, type, area, issues, text, ...(upgrade ? { upgrade } : {}) }
+}
+
+/** The start of the paragraph that says what to do after updating. */
+const UPGRADE = /^(?:\*\*)?To update:(?:\*\*)?\s*/
+
+/** A note on one line for the release notes, with its "To update:" steps after it. */
+export function noteText(c: Pick<Changeset, 'text' | 'upgrade'>): string {
+  return c.upgrade ? `${c.text} **To update:** ${c.upgrade}` : c.text
 }
 
 /** Writes a note's file content. */
-export function formatChangeset(c: Pick<Changeset, 'type' | 'area' | 'issues' | 'text'>): string {
+export function formatChangeset(
+  c: Pick<Changeset, 'type' | 'area' | 'issues' | 'text' | 'upgrade'>,
+): string {
   const issue = c.issues.length ? `issue: ${c.issues.join(', ')}\n` : ''
-  return `---\ntype: ${c.type}\narea: ${c.area}\n${issue}---\n\n${c.text.trim()}\n`
+  const upgrade = c.upgrade ? `\nTo update: ${c.upgrade.trim()}\n` : ''
+  return `---\ntype: ${c.type}\narea: ${c.area}\n${issue}---\n\n${c.text.trim()}\n${upgrade}`
 }
 
 /** A file name from the issue and the first few words, e.g. 279-off-site-backups-can.md */
@@ -137,21 +169,42 @@ export interface CheckResult {
   messages: string[]
 }
 
+/** Where the protocol version lives; a breaking protocol change must raise it. */
+export const PROTOCOL_FILE = 'packages/protocol/src/envelope.ts'
+
+/** Reads PROTOCOL_VERSION from envelope.ts's source. */
+export function protocolVersion(source: string): number | undefined {
+  const m = source.match(/^export const PROTOCOL_VERSION\s*=\s*(\d+)/m)
+  return m ? Number(m[1]) : undefined
+}
+
 /**
- * Decides the check from the files a pull request changes (with each note's content) and
- * whether it carries the no-changeset label.
+ * Decides the check from the files a pull request changes (with each note's content),
+ * whether it carries the no-changeset label, and PROTOCOL_VERSION before and after it.
  */
 export function checkPullRequest(
-  changed: { path: string; source: string | null }[],
+  changed: { path: string; source: string | null; added?: boolean }[],
   labelled: boolean,
+  protocol?: { base?: number; head?: number },
 ): CheckResult {
   const errors: string[] = []
   let notes = 0
   for (const f of changed) {
     if (!isChangeset(f.path) || f.source === null) continue
     try {
-      parseChangeset(f.path, f.source)
+      const c = parseChangeset(f.path, f.source)
       notes++
+      // Only a new note asks for a new version: rewording an unreleased one doesn't.
+      if (c.type === 'breaking' && c.area === 'protocol' && f.added !== false) {
+        const { base, head } = protocol ?? {}
+        if (base === undefined || head === undefined) {
+          errors.push(`${f.path}: can't read PROTOCOL_VERSION in ${PROTOCOL_FILE} to check it`)
+        } else if (head <= base) {
+          errors.push(
+            `${f.path}: a breaking protocol change must raise PROTOCOL_VERSION in ${PROTOCOL_FILE} (still ${head})`,
+          )
+        }
+      }
     } catch (e) {
       errors.push((e as Error).message)
     }
@@ -255,8 +308,12 @@ async function create(args: string[]) {
   const issue =
     flag(args, 'issue') ?? (flag(args, 'message') ? '' : ask('issue', 'Issue number, if any'))
   const text = flag(args, 'message') ?? ask('message', 'What changed, for people running Flytower')
+  const upgrade =
+    flag(args, 'upgrade') ??
+    (type === 'breaking' ? ask('upgrade', 'To update: what people must do after updating') : '')
   // Parse what was given, so a bad type, area or issue fails here rather than in CI.
-  const draft = `---\ntype: ${type}\narea: ${area}\n${issue ? `issue: ${issue}\n` : ''}---\n${text}\n`
+  const steps = upgrade ? `\nTo update: ${upgrade}\n` : ''
+  const draft = `---\ntype: ${type}\narea: ${area}\n${issue ? `issue: ${issue}\n` : ''}---\n${text}\n${steps}`
   const parsed = parseChangeset(`${DIR}/new.md`, draft)
   const existing = new Set(new Bun.Glob('*.md').scanSync(DIR))
   const name = fileName(parsed, (n) => existing.has(n))
@@ -268,16 +325,31 @@ async function check(args: string[]) {
   const base = args[0]
   if (!base) throw new Error('usage: changeset.ts check <base ref>')
   const labels: string[] = JSON.parse(process.env.PR_LABELS || '[]')
-  const names = (await $`git diff --name-only --diff-filter=AMR ${`${base}...HEAD`}`.quiet().text())
+  // One line per file: its status (A, M or R100) and path, then the new path for a rename.
+  const rows = (
+    await $`git diff --name-status --diff-filter=AMR ${`${base}...HEAD`}`.quiet().text()
+  )
     .split('\n')
     .filter(Boolean)
+    .map((line) => line.split('\t'))
   const changed = await Promise.all(
-    names.map(async (path) => ({
-      path,
-      source: isChangeset(path) ? await Bun.file(path).text() : null,
-    })),
+    rows.map(async ([status = '', ...paths]) => {
+      const path = paths[paths.length - 1]!
+      return {
+        path,
+        added: status === 'A',
+        source: isChangeset(path) ? await Bun.file(path).text() : null,
+      }
+    }),
   )
-  const result = checkPullRequest(changed, labels.includes('no-changeset'))
+  const version = async (ref: string) => {
+    const shown = await $`git show ${`${ref}:${PROTOCOL_FILE}`}`.nothrow().quiet()
+    return shown.exitCode === 0 ? protocolVersion(shown.text()) : undefined
+  }
+  const result = checkPullRequest(changed, labels.includes('no-changeset'), {
+    base: await version(base),
+    head: await version('HEAD'),
+  })
   for (const m of result.messages) console.log(result.ok ? m : `::error::${m}`)
   if (!result.ok) process.exit(1)
 }
