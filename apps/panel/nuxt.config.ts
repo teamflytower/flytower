@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { STARTER_ICONS } from './shared/starters'
 let builtServer = false
@@ -182,8 +183,17 @@ export default defineNuxtConfig({
       }
     },
     'nitro:init': (nitro) => {
-      nitro.hooks.hook('compiled', () => {
+      nitro.hooks.hook('compiled', async () => {
         builtServer = true
+        // Off-site copies are encrypted on a worker thread, which needs a script of its own
+        // beside index.mjs (server/backups/crypto-thread.ts looks for it there).
+        const built = await Bun.build({
+          entrypoints: [fileURLToPath(new URL('./server/backups/crypto-worker.ts', import.meta.url))],
+          outdir: nitro.options.output.serverDir,
+          naming: 'crypto-worker.mjs',
+          target: 'bun',
+        })
+        if (!built.success) throw new AggregateError(built.logs, "Couldn't build the encryption worker")
       })
     },
     close: () => {
