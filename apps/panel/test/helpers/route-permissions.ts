@@ -33,6 +33,8 @@ export const ROUTE_PERMISSIONS: Record<string, string> = {
 
   // Anyone signed in: their own account, look-ups, and lists filtered to what they can see.
   'account/index.get.ts': 'signed-in',
+  'getting-started/index.get.ts': 'signed-in',
+  'getting-started/hide.post.ts': 'signed-in',
   'account/recovery-codes.post.ts': 'signed-in',
   'account/index.patch.ts': 'signed-in',
   'account/sign-out-everywhere.post.ts': 'signed-in',

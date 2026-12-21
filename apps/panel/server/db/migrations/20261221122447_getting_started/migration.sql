@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `getting_started_hidden_at` integer;
