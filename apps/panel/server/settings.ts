@@ -9,15 +9,12 @@ import type { RouterSettings } from './routing/table'
 import type { StoredBackupKey } from './backups/encryption'
 import type { PendingSwitches } from './java-switch'
 
-export type UpdateChannel = 'stable' | 'beta'
-
 export interface Settings {
   /**
-   * Which releases are offered: stable only, or betas too. Unset until someone chooses.
-   * `native` is from 1.2 to 1.4, when there was a Native channel: it reads as unset, with a
-   * notice, until someone chooses again (see `updateChannel`).
+   * The update channel chosen before 2026.12.1, when there were Beta (and, from 1.2 to 1.4,
+   * Native) channels. No longer read: every release is stable now.
    */
-  'update.channel': UpdateChannel | 'native'
+  'update.channel': 'stable' | 'beta' | 'native'
   /**
    * Experiments: whether System, Updates offers pull request builds and the Nightly channel.
    * Off until someone with a recent passkey check turns it on.

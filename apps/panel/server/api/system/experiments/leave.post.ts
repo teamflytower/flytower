@@ -1,5 +1,5 @@
 /**
- * Goes back from a test build to the newest release on the chosen channel. The agent puts the
+ * Goes back from a test build to the newest release. The agent puts the
  * database back as it was before the first test build, so changes made since are lost. Needs a
  * recent passkey check.
  */
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   if (!backTo.version) {
     throw createError({
       statusCode: 502,
-      statusMessage: `Couldn't find a release on the ${backTo.channel} channel to go back to.`,
+      statusMessage: "Couldn't find a release to go back to.",
     })
   }
   // Before the agent answers, as the panel stops soon after. Going back puts the old database

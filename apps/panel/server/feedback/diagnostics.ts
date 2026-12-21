@@ -27,7 +27,6 @@ export interface DiagnosticsInput {
   kind?: 'bug' | 'idea'
   about: {
     version: string
-    channel: string
     agent: { kind: string; version: string } | null
     os: string | null
     kernel: string
@@ -132,7 +131,6 @@ export function buildDiagnostics(
 function about(a: DiagnosticsInput['about']): string {
   return lines([
     ['Flytower', a.version],
-    ['Update channel', a.channel],
     ['Agent', a.agent ? `${a.agent.version} (${a.agent.kind})` : 'not reachable'],
     ['Bun', a.bun],
     ['OS', a.os],
