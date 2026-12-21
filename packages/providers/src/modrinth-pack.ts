@@ -96,8 +96,7 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
       }
       if (res.status === 404) return null
       if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
-      if (!res.ok)
-        throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
+      if (!res.ok) throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
       return res.json()
     }) as Promise<T | null>
   }
