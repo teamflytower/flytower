@@ -88,7 +88,7 @@ pub fn read_chunk(bytes: &[u8]) -> Chunk {
         full: true,
         readable: false,
     };
-    let Ok(fields) = nbt::fields(bytes, &["InhabitedTime", "Status", "Level"]) else {
+    let Ok(fields) = nbt::fields(bytes, &["InhabitedTime", "status", "Status", "Level"]) else {
         return unreadable;
     };
     let get = |key: &str| {
@@ -104,7 +104,9 @@ pub fn read_chunk(bytes: &[u8]) -> Chunk {
                     .and_then(|(_, level)| level.get(key))
             })
     };
-    let full = get("Status")
+    // `Status` became `status` in Minecraft 26.4; worlds hold both until every chunk is saved again.
+    let full = get("status")
+        .or_else(|| get("Status"))
         .and_then(Tag::as_str)
         .is_none_or(|s| matches!(s, "minecraft:full" | "full" | "postprocessed"));
     // A chunk with no InhabitedTime can't show it's unused, so it's kept.

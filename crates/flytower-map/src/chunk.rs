@@ -1,7 +1,8 @@
 //! A chunk's blocks and biomes, decoded from its NBT (the format used since Minecraft 1.18).
 //!
 //! Each 16-block-tall section stores its blocks as a palette of block states plus indices
-//! packed into longs, and its biomes the same way at 4×4×4 resolution. We resolve each
+//! packed into longs, and its biomes the same way: in 4×4×4 cells up to Minecraft 26.3, and
+//! one per block from 26.4. We resolve each
 //! palette entry against the colour [`Palette`] once, so drawing is just lookups.
 
 use crate::nbt::Tag;
@@ -23,10 +24,14 @@ impl Section {
         self.blocks.get(y << 8 | z << 4 | x)
     }
 
-    /// The biome around local block coordinates (each 0 to 15).
+    /// The biome at (or, before 26.4, around) local block coordinates (each 0 to 15).
     #[must_use]
     pub fn biome(&self, x: usize, y: usize, z: usize) -> BiomeId {
-        self.biomes.get((y >> 2) << 4 | (z >> 2) << 2 | x >> 2)
+        if self.biomes.entries == BLOCKS {
+            self.biomes.get(y << 8 | z << 4 | x)
+        } else {
+            self.biomes.get((y >> 2) << 4 | (z >> 2) << 2 | x >> 2)
+        }
     }
 
     /// The single block the whole section is made of, if it is just one (usually air).
@@ -46,7 +51,14 @@ struct Packed {
     palette: Vec<u16>,
     bits: u32,
     data: Vec<u64>,
+    /// How many indices it holds.
+    entries: usize,
 }
+
+/// Entries in a section of blocks, and in a 26.4 section of biomes.
+const BLOCKS: usize = 4096;
+/// Entries in a section of biomes up to 26.3, one per 4×4×4 cell.
+const BIOME_CELLS: usize = 64;
 
 impl Packed {
     fn get(&self, i: usize) -> u16 {
@@ -81,6 +93,7 @@ impl Packed {
                 palette,
                 bits: 0,
                 data: Vec::new(),
+                entries,
             });
         }
         let words = |bits: u32| entries.div_ceil(64 / bits as usize);
@@ -100,6 +113,7 @@ impl Packed {
                 .iter()
                 .map(|&w| u64::from_ne_bytes(w.to_ne_bytes()))
                 .collect(),
+            entries,
         })
     }
 }
@@ -120,7 +134,12 @@ pub fn decode(nbt: &Tag, palette: &Palette) -> Result<Option<Chunk>, &'static st
     if nbt.get("Level").is_some() {
         return Err("chunk is from before Minecraft 1.18; open the world in a newer version first");
     }
-    let status = nbt.get("Status").and_then(Tag::as_str).unwrap_or("");
+    // `Status` became `status` in 26.4. The game only rewrites a chunk when it saves it, so
+    // a world updated to 26.4 holds both until every chunk has been loaded again.
+    let status = ["status", "Status"]
+        .into_iter()
+        .find_map(|key| nbt.get(key).and_then(Tag::as_str))
+        .unwrap_or("");
     if status.strip_prefix("minecraft:").unwrap_or(status) != "full" {
         return Ok(None);
     }
@@ -145,7 +164,7 @@ pub fn decode(nbt: &Tag, palette: &Palette) -> Result<Option<Chunk>, &'static st
             .get("data")
             .and_then(Tag::as_longs)
             .unwrap_or(&[]);
-        let blocks = Packed::new(ids, data, 4096, 4)?;
+        let blocks = Packed::new(ids, data, BLOCKS, 4)?;
 
         let biomes = match section.get("biomes") {
             Some(b) => {
@@ -155,18 +174,31 @@ pub fn decode(nbt: &Tag, palette: &Palette) -> Result<Option<Chunk>, &'static st
                     .map(|n| n.as_str().map_or(UNKNOWN_BIOME, |n| palette.biome_id(n)))
                     .collect();
                 let data = b.get("data").and_then(Tag::as_longs).unwrap_or(&[]);
-                Packed::new(ids, data, 64, 1)?
+                biomes(ids, data)?
             }
             None => Packed {
                 palette: vec![UNKNOWN_BIOME],
                 bits: 0,
                 data: Vec::new(),
+                entries: BIOME_CELLS,
             },
         };
         sections.push(Section { y, blocks, biomes });
     }
     sections.sort_by_key(|s| std::cmp::Reverse(s.y));
     Ok(Some(Chunk { sections }))
+}
+
+/// A section's biomes. Up to 26.3 there are 64, one per 4×4×4 cell, packed with no floor on
+/// the index width. From 26.4 there is one per block, 4096, with a floor of 2 bits. The
+/// data's length tells them apart: 64 cells never need more than 7 words, and 4096 entries
+/// at least 64. A single-entry palette has no data, and then the layout doesn't matter.
+fn biomes(palette: Vec<u16>, data: &[i64]) -> Result<Packed, &'static str> {
+    if data.len() >= BLOCKS / 64 {
+        Packed::new(palette, data, BLOCKS, 2)
+    } else {
+        Packed::new(palette, data, BIOME_CELLS, 1)
+    }
 }
 
 /// A block palette entry's name. Up to Minecraft 26.2 every entry is `{Name, Properties}`.
@@ -290,6 +322,81 @@ mod tests {
             assert_eq!(section.block(3, 0, 7), want, "{entries:?}");
             assert_eq!(section.block(3, 1, 7), section.block(0, 15, 0));
         }
+    }
+
+    #[test]
+    fn reads_the_status_under_either_name() {
+        let palette = Palette::builtin();
+        let entries = || vec![text("minecraft:air"), text("minecraft:stone")];
+        for key in ["status", "Status"] {
+            let Tag::Compound(mut fields) = chunk_with(entries()) else {
+                unreachable!()
+            };
+            fields.retain(|(k, _)| k != "Status");
+            fields.push((key.to_owned(), text("minecraft:full")));
+            let chunk = decode(&Tag::Compound(fields), &palette).unwrap();
+            assert!(chunk.is_some(), "{key}");
+        }
+        let Tag::Compound(mut fields) = chunk_with(entries()) else {
+            unreachable!()
+        };
+        fields.retain(|(k, _)| k != "Status");
+        fields.push(("status".to_owned(), text("minecraft:terrain")));
+        assert!(decode(&Tag::Compound(fields), &palette).unwrap().is_none());
+    }
+
+    /// A chunk's one section with `biomes` added.
+    fn with_biomes(names: &[&str], data: Vec<i64>) -> Tag {
+        let Tag::Compound(mut fields) =
+            chunk_with(vec![text("minecraft:air"), text("minecraft:stone")])
+        else {
+            unreachable!()
+        };
+        let Some((_, Tag::List(sections))) = fields.iter_mut().find(|(k, _)| k == "sections")
+        else {
+            unreachable!()
+        };
+        let Tag::Compound(section) = &mut sections[0] else {
+            unreachable!()
+        };
+        section.push((
+            "biomes".to_owned(),
+            compound(vec![
+                (
+                    "palette",
+                    Tag::List(names.iter().map(|n| text(n)).collect()),
+                ),
+                ("data", Tag::LongArray(data)),
+            ]),
+        ));
+        Tag::Compound(fields)
+    }
+
+    #[test]
+    fn reads_biomes_per_cell_and_per_block() {
+        let palette = Palette::builtin();
+        let plains = palette.biome_id("minecraft:plains");
+        let desert = palette.biome_id("minecraft:desert");
+        let names = ["minecraft:plains", "minecraft:desert"];
+
+        // Up to 26.3: 64 cells at 1 bit, one word. Cell 1 (blocks x 4 to 7) is desert.
+        let chunk = decode(&with_biomes(&names, vec![0b10]), &palette)
+            .unwrap()
+            .unwrap();
+        let s = &chunk.sections[0];
+        assert_eq!((s.biome(0, 0, 0), s.biome(5, 3, 2)), (plains, desert));
+
+        // 26.4: 4096 blocks at the 2-bit floor, 128 words. Only block x 1 is desert.
+        let mut data = vec![0i64; 128];
+        data[0] = 0b01 << 2;
+        let chunk = decode(&with_biomes(&names, data), &palette)
+            .unwrap()
+            .unwrap();
+        let s = &chunk.sections[0];
+        assert_eq!(
+            (s.biome(0, 0, 0), s.biome(1, 0, 0), s.biome(2, 0, 0)),
+            (plains, desert, plains)
+        );
     }
 
     #[test]

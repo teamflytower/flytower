@@ -22,7 +22,7 @@ use crate::tiles;
 use crate::world::{Dimension, MapDimension};
 
 /// Bump when drawing changes, so every map is redrawn once.
-pub const RENDERER: u32 = 2;
+pub const RENDERER: u32 = 3;
 
 /// How to run a pass.
 #[derive(Debug, Clone, Copy)]
