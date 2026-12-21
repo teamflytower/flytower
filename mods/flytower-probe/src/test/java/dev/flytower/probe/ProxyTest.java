@@ -13,12 +13,15 @@ import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPipeline;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import net.minecraft.network.Connection;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class ProxyTest {
     /** The router's header for a player at 203.0.113.7:51234, as protocol/fixtures has it. */
@@ -64,6 +67,29 @@ class ProxyTest {
 
     private static final InetSocketAddress ROUTER = new InetSocketAddress("127.0.0.1", 40000);
 
+    @TempDir
+    Path folder;
+
+    /** A probe in a server the router is in front of. */
+    private Proxy routed() {
+        try {
+            return new Proxy(Files.createFile(folder.resolve(Proxy.MARKER)));
+        } catch (java.nio.file.FileAlreadyExistsException e) {
+            return new Proxy(folder.resolve(Proxy.MARKER));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void readsNoHeaderWhenTheRouterIsntInFront() {
+        Context ctx = new Context(ROUTER);
+        ByteBuf in = new ByteBuf(join(HEADER, HANDSHAKE));
+        assertEquals(Proxy.CARRY_ON, new Proxy(folder.resolve(Proxy.MARKER)).firstBytes(ctx, in));
+        assertArrayEquals(join(HEADER, HANDSHAKE), in.rest());
+        assertNull(ctx.connection.getRemoteAddress());
+    }
+
     @AfterEach
     void forget() {
         Hooks.proxy = null;
@@ -73,7 +99,7 @@ class ProxyTest {
     void takesTheHeaderOffAndGivesMinecraftThePlayersAddress() {
         Context ctx = new Context(ROUTER);
         ByteBuf in = new ByteBuf(join(HEADER, HANDSHAKE));
-        assertEquals(Proxy.CARRY_ON, new Proxy().firstBytes(ctx, in));
+        assertEquals(Proxy.CARRY_ON, routed().firstBytes(ctx, in));
         assertArrayEquals(HANDSHAKE, in.rest());
         assertEquals(new InetSocketAddress("203.0.113.7", 51234), ctx.connection.getRemoteAddress());
     }
@@ -81,7 +107,7 @@ class ProxyTest {
     @Test
     void waitsForTheRestOfAHeader() {
         Context ctx = new Context(ROUTER);
-        assertEquals(Proxy.WAIT, new Proxy().firstBytes(ctx, new ByteBuf(java.util.Arrays.copyOf(HEADER, 20))));
+        assertEquals(Proxy.WAIT, routed().firstBytes(ctx, new ByteBuf(java.util.Arrays.copyOf(HEADER, 20))));
         assertNull(ctx.connection.getRemoteAddress());
     }
 
@@ -90,13 +116,13 @@ class ProxyTest {
         // From elsewhere, even with a header: nobody else may say who they are.
         Context outside = new Context(new InetSocketAddress("198.51.100.1", 40000));
         ByteBuf in = new ByteBuf(join(HEADER, HANDSHAKE));
-        assertEquals(Proxy.CARRY_ON, new Proxy().firstBytes(outside, in));
+        assertEquals(Proxy.CARRY_ON, routed().firstBytes(outside, in));
         assertEquals(join(HEADER, HANDSHAKE).length, in.readableBytes());
         assertNull(outside.connection.getRemoteAddress());
         // From here, without one: the panel checking the server.
         Context panel = new Context(ROUTER);
         ByteBuf plain = new ByteBuf(HANDSHAKE);
-        assertEquals(Proxy.CARRY_ON, new Proxy().firstBytes(panel, plain));
+        assertEquals(Proxy.CARRY_ON, routed().firstBytes(panel, plain));
         assertArrayEquals(HANDSHAKE, plain.rest());
     }
 
@@ -105,7 +131,7 @@ class ProxyTest {
         byte[] broken = HEADER.clone();
         broken[12] = 0x31; // version 3
         Context ctx = new Context(ROUTER);
-        assertEquals(Proxy.WAIT, new Proxy().firstBytes(ctx, new ByteBuf(broken)));
+        assertEquals(Proxy.WAIT, routed().firstBytes(ctx, new ByteBuf(broken)));
         assertTrue(ctx.closed);
     }
 
@@ -116,7 +142,7 @@ class ProxyTest {
         byte[] hooked = GameHooks.hook(GameHooksTest.bytes(decoder), GameHooks.PROXY, loader);
         assertNotNull(hooked);
         loader.with(decoder, hooked);
-        Hooks.proxy = new Proxy();
+        Hooks.proxy = routed();
         Object frames = loader.loadClass(decoder).getConstructor().newInstance();
         var read = frames.getClass().getMethod("read", ChannelHandlerContext.class, ByteBuf.class, List.class);
         Context ctx = new Context(ROUTER);

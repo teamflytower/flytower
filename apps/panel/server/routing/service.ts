@@ -12,7 +12,14 @@ import { schema, type Db } from '../db'
 import { lowestFree, type AgentCall } from '../jobs/runner'
 import type { StatusMap } from '../jobs/status'
 import { getSetting, setSetting } from '../settings'
-import { BanWatcher, prepareServer, readIpBans, readsProxyHeaders, type Loader } from './files'
+import {
+  BanWatcher,
+  prepareServer,
+  probeRouted,
+  readIpBans,
+  readsProxyHeaders,
+  type Loader,
+} from './files'
 import {
   defaultRouterSettings,
   isRouted,
@@ -207,13 +214,15 @@ export class Routing {
 
   /**
    * Whether a running server reads PROXY headers now. Through the probe, that's a report from
-   * this start that says its decoder hook is in.
+   * this start that says its decoder hook is in, and the marker that tells it the router is in
+   * front.
    */
   private async reads(s: { name: string; loader: Loader }, since: Date | null) {
     if (LOADERS[s.loader].proxy !== 'probe')
       return readsProxyHeaders(this.deps.serverDir(s.name), s.loader, since)
     const probe = this.deps.probe(s.name)
-    return !!since && !!probe && probe.proxy && probe.at >= since.getTime()
+    if (!since || !probe || !probe.proxy || probe.at < since.getTime()) return false
+    return probeRouted(this.deps.serverDir(s.name))
   }
 
   /** Whether a server will read PROXY headers once it next starts. */

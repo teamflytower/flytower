@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RouteTable } from '@flytower/protocol'
 import { openDb, schema, type Db } from '../server/db'
-import { OLD_MOD_FILE } from '../server/routing/files'
+import { OLD_MOD_FILE, PROBE_MARKER } from '../server/routing/files'
 import { Routing, RoutingError } from '../server/routing/service'
 import { setSetting } from '../server/settings'
 import type { StatusMap } from '../server/jobs/status'
@@ -137,6 +137,8 @@ describe('Routing', () => {
     await routing.syncNow()
     expect(tables.at(-1)!.routes[0]!.proxyProtocol).toBe(true)
     expect(await routing.addresses()).toEqual([{ name: 'modded', real: true, afterRestart: true }])
+    // The probe reads headers only while the panel says the router is in front.
+    expect(await Bun.file(join(root, 'modded', PROBE_MARKER)).exists()).toBe(true)
 
     // A probe without its decoder hook, or none at all: no headers.
     probes = { modded: { at: Date.now(), proxy: false } }
@@ -147,6 +149,9 @@ describe('Routing', () => {
     expect(await routing.addresses()).toEqual([
       { name: 'modded', real: false, afterRestart: false },
     ])
+
+    await routing.disable()
+    expect(await Bun.file(join(root, 'modded', PROBE_MARKER)).exists()).toBe(false)
   })
 
   test("sends the server's IP bans", async () => {

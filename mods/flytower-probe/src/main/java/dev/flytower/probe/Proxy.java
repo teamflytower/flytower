@@ -4,6 +4,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -46,6 +49,37 @@ final class Proxy {
         }
     }
 
+    /**
+     * The file the panel puts in the server's folder while the router is in front of it. Without
+     * it no header is read, so nobody on this machine can claim another address.
+     */
+    static final String MARKER = ".flytower-routed";
+    private static final long RECHECK_NANOS = 1_000_000_000L;
+
+    private final Path marker;
+    private volatile long checkedAt;
+    private volatile boolean routed;
+    private volatile boolean checked;
+
+    Proxy() {
+        this(Path.of(MARKER));
+    }
+
+    Proxy(Path marker) {
+        this.marker = marker;
+    }
+
+    /** Whether the router is in front of this server, looked up at most once a second. */
+    private boolean routed() {
+        long now = System.nanoTime();
+        if (!checked || now - checkedAt > RECHECK_NANOS) {
+            routed = Files.exists(marker, LinkOption.NOFOLLOW_LINKS);
+            checkedAt = now;
+            checked = true;
+        }
+        return routed;
+    }
+
     private final Map<ClassLoader, Netty> netty = new ConcurrentHashMap<>();
     private final Map<Class<?>, Field> addressFields = new ConcurrentHashMap<>();
     /** Why the last connection's header couldn't be used, for the panel; null while all's well. */
@@ -53,6 +87,7 @@ final class Proxy {
 
     int firstBytes(Object ctx, Object in) {
         try {
+            if (!routed()) return CARRY_ON;
             Netty n = netty.computeIfAbsent(ctx.getClass().getClassLoader(), l -> {
                 try {
                     return Netty.in(l);

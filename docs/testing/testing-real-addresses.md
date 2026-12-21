@@ -7,7 +7,7 @@ You need a test VPS with the pull request's build and the Rust agent, and **One 
 ## Fabric (and vanilla, Quilt, NeoForge)
 
 1. Start the Fabric server. Within ten seconds of it starting, its **Real addresses** column on the Addresses page says **Yes**. Join: the log shows your own public address.
-2. If it had `mods/flytower-proxy.jar` from an earlier Flytower, the file is gone.
+2. If it had `mods/flytower-proxy.jar` from an earlier Flytower, the file is gone. `.flytower-routed` is in its folder.
 3. Switch **Time every tick** off under its Settings. The column says **Yes** until a restart, then **No**, and joining still works (the router stops sending a header). Switch it back on and restart.
 4. In the console, `/ban-ip <your address>`. Within a second, joining shows the router's "You can't join this server", and the server list still works. `/pardon-ip` lets you back in.
 5. On the VPS, `nc 127.0.0.1 <server port>` then Ctrl-C, and check the server log has no errors: connections from the machine without a header still work (the panel's own checks rely on this).
@@ -23,4 +23,4 @@ The same as Fabric: **Yes** once it has started, and the log shows your public a
 
 ## Turning off
 
-**Turn off**, then check Paper's setting is back to `false`. After restarts, all three are reachable on their own ports, and the Fabric and vanilla logs show your public address with no router in the way.
+**Turn off**, then check Paper's setting is back to `false` and `.flytower-routed` has gone from the Fabric and vanilla folders. After restarts, all three are reachable on their own ports, and the Fabric and vanilla logs show your public address with no router in the way.
