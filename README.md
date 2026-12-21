@@ -14,7 +14,7 @@ A self-hosted web panel for running Minecraft servers. Install it once on a fres
 
 ## Features
 
-- **Servers and content:** vanilla, Fabric and Paper servers; mods, plugins and datapacks from Modrinth, Hangar and Vanilla Tweaks, or your own files; a live console, players, whitelist and operators.
+- **Servers and content:** vanilla, Fabric, Quilt, NeoForge, Paper and Purpur servers; mods, plugins and datapacks from Modrinth, Hangar and Vanilla Tweaks, or your own files; a live console, players, whitelist and operators.
 - **Backups:** scheduled backups with retention, restores, off-site copies to S3-compatible storage, and past worlds kept when you reset one. [More](docs/backups.md)
 - **Keeping an eye on things:** crash detection with automatic restarts, notifications to Discord, ntfy or a webhook, disk-use warnings, and performance history. [Crashes](docs/crashes.md), [notifications](docs/notifications.md), [disk](docs/disk.md)
 - **Scheduled tasks:** restarts with an in-game countdown, console commands and announcements. [More](docs/schedules.md)
