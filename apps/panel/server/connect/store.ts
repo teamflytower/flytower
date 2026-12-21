@@ -60,19 +60,31 @@ export function connectStore(
   bucket: (access: BucketAccess) => Bucket = s3Bucket,
   now: () => number = Date.now,
 ): ObjectStore {
-  let reader: { access: BucketAccess & { prefix: string }; bucket: Bucket } | null = null
+  type Reader = { boxId: string | null; access: BucketAccess & { prefix: string }; bucket: Bucket }
+  let reader: Reader | null = null
 
   const linked = async () => {
     const c = await client()
     if (!c) throw new ConnectError(0, 'This panel is not linked to Flytower Connect.')
     return c
   }
+  // Read keys belong to one box: a relink as another box, or keys Connect ended early, must not
+  // keep being used, so they are dropped on a box change and on any failed read.
   const read = async () => {
-    if (!reader || reader.access.expiresAt - READ_MARGIN_MS < now()) {
-      const access = await (await linked()).backupReadAccess()
-      reader = { access, bucket: bucket(access) }
+    const c = await linked()
+    if (!reader || reader.boxId !== c.boxId || reader.access.expiresAt - READ_MARGIN_MS < now()) {
+      const access = await c.backupReadAccess()
+      reader = { boxId: c.boxId, access, bucket: bucket(access) }
     }
     return reader
+  }
+  const withReader = async <T>(fn: (r: Reader) => Promise<T> | T): Promise<T> => {
+    try {
+      return await fn(await read())
+    } catch (err) {
+      reader = null
+      throw err
+    }
   }
 
   return {
@@ -83,21 +95,15 @@ export function connectStore(
       await bucket(upload).put(upload.key, body)
       await c.completeBackupUpload(upload.id)
     },
-    async get(name) {
-      const r = await read()
-      return r.bucket.get(r.access.prefix + name)
-    },
-    async size(name) {
-      const r = await read()
-      return r.bucket.size(r.access.prefix + name)
-    },
+    get: (name) => withReader((r) => r.bucket.get(r.access.prefix + name)),
+    size: (name) => withReader((r) => r.bucket.size(r.access.prefix + name)),
     async delete(name) {
       await (await linked()).deleteBackup(name)
     },
-    async list() {
-      const r = await read()
-      const copies = await r.bucket.list(r.access.prefix)
-      return copies.map((o) => ({ key: o.key.slice(r.access.prefix.length), size: o.size }))
-    },
+    list: () =>
+      withReader(async (r) => {
+        const copies = await r.bucket.list(r.access.prefix)
+        return copies.map((o) => ({ key: o.key.slice(r.access.prefix.length), size: o.size }))
+      }),
   }
 }

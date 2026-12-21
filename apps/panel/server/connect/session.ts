@@ -26,6 +26,22 @@ export interface SessionHandlers {
 }
 
 const MAX_BACKOFF_MS = 60_000
+/** Refused keys back off further: a clock fix or an unlink is what it takes, not a retry. */
+const MAX_REFUSED_BACKOFF_MS = 15 * 60_000
+
+/**
+ * Connect refuses a box's key the same way whether the box was removed or its clock is wrong
+ * (assertions last a minute), so a refusal never forgets the link. Only a session closed as
+ * `unlinked` or `replaced` does that; otherwise the owner unlinks by hand.
+ */
+function refused(error: unknown) {
+  return error instanceof ConnectError && error.status === 401
+    ? new ConnectError(
+        401,
+        "Connect refused this panel's key. Check this machine's clock, or unlink if you removed it in your account.",
+      )
+    : null
+}
 
 export class BoxSession {
   private ws: WebSocket | null = null
@@ -73,8 +89,8 @@ export class BoxSession {
     try {
       token = (await this.client.accessToken()).accessToken
     } catch (error) {
-      if (error instanceof ConnectError && error.status === 401) return this.unlinked()
-      return this.retry(error)
+      const refusal = refused(error)
+      return refusal ? this.retry(refusal, MAX_REFUSED_BACKOFF_MS) : this.retry(error)
     }
     let ws: WebSocket
     try {
@@ -145,17 +161,17 @@ export class BoxSession {
           const { accessToken } = await this.client.accessToken()
           this.send({ type: 'reauth', token: accessToken })
         } catch (error) {
-          if (error instanceof ConnectError && error.status === 401) this.unlinked()
-          else this.handlers.onError?.(error)
+          // The open session carries on until Connect closes it; a reconnect then tries again.
+          this.handlers.onError?.(refused(error) ?? error)
         }
       }, delay),
     )
   }
 
-  private retry(error: unknown) {
+  private retry(error: unknown, maxDelay = MAX_BACKOFF_MS) {
     this.handlers.onError?.(error)
     if (this.stopped) return
-    const delay = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** this.failures++)
+    const delay = Math.min(maxDelay, 1000 * 2 ** this.failures++)
     this.timers.push(setTimeout(() => void this.connect(), delay * (0.5 + Math.random() / 2)))
   }
 

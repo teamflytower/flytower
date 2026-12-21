@@ -18,6 +18,8 @@ export interface StoredConnect {
   publicKey: string
   privateKeySealed: string
   recoveryCodeSealed: string
+  /** False until Connect has the recovery code's hash; sent again until it does. */
+  recoveryCodeSent?: boolean
   linkedAt: number
 }
 
@@ -123,13 +125,32 @@ export class ConnectService {
     return this.deps.transport ?? networkTransport
   }
 
+  /** Gives Connect the recovery code's hash if it doesn't have it yet. Retried on each open. */
+  private async sendRecoveryCode(client: ConnectClient) {
+    const s = this.stored()
+    if (!s || s.recoveryCodeSent !== false) return
+    try {
+      await client.setRecoveryCode(await this.deps.unseal(s.recoveryCodeSealed))
+      const now = this.stored()
+      if (now?.boxId === s.boxId)
+        setSetting(this.deps.db, 'connect.box', { ...now, recoveryCodeSent: true })
+    } catch (err) {
+      this.error = `Couldn't save the recovery code with Connect yet: ${
+        err instanceof Error ? err.message.slice(0, 200) : 'unknown error'
+      }`
+      this.emit()
+    }
+  }
+
   /** Starts the session if the panel is linked. Called at start-up. */
   async start() {
     const client = await this.linkedClient()
     if (!client || this.session) return
+    void this.sendRecoveryCode(client)
     this.session = new BoxSession(client, {
       onOpen: () => {
         this.error = null
+        void this.sendRecoveryCode(client)
         this.emit()
       },
       onClose: () => this.emit(),
@@ -199,8 +220,8 @@ export class ConnectService {
         .finally(() => clearTimeout(timeout))
       if (this.linking !== l) return
       if (outcome.status === 'approved') {
+        // Keep the key first: the box is linked on Connect now, whatever happens next.
         const code = generateRecoveryCode()
-        await l.client.setRecoveryCode(code)
         setSetting(this.deps.db, 'connect.box', {
           apiUrl: l.client.apiUrl,
           boxId: outcome.boxId,
@@ -208,6 +229,7 @@ export class ConnectService {
           publicKey: l.key.publicKey,
           privateKeySealed: await this.deps.seal(l.key.privateKey),
           recoveryCodeSealed: await this.deps.seal(code),
+          recoveryCodeSent: false,
           linkedAt: Date.now(),
         })
         this.linking = null

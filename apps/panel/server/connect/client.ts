@@ -63,6 +63,20 @@ export type BackupUpload = z.infer<typeof uploadSchema>
 export type BackupRead = z.infer<typeof readSchema>
 export type BackupUsage = z.infer<typeof usageSchema>
 
+/** Waits `ms`, or less if `signal` aborts first. */
+function sleep(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve()
+    const done = () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
 export class ConnectClient {
   private token: AccessToken | null = null
 
@@ -123,12 +137,13 @@ export class ConnectClient {
    */
   async waitForLink(deviceCode: string, signal?: AbortSignal): Promise<LinkOutcome> {
     for (let attempt = 0; ; attempt++) {
+      if (signal?.aborted) throw new Error('Stopped waiting')
       const outcome = await this.waitOnce(deviceCode, signal)
       if (outcome && outcome.status !== 'pending') return this.linked(outcome)
       if (signal?.aborted) throw new Error('Stopped waiting')
       const checked = await this.linkStatus(deviceCode)
       if (checked.status !== 'pending') return this.linked(checked)
-      await Bun.sleep(Math.min(30_000, 1000 * 2 ** attempt))
+      await sleep(Math.min(30_000, 1000 * 2 ** attempt), signal)
     }
   }
 
@@ -144,8 +159,18 @@ export class ConnectClient {
     } catch {
       return null
     }
+    if (signal?.aborted) {
+      ws.close()
+      return null
+    }
     return new Promise((resolve) => {
       let last: LinkOutcome | null = null
+      const abort = () => ws.close()
+      signal?.addEventListener('abort', abort, { once: true })
+      const done = () => {
+        signal?.removeEventListener('abort', abort)
+        resolve(last)
+      }
       ws.addEventListener('message', (e) => {
         try {
           const parsed = linkOutcomeSchema.safeParse(JSON.parse(String(e.data)))
@@ -154,9 +179,8 @@ export class ConnectClient {
           // Not JSON: ignore it.
         }
       })
-      ws.addEventListener('close', () => resolve(last))
-      ws.addEventListener('error', () => resolve(last))
-      signal?.addEventListener('abort', () => ws.close())
+      ws.addEventListener('close', done)
+      ws.addEventListener('error', done)
     })
   }
 

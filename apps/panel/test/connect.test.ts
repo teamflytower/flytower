@@ -14,6 +14,7 @@ const fake = {
   approved: false,
   recoveryHash: null as string | null,
   unlinked: false,
+  recoveryFails: 0,
   tokens: 0,
   wait: null as Socket | null,
   session: null as Socket | null,
@@ -62,6 +63,10 @@ beforeAll(() => {
         })
       }
       if (url.pathname === '/v1/box/recovery-code') {
+        if (fake.recoveryFails > 0) {
+          fake.recoveryFails--
+          return json({ statusMessage: 'try later' }, 503)
+        }
         fake.recoveryHash = ((await req.json()) as { codeHash: string }).codeHash
         return json({ ok: true })
       }
@@ -219,5 +224,42 @@ describe('Flytower Connect', () => {
       const s = connect.state()
       return !s.linked && s.lastOutcome === 'denied'
     }, 'denied')
+  })
+
+  it('keeps the link when the recovery code fails to send, and sends it later', async () => {
+    connect.stop()
+    fake.wait = null
+    fake.approved = false
+    fake.unlinked = false
+    fake.recoveryHash = null
+    fake.recoveryFails = 1
+    await connect.startLink()
+    const ws = await until(() => fake.wait, 'the wait socket')
+    fake.approved = true
+    ws.send(JSON.stringify({ status: 'approved', boxId: 'box_1', name: 'nnt', recovered: false }))
+    ws.close()
+    await until(() => connect.state().linked, 'linked')
+    await until(() => getSetting(db, 'connect.box')?.recoveryCodeSent, 'the code sent')
+    expect(fake.recoveryHash).not.toBeNull()
+  })
+
+  it("keeps the link when Connect refuses the panel's key", async () => {
+    connect.stop()
+    fake.unlinked = true
+    // A fresh start, with no token kept from before.
+    const later = new ConnectService({
+      db,
+      apiUrl: () => api,
+      version: () => '2026.12.1',
+      seal: seal.seal,
+      unseal: seal.unseal,
+    })
+    await later.start()
+    await until(() => {
+      const s = later.state()
+      return s.linked && s.error?.includes('refused')
+    }, 'the refusal')
+    expect(getSetting(db, 'connect.box')).toBeDefined()
+    later.stop()
   })
 })
