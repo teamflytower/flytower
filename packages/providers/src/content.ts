@@ -35,6 +35,8 @@ export interface ContentHit {
    * search asks for them.
    */
   serverSide: 'required' | 'optional' | 'unsupported' | 'unknown'
+  /** The loader a mod was made for, when it isn't the server's own (a Fabric mod on Quilt). */
+  madeFor?: string
 }
 
 export interface ContentVersion {

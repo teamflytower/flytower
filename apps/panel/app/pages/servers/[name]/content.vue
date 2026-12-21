@@ -36,6 +36,7 @@ interface Hit {
   downloads: number
   kind: Kind
   serverSide: 'required' | 'optional' | 'unsupported' | 'unknown'
+  madeFor?: string
   installed: boolean
 }
 interface Update {
@@ -729,6 +730,14 @@ const pendingText = computed(() => {
                     variant="subtle"
                     size="sm"
                     label="Client-only"
+                    class="ml-1 align-middle"
+                  />
+                  <UBadge
+                    v-if="h.madeFor"
+                    color="neutral"
+                    variant="subtle"
+                    size="sm"
+                    :label="`${h.madeFor.charAt(0).toUpperCase()}${h.madeFor.slice(1)} mod`"
                     class="ml-1 align-middle"
                   />
                 </p>

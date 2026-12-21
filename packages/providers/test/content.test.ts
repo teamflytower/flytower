@@ -149,6 +149,7 @@ function fakeModrinth(calls: string[] = []): Fetch {
             downloads: 10,
             project_type: 'mod',
             server_side: 'optional',
+            categories: ['fabric', 'optimization'],
           },
           {
             project_id: 'P_zoom',
@@ -179,6 +180,15 @@ describe('modrinth', () => {
     const facets = JSON.parse(new URLSearchParams(calls[0]!.split('?')[1]).get('facets')!)
     expect(facets).toContainEqual(['versions:26.3'])
     expect(facets).toContainEqual(['categories:fabric'])
+  })
+
+  test('a Quilt server is offered Fabric mods too, marked as such', async () => {
+    const calls: string[] = []
+    const m = modrinthProvider(fakeModrinth(calls))
+    const { hits } = await m.search('lith', { kind: 'mod', target: { ...target, loader: 'quilt' } })
+    const facets = JSON.parse(new URLSearchParams(calls[0]!.split('?')[1]).get('facets')!)
+    expect(facets).toContainEqual(['categories:quilt', 'categories:fabric'])
+    expect(hits[0]!.madeFor).toBe('fabric')
   })
 
   test('picks the newest release over a newer beta', async () => {

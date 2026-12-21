@@ -4,7 +4,7 @@
  */
 import { lstat, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LoaderId } from '@flytower/providers'
+import { neoforgeMinecraft, type LoaderId } from '@flytower/providers'
 import { parseProperties, toRecord } from '../properties'
 import { MAX_BYTES as MAX_NBT_BYTES, readNbt, worldVersion } from './nbt'
 
@@ -19,7 +19,7 @@ export interface Detected {
   levelName: string
   worldFound: boolean
   hasMods: boolean
-  /** Set when this is something Flytower can't run yet, e.g. Forge. */
+  /** Set when this is something Flytower can't run, e.g. Forge. */
   unsupported: string | null
   warnings: string[]
 }
@@ -122,34 +122,65 @@ export async function detect(dir: string): Promise<Detected> {
         "This looks like Spigot. It'll run on Paper, which reads the same worlds and plugins.",
       )
     }
-  } else if (await exists(lib('net', 'neoforged'))) unsupported = 'NeoForge'
-  else if (await exists(lib('net', 'minecraftforge'))) unsupported = 'Forge'
-  else if (await exists(lib('org', 'quiltmc'))) unsupported = 'Quilt'
+  }
+  // NeoForge and Quilt keep their loader under libraries/, at its version.
+  const neoforgeBuilds = paper ? [] : await names(lib('net', 'neoforged', 'neoforge'))
+  const quiltLoaders = paper ? [] : await names(lib('org', 'quiltmc', 'quilt-loader'))
+  const neoforge = neoforgeBuilds.length > 0 || (!paper && (await exists(lib('net', 'neoforged'))))
+  const quilt =
+    !neoforge &&
+    (quiltLoaders.length > 0 ||
+      top.includes('quilt-server-launch.jar') ||
+      (!paper && (await exists(lib('org', 'quiltmc')))))
+  if (!paper && !neoforge && (await exists(lib('net', 'minecraftforge')))) unsupported = 'Forge'
 
   const fabricLoaders = await names(lib('net', 'fabricmc', 'fabric-loader'))
   const fabric =
-    fabricLoaders.length > 0 ||
-    top.includes('.fabric') ||
-    top.includes('fabric-server-launcher.properties') ||
-    top.includes('fabric-server-launch.jar')
+    !neoforge &&
+    !quilt &&
+    (fabricLoaders.length > 0 ||
+      top.includes('.fabric') ||
+      top.includes('fabric-server-launcher.properties') ||
+      top.includes('fabric-server-launch.jar'))
 
   const mods = (await names(join(root, 'mods'))).filter((n) => n.endsWith('.jar'))
-  if (mods.length && !fabric && !paper && !unsupported) {
+  if (mods.length && !fabric && !quilt && !neoforge && !paper && !unsupported) {
     warnings.push(
-      "There's a mods folder but no sign of Fabric. Pick Fabric below if these are Fabric mods.",
+      "There's a mods folder but no sign of a mod loader. Pick the one these mods are for below.",
     )
   }
+  const neoforgeBuild = [...neoforgeBuilds]
+    .filter((v) => neoforgeMinecraft(v))
+    .sort(compareVersions)
+    .at(-1)
 
   let mcVersion = worldFound ? await levelVersion(join(root, levelName, 'level.dat')) : null
   mcVersion ??= newest(await names(join(root, 'versions')))
+  mcVersion ??= neoforgeBuild ? neoforgeMinecraft(neoforgeBuild) : null
   mcVersion ??= newest(await names(lib('net', 'fabricmc', 'intermediary')))
   if (!worldFound) warnings.push(`No world found in "${levelName}". A new one will be made.`)
 
   return {
     root,
     kind: 'server',
-    loader: purpur ? 'purpur' : paper ? 'paper' : fabric ? 'fabric' : 'vanilla',
-    loaderVersion: paper ? null : newest(fabricLoaders),
+    loader: purpur
+      ? 'purpur'
+      : paper
+        ? 'paper'
+        : neoforge
+          ? 'neoforge'
+          : quilt
+            ? 'quilt'
+            : fabric
+              ? 'fabric'
+              : 'vanilla',
+    loaderVersion: neoforge
+      ? (neoforgeBuild ?? null)
+      : quilt
+        ? newest(quiltLoaders)
+        : fabric
+          ? newest(fabricLoaders)
+          : null,
     mcVersion,
     levelName,
     worldFound,

@@ -85,19 +85,50 @@ describe('detect', () => {
     expect(purpur.warnings.some((w) => w.includes('Spigot'))).toBe(false)
   })
 
-  it('recognises loaders it cannot run yet', async () => {
-    expect(
-      (
-        await detect(
-          make({ 'server.properties': '', 'libraries/net/neoforged/neoforge/1/x.jar': '' }),
-        )
-      ).unsupported,
-    ).toBe('NeoForge')
+  it('finds NeoForge and its Minecraft version from the build', async () => {
+    const d = await detect(
+      make({
+        'server.properties': '',
+        'run.sh': 'x',
+        'mods/a.jar': 'x',
+        'libraries/net/neoforged/neoforge/26.3.1.4-beta/unix_args.txt': '',
+        'libraries/net/neoforged/neoforge/26.3.1.12/unix_args.txt': '',
+        'libraries/net/minecraftforge/eventbus/1/x.jar': '',
+      }),
+    )
+    expect(d).toMatchObject({
+      loader: 'neoforge',
+      loaderVersion: '26.3.1.12',
+      mcVersion: '26.3.1',
+      unsupported: null,
+      warnings: [expect.stringContaining('No world found')],
+    })
   })
 
-  it('warns about mods without Fabric', async () => {
+  it('finds Quilt, though it carries Fabric libraries too', async () => {
+    const d = await detect(
+      make({
+        'server.properties': '',
+        'quilt-server-launch.jar': 'x',
+        'server.jar': 'x',
+        'libraries/org/quiltmc/quilt-loader/0.30.2/x.jar': '',
+        'libraries/net/fabricmc/intermediary/26.3/x.jar': '',
+        'world/level.dat': levelDat('26.3'),
+      }),
+    )
+    expect(d).toMatchObject({ loader: 'quilt', loaderVersion: '0.30.2', mcVersion: '26.3' })
+  })
+
+  it('recognises Forge, which it cannot run', async () => {
+    const d = await detect(
+      make({ 'server.properties': '', 'libraries/net/minecraftforge/forge/1/x.jar': '' }),
+    )
+    expect(d.unsupported).toBe('Forge')
+  })
+
+  it('warns about mods without a loader', async () => {
     const d = await detect(make({ 'server.properties': '', 'mods/a.jar': 'x' }))
-    expect(d.warnings.some((w) => w.includes('no sign of Fabric'))).toBe(true)
+    expect(d.warnings.some((w) => w.includes('no sign of a mod loader'))).toBe(true)
   })
 
   it('compares versions numerically', () => {
