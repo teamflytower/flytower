@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
         stats: spec.stats,
         map: spec.map,
         files,
+        pack: spec.pack,
       },
     )
     void done.then((job) => {

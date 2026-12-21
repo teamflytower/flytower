@@ -61,6 +61,10 @@ const starter = computed<StarterDetails | null>(() => {
       memory: 4096,
       properties: {},
       content: p.plan.required.map((i) => i.item),
+      // A pack from Modrinth is followed, so its updates are offered.
+      ...('modrinth' in p.from
+        ? { pack: { modrinth: p.from.modrinth, version: p.from.version } }
+        : {}),
     },
     minecraft: p.plan.minecraft,
     newest: null,

@@ -21,6 +21,7 @@ export const SECTION_PERMISSIONS: Record<Section, ServerPermission> = {
   timezone: 'settings.edit',
   loader: 'content.manage',
   content: 'content.manage',
+  pack: 'content.manage',
   schedules: 'schedules.manage',
   backups: 'backups.schedule',
   public: 'community.manage',
