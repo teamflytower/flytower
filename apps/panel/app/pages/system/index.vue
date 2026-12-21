@@ -12,7 +12,7 @@ const flytower = computed(() => updates.value?.flytower?.summary?.latest ?? null
     color="info"
     variant="subtle"
     icon="i-lucide-arrow-up-circle"
-    :title="`Flytower ${flytower.version}${flytower.prerelease ? ' (beta)' : ''} is available`"
+    :title="`Flytower ${flytower.version} is available`"
     description="Servers keep running."
     :actions="[{ label: 'See what\'s new', variant: 'outline', to: '/system/updates' }]"
     data-e2e="flytower-update-banner"

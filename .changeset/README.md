@@ -32,6 +32,23 @@ when you switch it on.
   `docs`. It goes in bold in front of the note.
 - **issue**: optional, one or more issue numbers. The pull request is linked anyway.
 
+A `breaking` note must also say what people have to do, in its own paragraph starting
+`To update:` (`--upgrade "…"` on the command line). The release notes show it after the note:
+
+```markdown
+---
+type: breaking
+area: agent
+---
+
+The agent now reads its settings from `/etc/flytower/agent.toml`.
+
+To update: run `flytower update` on each machine; it moves the old settings across.
+```
+
+A `breaking` note in the `protocol` area must also raise `PROTOCOL_VERSION` in
+`packages/protocol/src/envelope.ts` in the same pull request. The check fails it otherwise.
+
 Write for people running Flytower, in British English: what they can do now or what no
 longer goes wrong, in one or two sentences, and what to do after updating if anything. The
 panel shows release notes with a small Markdown reader, so stick to **bold**, `code` and
@@ -45,5 +62,8 @@ The **Changeset** check fails a pull request with no note unless it only touches
 tests, workflows or the website, or carries the `no-changeset` label (for refactors and
 other changes with nothing to tell).
 
-`bun scripts/changeset.ts next` suggests the next beta version from the notes since the last
-release, and `--stable` the next stable one.
+Every merge to `main` with notes people would notice (anything but `internal`) is released
+once E2E passes, waiting at sign for approval. Releases are named `YEAR.MONTH.N`, where N
+counts that month's releases from 1 (`2026.12.1`, `2026.12.2`, then `2027.1.1`).
+`bun scripts/changeset.ts next` prints the version a release made now would get, and
+`bun scripts/changeset.ts pending` whether there's anything to release.

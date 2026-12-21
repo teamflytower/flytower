@@ -4,8 +4,6 @@ interface UpdateState {
   last: { state: string; to: string; reason: string | null } | null
 }
 
-const channelName = (c: string) => (c === 'beta' ? 'Beta' : 'Stable')
-
 /**
  * Trying a pull request's build or a nightly, and going back. Both ask for confirmation and a
  * passkey, then follow the panel's restart as an update does.
@@ -84,12 +82,12 @@ export function useTestBuilds() {
     )
   }
 
-  /** Goes back to the newest release on `channel`, putting the database back. */
-  async function leave(channel: string, since: string | null) {
+  /** Goes back to the newest release, putting the database back. */
+  async function leave(since: string | null) {
     const ok = await confirm.open({
-      title: `Go back to ${channelName(channel)}?`,
-      description: `Flytower installs the newest ${channel === 'beta' ? 'beta or stable release' : 'stable release'} and puts its database back as it was${since ? ` on ${formatDateTime(since)}` : ''}.`,
-      confirmLabel: `Back to ${channelName(channel)}`,
+      title: 'Go back to Stable?',
+      description: `Flytower installs the newest release and puts its database back as it was${since ? ` on ${formatDateTime(since)}` : ''}.`,
+      confirmLabel: 'Back to Stable',
       points: [
         'Anything changed since then (people, settings, schedules and the rest) is lost.',
         'Minecraft servers keep running. The panel restarts and comes back in under a minute.',
@@ -101,5 +99,5 @@ export function useTestBuilds() {
     )
   }
 
-  return { working, tryBuild, leave, channelName }
+  return { working, tryBuild, leave }
 }

@@ -7,7 +7,7 @@ import {
   type Item,
 } from './board-sync'
 
-const M = '1.1.0 Alerts and reliability'
+const M = 'Everyday tools'
 const item = (over: Partial<Item>): Item => ({
   kind: 'Issue',
   number: 1,
@@ -60,13 +60,26 @@ describe('desiredStatus', () => {
 })
 
 describe('pickCurrentMilestone', () => {
-  test('picks the lowest version and ignores unversioned milestones', () => {
+  test('picks the earliest due date and ignores milestones without one', () => {
     expect(
-      pickCurrentMilestone(['Future', '1.2.0 People', '1.10.0 Later', M, 'Website launch']),
+      pickCurrentMilestone([
+        { title: 'Future', dueOn: null },
+        { title: 'Performance insight', dueOn: '2027-05-31T00:00:00Z' },
+        { title: M, dueOn: '2027-02-15T00:00:00Z' },
+        { title: 'Many machines', dueOn: '2027-03-15T00:00:00Z' },
+      ]),
     ).toBe(M)
   })
-  test('null when nothing is versioned', () => {
-    expect(pickCurrentMilestone(['Future'])).toBeNull()
+  test('breaks a tie on the due date by title', () => {
+    expect(
+      pickCurrentMilestone([
+        { title: 'More to run', dueOn: '2027-04-19T00:00:00Z' },
+        { title: 'Many machines', dueOn: '2027-04-19T00:00:00Z' },
+      ]),
+    ).toBe('Many machines')
+  })
+  test('null when nothing has a due date', () => {
+    expect(pickCurrentMilestone([{ title: 'Future', dueOn: null }])).toBeNull()
   })
 })
 

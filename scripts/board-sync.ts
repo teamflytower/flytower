@@ -17,7 +17,7 @@
  *   any other open issue                          -> Backlog
  *
  * Open issues already marked In progress or In review are left alone, so moving a card by
- * hand sticks. The Area field follows each item's first area: label. The current milestone is the open one with the lowest version number.
+ * hand sticks. The Area field follows each item's first area: label. The current milestone is the open one with the earliest due date.
  *
  * Dates, for the Roadmap layout (in the UK calendar):
  *
@@ -98,19 +98,17 @@ export function desiredArea(item: Item): string | null {
   return item.area === area ? null : area
 }
 
-/** The open milestone with the lowest version, e.g. "1.1.0 Alerts" before "1.2.0 People". */
-export function pickCurrentMilestone(titles: string[]): string | null {
-  const versioned = titles
-    .map((title) => ({ title, version: /^(\d+)\.(\d+)\.(\d+)/.exec(title) }))
-    .filter((m): m is { title: string; version: RegExpExecArray } => m.version !== null)
-    .sort((a, b) => {
-      for (let i = 1; i <= 3; i++) {
-        const d = Number(a.version[i]) - Number(b.version[i])
-        if (d !== 0) return d
-      }
-      return 0
-    })
-  return versioned[0]?.title ?? null
+/**
+ * The open milestone with the earliest due date, e.g. "Many machines" (due March) before
+ * "Performance insight" (due April). Milestones without a due date, such as "Future", are never current.
+ */
+export function pickCurrentMilestone(
+  milestones: { title: string; dueOn: string | null }[],
+): string | null {
+  const dated = milestones
+    .filter((m): m is { title: string; dueOn: string } => m.dueOn !== null)
+    .sort((a, b) => Date.parse(a.dueOn) - Date.parse(b.dueOn) || a.title.localeCompare(b.title))
+  return dated[0]?.title ?? null
 }
 
 export const [OWNER, REPO] = (process.env.GITHUB_REPOSITORY ?? 'teamflytower/flytower').split(
@@ -313,7 +311,7 @@ async function main() {
   // What should be on the board: everything open, plus everything in the current milestone.
   type RepoPage = {
     repository: {
-      milestones: { nodes: { title: string }[] }
+      milestones: { nodes: { title: string; dueOn: string | null }[] }
       issues: { nodes: ContentNode[] }
       pullRequests: { nodes: ContentNode[] }
     }
@@ -322,14 +320,14 @@ async function main() {
     token,
     `query($owner: String!, $repo: String!) {
       repository(owner: $owner, name: $repo) {
-        milestones(states: OPEN, first: 50) { nodes { title } }
+        milestones(states: OPEN, first: 50) { nodes { title dueOn } }
         issues(states: OPEN, first: 100) { nodes { ${FIELDS} } }
         pullRequests(states: OPEN, first: 100) { nodes { ${PR_FIELDS} } }
       }
     }`,
     { owner: OWNER, repo: REPO },
   )
-  const current = pickCurrentMilestone(repo.repository.milestones.nodes.map((m) => m.title))
+  const current = pickCurrentMilestone(repo.repository.milestones.nodes)
   const wanted: ContentNode[] = [
     ...repo.repository.issues.nodes,
     ...repo.repository.pullRequests.nodes,

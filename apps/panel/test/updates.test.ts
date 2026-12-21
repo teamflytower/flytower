@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { openDb } from '../server/db'
-import { getSetting, setSetting } from '../server/settings'
-import {
-  compareVersions,
-  defaultChannel,
-  listReleases,
-  onChannel,
-  releaseOf,
-  updateChannel,
-} from '../server/updates'
+import { compareVersions, listReleases, offered, releasedIn, releaseOf } from '../server/updates'
 
 const rel = (tag: string, signed = true, prerelease = false) => ({
   tag_name: tag,
@@ -50,7 +41,7 @@ describe('updates', () => {
     expect(list.map((r) => r.version)).toEqual(['1.0.0'])
   })
 
-  it('offers betas only on the beta channel', async () => {
+  it('never offers betas, now every release is stable', async () => {
     const list = await listReleases(async () =>
       Response.json([
         rel('v1.0.0'),
@@ -60,34 +51,27 @@ describe('updates', () => {
         rel('v1.0.2', true, true),
       ]),
     )
-    expect(onChannel(list, 'stable').map((r) => r.version)).toEqual(['1.0.1', '1.0.0'])
-    expect(onChannel(list, 'beta')[0]?.version).toBe('1.1.0-beta.1')
+    expect(offered(list).map((r) => r.version)).toEqual(['1.0.1', '1.0.0'])
     expect(list.find((r) => r.version === '1.1.0-beta.1')?.prerelease).toBe(true)
   })
 
-  it('offers the stable release over its own betas', async () => {
+  it('orders year.month.count versions after every 1.x', () => {
+    expect(compareVersions('2026.12.1', '1.6.0')).toBeGreaterThan(0)
+    expect(compareVersions('2026.12.1', '1.6.0-beta.1')).toBeGreaterThan(0)
+    expect(compareVersions('2026.12.1', '1.4.3-native.1')).toBeGreaterThan(0)
+    expect(compareVersions('2026.12.2', '2026.12.1')).toBeGreaterThan(0)
+    expect(compareVersions('2026.12.10', '2026.12.9')).toBeGreaterThan(0)
+    expect(compareVersions('2027.1.1', '2026.12.10')).toBeGreaterThan(0)
+    expect(compareVersions('v2026.12.1', '2026.12.1')).toBe(0)
+  })
+
+  it('offers a box on a beta the first year.month.count release', async () => {
     const list = await listReleases(async () =>
-      Response.json([rel('v1.1.0-beta.2', true, true), rel('v1.1.0')]),
+      Response.json([rel('v1.6.0-beta.1', true, true), rel('v2026.12.1'), rel('v1.5.0')]),
     )
-    expect(onChannel(list, 'beta')[0]?.version).toBe('1.1.0')
-  })
-
-  it('defaults to beta only when a beta is running', () => {
-    expect(defaultChannel('1.0.1')).toBe('stable')
-    expect(defaultChannel('1.1.0-beta.1')).toBe('beta')
-    // A native build from 1.2 to 1.4 counts as the release it went with.
-    expect(defaultChannel('1.2.0-beta.2.native.1')).toBe('beta')
-    expect(defaultChannel('1.4.3-native.1')).toBe('stable')
-  })
-
-  it('reads a box left on the retired Native channel as its default, with a notice', () => {
-    expect(updateChannel('native', '1.4.3-native.1')).toEqual({ channel: 'stable', retired: true })
-    expect(updateChannel('native', '1.4.0-beta.2.native.1')).toEqual({
-      channel: 'beta',
-      retired: true,
-    })
-    expect(updateChannel('beta', '1.4.3')).toEqual({ channel: 'beta', retired: false })
-    expect(updateChannel(undefined, '1.5.0')).toEqual({ channel: 'stable', retired: false })
+    const newest = offered(list)[0]!
+    expect(newest.version).toBe('2026.12.1')
+    expect(compareVersions(newest.version, '1.6.0-beta.1')).toBeGreaterThan(0)
   })
 
   it('knows which release a native build went with', () => {
@@ -112,16 +96,22 @@ describe('updates', () => {
 
   it('offers a box on a native build the next release', async () => {
     const list = await listReleases(async () => Response.json([rel('v1.5.0'), rel('v1.4.3')]))
-    const newest = onChannel(list, defaultChannel('1.4.3-native.1'))[0]!
+    const newest = offered(list)[0]!
     expect(compareVersions(newest.version, '1.4.3-native.1')).toBeGreaterThan(0)
   })
 
-  it('remembers the chosen channel', () => {
-    const db = openDb(':memory:')
-    expect(getSetting(db, 'update.channel')).toBeUndefined()
-    setSetting(db, 'update.channel', 'beta')
-    expect(getSetting(db, 'update.channel')).toBe('beta')
-    setSetting(db, 'update.channel', 'stable')
-    expect(getSetting(db, 'update.channel')).toBe('stable')
+  it('knows when the running version was released', () => {
+    const list = [
+      { ...rel('v2026.12.1'), published_at: '2026-12-21T10:00:00Z' },
+      rel('v1.4.3'),
+      rel('native-1.4.3-native.1', true, true),
+      rel('nightly-2026-12-20', true, true),
+    ]
+    expect(releasedIn(list, '2026.12.1')).toBe('2026-12-21T10:00:00Z')
+    expect(releasedIn(list, '1.4.3')).toBe('2026-11-09T00:00:00Z')
+    // A native build, a nightly or a version GitHub doesn't list has no date.
+    expect(releasedIn(list, '1.4.3-native.1')).toBeNull()
+    expect(releasedIn(list, '0.1.0-nightly.20261220.1')).toBeNull()
+    expect(releasedIn(list, '2026.12.2')).toBeNull()
   })
 })

@@ -54,25 +54,25 @@ The installer prints a setup link and a setup token at the end. Open the link to
 - Installs Caddy for HTTPS, and opens 80, 443 and your SSH port with ufw (with `--tls dns`, only 443, and on a private address only to local networks; see [below](#behind-nat-or-on-a-private-network)). It asks `sshd` which port SSH uses (22 if it can't tell) and says which it opened. Minecraft ports are opened per server as you create them.
 - Stores data in `/var/lib/flytower`, configuration in `/etc/flytower`, and servers in `/srv/flytower/servers/<name>`.
 
-Running the installer again keeps your data, secret and servers. On a box that already has Flytower, it also keeps the installed version, whichever channel it came from, unless you pass `--version`, `--beta`, `--pr` or `--tarball`. To update, use **System → Updates** in the panel (or `--version latest` for the newest stable release). If the version you pick is older than the one installed, the installer first saves a copy of the panel's database in `/var/lib/flytower-agent/db-backups/`.
+Running the installer again keeps your data, secret and servers. On a box that already has Flytower, it also keeps the installed version, whichever channel it came from, unless you pass `--version`, `--pr` or `--tarball`. To update, use **System → Updates** in the panel (or `--version latest` for the newest release). If the version you pick is older than the one installed, the installer first saves a copy of the panel's database in `/var/lib/flytower-agent/db-backups/`.
 
 The installer checks the release's signature before installing anything, and prints "Release signature checked" when it matches. Releases before 1.0 are marked as pre-releases on GitHub, so the `latest` links above skip them. To install one, use the versioned link from its release notes.
 
 ### Options
 
-| Option                  | Meaning                                                                                                                                     |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--domain <host>`       | The panel's address. Required.                                                                                                              |
-| `--version <x.y.z>`     | Install a specific release. `--version latest` is the newest stable one. A fresh install defaults to that; a re-run keeps what's installed. |
-| `--beta`                | Install the newest release, betas included.                                                                                                 |
-| `--setup-token <text>`  | Use this setup token instead of generating one.                                                                                             |
-| `--tarball <file>`      | Install from a release tarball already on the machine. Its signature isn't checked, so only use one you trust.                              |
-| `--pr <number>`         | Install the signed test build of that pull request. For testing only.                                                                       |
-| `--no-caddy`            | Skip Caddy if you run your own HTTPS proxy (point it at `127.0.0.1:3000`).                                                                  |
-| `--no-firewall`         | Leave ufw alone.                                                                                                                            |
-| `--tls http\|dns`       | How Caddy gets certificates: over the web (`http`, the default) or with a DNS record (`dns`). See below.                                    |
-| `--dns-provider <name>` | With `--tls dns`: `cloudflare`, `desec`, `route53`, `porkbun` or `acmedns`.                                                                 |
-| `--wildcard <domain>`   | With `--tls dns`: also get one certificate for `*.<domain>`, shared by server addresses under it. `--wildcard ""` stops.                    |
+| Option                  | Meaning                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--domain <host>`       | The panel's address. Required.                                                                                                                                      |
+| `--version <version>`   | Install a specific release, such as `--version 2026.12.1`. `--version latest` is the newest one. A fresh install defaults to that; a re-run keeps what's installed. |
+| `--beta`                | Does the same as leaving it out, since the Beta channel has ended. Kept so older instructions still work.                                                           |
+| `--setup-token <text>`  | Use this setup token instead of generating one.                                                                                                                     |
+| `--tarball <file>`      | Install from a release tarball already on the machine. Its signature isn't checked, so only use one you trust.                                                      |
+| `--pr <number>`         | Install the signed test build of that pull request. For testing only.                                                                                               |
+| `--no-caddy`            | Skip Caddy if you run your own HTTPS proxy (point it at `127.0.0.1:3000`).                                                                                          |
+| `--no-firewall`         | Leave ufw alone.                                                                                                                                                    |
+| `--tls http\|dns`       | How Caddy gets certificates: over the web (`http`, the default) or with a DNS record (`dns`). See below.                                                            |
+| `--dns-provider <name>` | With `--tls dns`: `cloudflare`, `desec`, `route53`, `porkbun` or `acmedns`.                                                                                         |
+| `--wildcard <domain>`   | With `--tls dns`: also get one certificate for `*.<domain>`, shared by server addresses under it. `--wildcard ""` stops.                                            |
 
 ## Behind NAT or on a private network
 

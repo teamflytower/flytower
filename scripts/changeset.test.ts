@@ -9,7 +9,10 @@ import {
   formatChangeset,
   isChangeset,
   nextVersion,
+  noteText,
+  worthReleasing,
   parseChangeset,
+  protocolVersion,
 } from './changeset'
 
 const note = (front: string, body = 'Backups can be encrypted.') => `---\n${front}\n---\n${body}\n`
@@ -56,6 +59,40 @@ describe('changeset notes', () => {
     expect(fileName(c, (n) => taken.has(n))).toBe('279-off-site-backups-can-be-2.md')
   })
 
+  it('needs "To update:" steps on a breaking change', () => {
+    expect(() => parseChangeset('x.md', note('type: breaking\narea: agent'))).toThrow(
+      'paragraph starting "To update:"',
+    )
+    // Inside a sentence doesn't count: it must start a paragraph.
+    expect(() =>
+      parseChangeset('x.md', note('type: breaking\narea: agent', 'Old. To update: run it.')),
+    ).toThrow('To update:')
+    expect(() =>
+      parseChangeset('x.md', note('type: breaking\narea: agent', 'Old.\n\nTo update:')),
+    ).toThrow('say what to do')
+    expect(() =>
+      parseChangeset('x.md', note('type: fix\narea: agent', 'A.\n\nTo update: x\n\nTo update: y')),
+    ).toThrow('one "To update:"')
+  })
+
+  it('keeps the steps apart from the note', () => {
+    const c = parseChangeset(
+      '.changeset/c.md',
+      note(
+        'type: breaking\narea: installer',
+        'The installer needs\nBun 1.3.\n\n**To update:** run\n`flytower update` twice.',
+      ),
+    )
+    expect(c.text).toBe('The installer needs Bun 1.3.')
+    expect(c.upgrade).toBe('run `flytower update` twice.')
+    expect(noteText(c)).toBe(
+      'The installer needs Bun 1.3. **To update:** run `flytower update` twice.',
+    )
+    expect(parseChangeset('.changeset/c.md', formatChangeset(c))).toMatchObject(c)
+    // Optional on other types.
+    expect(parseChangeset('y.md', note('type: fix\narea: panel')).upgrade).toBeUndefined()
+  })
+
   it('knows notes from the README and other folders', () => {
     expect(isChangeset('.changeset/a.md')).toBe(true)
     expect(isChangeset('.changeset/README.md')).toBe(false)
@@ -84,6 +121,71 @@ describe('the pull request check', () => {
     expect(r.messages[0]).toContain('.changeset/b.md')
   })
 
+  it('needs a higher PROTOCOL_VERSION for a breaking protocol change', () => {
+    const breaking = {
+      path: '.changeset/p.md',
+      source: note('type: breaking\narea: protocol', 'Frames changed.\n\nTo update: update both.'),
+    }
+    const same = checkPullRequest([code, breaking], false, { base: 2, head: 2 })
+    expect(same.ok).toBe(false)
+    expect(same.messages[0]).toContain('raise PROTOCOL_VERSION')
+    expect(checkPullRequest([code, breaking], false, { base: 2, head: 3 }).ok).toBe(true)
+    expect(checkPullRequest([code, breaking], false, {}).ok).toBe(false)
+    // Rewording a note that was already a breaking protocol note asks for nothing more.
+    expect(
+      checkPullRequest([{ ...breaking, wasBreakingProtocol: true }], false, { base: 3, head: 3 })
+        .ok,
+    ).toBe(true)
+    // Breaking changes elsewhere don't touch the protocol version.
+    const agent = { ...breaking, source: breaking.source.replace('protocol', 'agent') }
+    expect(checkPullRequest([code, agent], false, { base: 2, head: 2 }).ok).toBe(true)
+  })
+
+  it('checks an existing note turned into a breaking protocol change', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'changesets-'))
+    const script = join(import.meta.dir, 'changeset.ts')
+    const git = (...args: string[]) =>
+      $`git -c user.name=T -c user.email=t@example.com ${args}`.cwd(dir).quiet()
+    const envelope = (v: number) => `export const PROTOCOL_VERSION = ${v}\n`
+    const write = (path: string, text: string) => Bun.write(join(dir, path), text)
+
+    await git('init', '-q', '-b', 'main')
+    await write('packages/protocol/src/envelope.ts', envelope(1))
+    await write('.changeset/old.md', note('type: fix\narea: agent'))
+    await write(
+      '.changeset/proto.md',
+      note('type: breaking\narea: protocol', 'A.\n\nTo update: b.'),
+    )
+    await git('add', '-A')
+    await git('commit', '-qm', 'base')
+    await git('tag', 'base')
+    const check = () => $`bun ${script} check base`.cwd(dir).nothrow().quiet()
+
+    // fix/agent edited into breaking/protocol: the version must go up.
+    await write('.changeset/old.md', note('type: breaking\narea: protocol', 'A.\n\nTo update: b.'))
+    await git('commit', '-qam', 'edit')
+    const edited = await check()
+    expect(edited.exitCode).toBe(1)
+    expect(edited.stdout.toString()).toContain('.changeset/old.md: a breaking protocol change')
+    await write('packages/protocol/src/envelope.ts', envelope(2))
+    await git('commit', '-qam', 'raise')
+    expect((await check()).exitCode).toBe(0)
+
+    // Rewording a note that was already breaking/protocol needs no raise.
+    await git('reset', '-q', '--hard', 'base')
+    await write(
+      '.changeset/proto.md',
+      note('type: breaking\narea: protocol', 'A!\n\nTo update: b.'),
+    )
+    await git('commit', '-qam', 'reword')
+    expect((await check()).exitCode).toBe(0)
+  })
+
+  it('reads PROTOCOL_VERSION', () => {
+    expect(protocolVersion('/** x */\nexport const PROTOCOL_VERSION = 4\n')).toBe(4)
+    expect(protocolVersion('export const OTHER = 1')).toBeUndefined()
+  })
+
   it('needs nothing for docs, tests, workflows or the website', () => {
     const paths = ['docs/a.md', 'README.md', '.github/workflows/ci.yml', 'scripts/x.test.ts']
     expect(
@@ -96,15 +198,27 @@ describe('the pull request check', () => {
 })
 
 describe('the next version', () => {
-  it('continues a beta line', () => {
-    expect(nextVersion('v1.6.0-beta.1', ['feature'], false)).toBe('1.6.0-beta.2')
-    expect(nextVersion('v1.6.0-beta.3', [], true)).toBe('1.6.0')
+  const dec = new Date('2026-12-21T12:00:00Z')
+
+  it('starts each month at 1', () => {
+    expect(nextVersion(['v1.4.3', 'v1.6.0-beta.3'], dec)).toBe('2026.12.1')
+    expect(nextVersion(['v2026.12.4'], new Date('2027-01-01T00:00:00Z'))).toBe('2027.1.1')
   })
 
-  it('bumps minor for features and breaking changes, patch otherwise', () => {
-    expect(nextVersion('v1.6.0', ['fix', 'feature'], true)).toBe('1.7.0')
-    expect(nextVersion('v1.6.0', ['breaking'], false)).toBe('1.7.0-beta.1')
-    expect(nextVersion('v1.6.0', ['fix', 'internal'], true)).toBe('1.6.1')
+  it("counts that month's releases only", () => {
+    const tags = ['v2026.12.1', 'v2026.12.2', 'v2026.11.7', 'v2026.12.3-nightly.1', 'v2026.120.1']
+    expect(nextVersion(tags, dec)).toBe('2026.12.3')
+    expect(nextVersion(['v2026.12.9', 'v2026.12.10'], dec)).toBe('2026.12.11')
+  })
+
+  it('uses the month in UTC', () => {
+    expect(nextVersion([], new Date('2026-12-31T23:30:00-02:00'))).toBe('2027.1.1')
+  })
+
+  it('releases only when something people notice changed', () => {
+    expect(worthReleasing([])).toBe(false)
+    expect(worthReleasing(['internal', 'internal'])).toBe(false)
+    expect(worthReleasing(['internal', 'fix'])).toBe(true)
   })
 })
 

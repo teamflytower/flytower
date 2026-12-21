@@ -165,8 +165,14 @@ for (let i = 0; i < 300; i++) {
 }
 const roles = samples.map(oldRole).filter((r) => r.length)
 
+/** Routes taken away since 1.3.0, so nobody can reach them any more. */
+const REMOVED = new Set([
+  // Choosing Stable or Beta: the Beta channel ended with 2026.12.1.
+  'system/updates/channel.put.ts',
+])
+
 const KEYED = Object.entries(ROUTE_PERMISSIONS_V1).filter(
-  ([, p]) => p !== 'open' && p !== 'signed-in',
+  ([file, p]) => p !== 'open' && p !== 'signed-in' && !REMOVED.has(file),
 ) as [string, v1.Permission][]
 
 /** Plan and apply check spec sections now; holding all of them is what server.configure was. */

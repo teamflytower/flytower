@@ -31,7 +31,7 @@ The notification channels, on System, Notifications.
 | Problems | Copying a backup off-site failed                    | An off-site copy fails twice in a row (one blip that the retry fixes stays quiet), and when it works again.                         |
 | Problems | A scheduled restart, command or announcement failed | It failed, or was skipped because a backup or change ran for ten minutes. See [Scheduled tasks](schedules.md#when-a-task-cant-run). |
 | Problems | The disk is nearly full                             | Once at 85%, once more at 95%, and "back to normal" when it drops below 80%.                                                        |
-| Updates  | A new version of Flytower is out                    | Once per new version on your update channel (betas only on Beta). Flytower checks every six hours.                                  |
+| Updates  | A new version of Flytower is out                    | Once per new version (nightlies only on Nightly). Flytower checks every six hours.                                                  |
 | Updates  | Updates for installed mods, plugins or datapacks    | Once per server per new set of updates, from the same check as the Content tab.                                                     |
 | Activity | A server started or stopped                         | The moment players can join, and the moment it starts shutting down, however it happened.                                           |
 | Activity | A server restarted from the panel                   | "Restarting" when you press **Restart**, then "Restarted" once players can join again.                                              |
