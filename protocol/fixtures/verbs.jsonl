@@ -67,6 +67,12 @@
 {"verb":"server.create","kind":"result","valid":false,"note":"the unit is missing","value":{"directory":"/srv/flytower/servers/survival","user":"mc-survival"}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","memoryMb":6144}}
 {"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","port":25566,"javaMajor":25}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt"}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","launch":"-jar quilt-server-launch.jar"}}
+{"verb":"server.configure","kind":"params","valid":true,"value":{"name":"survival","probe":true}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"the probe is on or off, never a path","value":{"name":"survival","probe":"/tmp/evil.jar"}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"a launch line leaving the folder","value":{"name":"survival","launch":"-jar ../server.jar"}}
+{"verb":"server.configure","kind":"params","valid":false,"note":"a launch line adding flags","value":{"name":"survival","launch":"-jar server.jar -javaagent:/tmp/x.jar"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"nothing to change (a refinement, not in schema.json)","value":{"name":"survival"}}
 {"verb":"server.configure","kind":"params","valid":false,"note":"unknown key","value":{"name":"survival","memoryMb":4096,"flags":"-XX:+Danger"}}
 {"verb":"server.configure","kind":"result","valid":true,"value":{}}
@@ -163,3 +169,10 @@
 {"verb":"journal.tail","kind":"result","valid":true,"value":{"lines":["2026-12-20T10:00:00+00:00 box flytower-panel[1]: Listening on 3000"]}}
 {"verb":"journal.tail","kind":"result","valid":true,"note":"nothing written yet","value":{"lines":[]}}
 {"verb":"journal.tail","kind":"result","valid":false,"note":"missing lines","value":{}}
+{"verb":"server.install","kind":"params","valid":true,"value":{"name":"survival","args":["--install-server","."]}}
+{"verb":"server.install","kind":"params","valid":true,"value":{"name":"survival","args":["install","server","26.3","0.30.2","--download-server","--install-dir=."]}}
+{"verb":"server.install","kind":"params","valid":false,"note":"an argument leaving the folder","value":{"name":"survival","args":["--install-server","../other"]}}
+{"verb":"server.install","kind":"params","valid":false,"note":"an absolute path","value":{"name":"survival","args":["--install-dir=/etc"]}}
+{"verb":"server.install","kind":"params","valid":false,"note":"no arguments","value":{"name":"survival","args":[]}}
+{"verb":"server.install","kind":"result","valid":true,"value":{"output":"The server installed successfully"}}
+{"verb":"server.install","kind":"result","valid":false,"note":"no output","value":{}}

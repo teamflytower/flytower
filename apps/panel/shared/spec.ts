@@ -3,6 +3,7 @@
  * tab are two views of it. This file is shared by the browser and the panel's API, so it
  * holds only the schema and pure helpers; YAML parsing lives in server/spec.
  */
+import { LOADER_IDS } from '@flytower/providers/loaders'
 import { z } from 'zod'
 import { Schedules, toItem, toTask } from './schedules'
 import { PublicPage, compactPublicPage } from './public-page'
@@ -91,8 +92,10 @@ const Name = z
 const Loader = z
   .object({
     type: z
-      .enum(['vanilla', 'fabric', 'paper'], {
-        error: 'The loader is "vanilla", "fabric" or "paper".',
+      .enum(LOADER_IDS, {
+        error: `The loader is ${LOADER_IDS.map((id) => `"${id}"`)
+          .join(', ')
+          .replace(/, ([^,]+)$/, ' or $1')}.`,
       })
       .describe('Which server software runs the world.'),
     minecraft: versionString('Minecraft version').describe('The Minecraft version, in quotes.'),
@@ -339,6 +342,12 @@ export const ServerSpec = z
       'What Flytower does when the server gets stuck. Left out, the current settings stay.',
     ),
     schedules: Schedules.optional(),
+    probe: z
+      .boolean()
+      .optional()
+      .describe(
+        'Time every tick with flytower-probe (Minecraft 26.1 and later). On unless set to false; left out, it stays.',
+      ),
     public: PublicPage.optional().describe(
       'The public status page. Left out, the current settings stay.',
     ),
@@ -387,6 +396,7 @@ export function compactSpec(spec: ServerSpec): ServerSpecInput {
   if (Object.keys(spec.properties).length) out.properties = spec.properties
   if (spec.content.length) out.content = spec.content
   if (spec.recovery?.restartWhenUnresponsive) out.recovery = { restartWhenUnresponsive: true }
+  if (spec.probe === false) out.probe = false
   if (spec.timezone && spec.timezone !== 'UTC') out.timezone = spec.timezone
   if (spec.schedules?.length) out.schedules = spec.schedules.map((s) => toItem(toTask(s)))
   const publicPage = spec.public && compactPublicPage(spec.public)

@@ -331,7 +331,7 @@ function size(n: number) {
             :title="
               meta!.detected!.kind === 'world'
                 ? 'A world, ready to become a new server'
-                : `A ${meta!.detected!.loader === 'vanilla' ? 'vanilla' : LOADERS[meta!.detected!.loader].label} server${meta!.detected!.hasMods ? ' with mods' : ''}`
+                : `A ${meta!.detected!.loader === 'vanilla' ? 'vanilla' : LOADERS[meta!.detected!.loader].name} server${meta!.detected!.hasMods ? ' with mods' : ''}`
             "
             :description="`From ${meta!.label}.`"
           />

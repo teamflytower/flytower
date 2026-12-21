@@ -51,7 +51,7 @@ Where a host comes out ahead: someone else does the admin, and support is a tick
 
 ## Which kinds of server can it run?
 
-Vanilla, Fabric and Paper, in any version Mojang, Fabric or PaperMC publish. Mods and plugins come from Modrinth and Hangar, datapacks from Vanilla Tweaks, or you can upload your own. Bedrock Edition, Forge and NeoForge aren't supported.
+Vanilla, Fabric, Quilt, NeoForge, Paper and Purpur, in the versions their makers publish. Mods and plugins come from Modrinth and Hangar, datapacks from Vanilla Tweaks, or you can upload your own. Bedrock Edition and Forge aren't supported.
 
 ## Can I move an existing server to Flytower?
 

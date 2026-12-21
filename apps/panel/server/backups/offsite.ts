@@ -8,20 +8,26 @@ import { stat } from 'node:fs/promises'
 import { and, eq, inArray, isNull, lt } from 'drizzle-orm'
 import { schema, type Db } from '../db'
 import type { Notifier } from '../notify/types'
-import { decryptStream, encryptStream, type BackupKeys } from './encryption'
+import { decryptStream, encryptStream, plainSize, type BackupKeys } from './encryption'
 
 export type Target = typeof schema.backupTargets.$inferSelect
 type Backup = typeof schema.backups.$inferSelect
 
 /** What Flytower needs from a bucket. */
 export interface ObjectStore {
-  put(key: string, body: ReadableStream<Uint8Array>): Promise<void>
+  /** Stores an object. `size` is its exact length, for stores that must know it up front. */
+  put(key: string, body: ReadableStream<Uint8Array>, size?: number): Promise<void>
   /** The object's bytes. */
   get(key: string): Promise<ReadableStream<Uint8Array>>
   delete(key: string): Promise<void>
   /** The object's size, or null if there is none. */
   size(key: string): Promise<number | null>
+  /** Every object under `prefix` (or the store's own folder), if the store can list. */
+  list?(prefix?: string): Promise<{ key: string; size: number }[]>
 }
+
+/** The kind of target that is Flytower Connect: always encrypted, set up by linking. */
+export const CONNECT_KIND = 'connect'
 
 export interface TargetInput {
   name: string
@@ -56,6 +62,30 @@ export interface OffsiteDeps {
 export class OffsiteError extends Error {}
 
 const BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000]
+
+/** Whether this panel's key opens a copy: reads only as far as the first chunk. */
+async function opens(store: ObjectStore, key: string, identity: string): Promise<boolean> {
+  try {
+    const reader = (await decryptStream(await store.get(key), identity)).getReader()
+    try {
+      await reader.read()
+      return true
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
+  } catch {
+    return false
+  }
+}
+
+/** A copy's key below the target's folder: `<server>/<server>-<stamp>[-<kind>].tar.zst[.age]`. */
+const COPY =
+  /^([a-z][a-z0-9-]{1,30})\/(\1-(\d{8}T\d{6}Z)(?:-(manual|scheduled|safety))?\.tar\.zst)(\.age)?$/
+
+function stampDate(stamp: string): Date {
+  const [, y, mo, d, h, mi, s] = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(stamp)!
+  return new Date(Date.UTC(+y!, +mo! - 1, +d!, +h!, +mi!, +s!))
+}
 const MAX_ATTEMPTS = 6
 
 /** Turns an S3 or network error into something a person can act on. */
@@ -91,6 +121,7 @@ export class OffsiteService {
       .select({
         id: schema.backupTargets.id,
         name: schema.backupTargets.name,
+        kind: schema.backupTargets.kind,
         endpoint: schema.backupTargets.endpoint,
         region: schema.backupTargets.region,
         bucket: schema.backupTargets.bucket,
@@ -177,12 +208,42 @@ export class OffsiteService {
     return { ...added, keyMade }
   }
 
+  /** Adds Flytower Connect as a target. Its copies are always encrypted. */
+  async addConnectTarget(name = 'Flytower Connect') {
+    const existing = this.deps.db
+      .select({ id: schema.backupTargets.id })
+      .from(schema.backupTargets)
+      .where(eq(schema.backupTargets.kind, CONNECT_KIND))
+      .get()
+    if (existing) throw new OffsiteError('Flytower Connect is already a target.')
+    if (this.targetByName(name)) throw new OffsiteError(`There's already a target called ${name}.`)
+    const keyMade = await this.ensureKey()
+    const added = this.deps.db
+      .insert(schema.backupTargets)
+      .values({
+        name,
+        kind: CONNECT_KIND,
+        endpoint: '',
+        bucket: '',
+        prefix: '',
+        accessKeyId: '',
+        secretSealed: await this.deps.seal(''),
+        encrypt: true,
+      })
+      .returning({ id: schema.backupTargets.id, name: schema.backupTargets.name })
+      .get()
+    return { ...added, keyMade }
+  }
+
   /**
    * Switches encryption on or off for a target. Only new copies change: copies already made
    * stay as they are, and both kinds restore.
    */
   async setEncrypt(id: number, encrypt: boolean) {
     const t = this.target(id)
+    if (!encrypt && t.kind === CONNECT_KIND) {
+      throw new OffsiteError('Copies to Flytower Connect are always encrypted.')
+    }
     const keyMade = encrypt ? await this.ensureKey() : false
     this.deps.db
       .update(schema.backupTargets)
@@ -312,7 +373,7 @@ export class OffsiteService {
         body = sealed
       }
       try {
-        await store.put(row.offsiteKey, body)
+        await store.put(row.offsiteKey, body, expected)
       } catch (err) {
         // Close the archive (and the encryptor) rather than leave them half read.
         await body.cancel().catch(() => {})
@@ -399,6 +460,72 @@ export class OffsiteService {
   }
 
   // ----------------------------------------------------------------- copies
+
+  /**
+   * Finds copies in a target that this panel doesn't know about, such as those a previous
+   * install made before the machine was rebuilt, and lists them as off-site only backups so they
+   * can be restored. Encrypted copies need the backup key (from the recovery kit) to be sized.
+   */
+  async discover(id: number): Promise<{ found: number; added: number; skipped: number }> {
+    const t = this.target(id)
+    const store = await this.storeFor(t)
+    if (!store.list) throw new OffsiteError("This storage can't list its copies.")
+    const prefix = t.prefix ? `${t.prefix}/` : ''
+    let objects: { key: string; size: number }[]
+    try {
+      objects = await store.list(prefix)
+    } catch (err) {
+      throw new OffsiteError(`Listing the copies failed: ${explain(err)}`)
+    }
+    const publicKey = this.deps.keys?.state()?.publicKey ?? null
+    const identity = publicKey ? await this.deps.keys!.identity() : null
+    let found = 0
+    let added = 0
+    let skipped = 0
+    for (const o of objects) {
+      const m = COPY.exec(o.key.slice(prefix.length))
+      if (!m || !o.key.startsWith(prefix)) continue
+      found++
+      const [, server, file, stamp, kind, age] = m
+      const known = this.deps.db
+        .select({ id: schema.backups.id })
+        .from(schema.backups)
+        .where(and(eq(schema.backups.server, server!), eq(schema.backups.file, file!)))
+        .get()
+      if (known) continue
+      const encrypted = Boolean(age)
+      const bytes = !encrypted
+        ? o.size
+        : publicKey && identity && (await opens(store, o.key, identity))
+          ? await plainSize(o.size, publicKey)
+          : null
+      // Made with another key, or no key here yet: it couldn't be restored anyway.
+      if (bytes === null) {
+        skipped++
+        continue
+      }
+      const createdAt = stampDate(stamp!)
+      // A second search running at once may have added it meanwhile.
+      const inserted = this.deps.db
+        .insert(schema.backups)
+        .values({
+          server: server!,
+          file: file!,
+          bytes,
+          kind: (kind as 'manual' | 'scheduled' | 'safety' | undefined) ?? 'manual',
+          createdAt,
+          offsiteState: 'done',
+          offsiteTarget: t.id,
+          offsiteKey: o.key,
+          offsiteEncrypted: encrypted,
+          offsiteAt: createdAt,
+        })
+        .onConflictDoNothing()
+        .run()
+      if (inserted.changes) added++
+    }
+    return { found, added, skipped }
+  }
 
   /** Deletes a backup's off-site copy, if it has one. Errors are logged, not thrown. */
   async removeCopy(row: Backup) {
@@ -591,6 +718,16 @@ export function s3Store(t: Omit<TargetInput, 'name' | 'prefix'>): ObjectStore {
       } catch (err) {
         if (/NoSuchKey|NotFound|404/i.test(String((err as Error).message ?? err))) return null
         throw err
+      }
+    },
+    async list(prefix = '') {
+      const out: { key: string; size: number }[] = []
+      let startAfter: string | undefined
+      for (;;) {
+        const page = await client.list({ prefix, startAfter, maxKeys: 1000 })
+        for (const o of page.contents ?? []) out.push({ key: o.key, size: o.size ?? 0 })
+        if (!page.isTruncated || !page.contents?.length) return out
+        startAfter = page.contents.at(-1)!.key
       }
     },
   }

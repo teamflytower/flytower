@@ -27,6 +27,7 @@ export function publicServer(row: Row, status: ServiceState, health?: Health) {
     hostname: row.hostname,
     createdAt: row.createdAt,
     restartWhenUnresponsive: row.restartWhenUnresponsive,
+    probe: row.probe,
     publicPage: readPublicPage(row.publicPage),
     stats: readStatsSettings(row.stats),
     map: readMapSettings(row.map),

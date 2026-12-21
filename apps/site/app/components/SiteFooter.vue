@@ -25,6 +25,8 @@ const columns = [
     children: [
       { label: 'Privacy', to: '/legal/privacy' },
       { label: 'Terms', to: '/legal/terms' },
+      { label: 'Connect terms', to: '/legal/connect' },
+      { label: 'Data processing', to: '/legal/data-processing' },
       { label: 'Sponsorship terms', to: '/legal/sponsorship' },
       { label: 'Advertising policy', to: '/legal/advertising' },
       { label: 'Accessibility', to: '/legal/accessibility' },
