@@ -49,8 +49,9 @@ jobs:
           else
             git checkout -q --detach origin/dev
             version="$(bun scripts/changeset.ts next)"
-            last="$(git describe --tags --abbrev=0 --match 'v*' --exclude 'v*-*' HEAD 2>/dev/null || true)"
-            worth="$(bun scripts/changeset.ts pending HEAD)"
+            # Releases are tagged on main's merge commits, which dev never gets: look on main.
+            last="$(git describe --tags --abbrev=0 --match 'v*' --exclude 'v*-*' origin/main 2>/dev/null || true)"
+            worth="$(bun scripts/changeset.ts pending HEAD origin/main)"
             {
               if [[ "$worth" == true ]]; then
                 echo "Merging this releases **$version** to everyone, once E2E passes on main and the release is approved at sign. The version is worked out at merge time, so it can move on if another release lands first."
@@ -91,4 +92,4 @@ jobs:
           open="$(gh pr list --base dev --head main --state open --json number --jq '.[0].number // empty')"
           if [[ "$behind" == 0 || -n "$open" ]]; then exit 0; fi
           gh pr create --base dev --head main --title "chore: bring main into dev" \
-            --body "\`main\` has commits \`dev\` lacks (a hotfix, or the merge of a release). Merge this with a plain merge commit so \`dev\` stays ahead of \`main\`."
+            --body "\`main\` has commits \`dev\` lacks (a hotfix). Merge this with a plain merge commit so \`dev\` stays ahead of \`main\`."
