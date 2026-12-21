@@ -1,4 +1,4 @@
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, cp, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
@@ -59,6 +59,8 @@ export interface SpecExtras {
   publicPage?: ServerSpec['public']
   stats?: ServerSpec['stats']
   map?: ServerSpec['map']
+  /** A folder of files to copy into the new server before it starts: a modpack's overrides. */
+  files?: string
 }
 
 export interface RunnerDeps {
@@ -364,6 +366,11 @@ export class JobRunner {
       for (const [file, body] of files) {
         await writeFile(join(dir, file), body)
         await chmod(join(dir, file), 0o660)
+      }
+      if (!given && extras.files) {
+        step('Copying pack files')
+        await cp(extras.files, dir, { recursive: true, force: true })
+        await agent('server.permissions', { name: input.name }, { timeoutMs: 120_000 })
       }
       db.insert(schema.servers)
         .values({

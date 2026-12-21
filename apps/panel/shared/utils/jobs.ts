@@ -6,15 +6,16 @@ export const CREATE_SERVER_STEPS = [
   'Creating the server',
   'Downloading Minecraft',
   'Writing the config',
+  'Copying pack files',
   'Installing content',
   'Starting the server',
 ] as const
 
-/** The create steps to show: Installing content only when there's content to install. */
-export function createSteps(hasContent: boolean): readonly string[] {
-  return hasContent
-    ? CREATE_SERVER_STEPS
-    : CREATE_SERVER_STEPS.filter((s) => s !== 'Installing content')
+/** The create steps to show: only the optional ones that will happen. */
+export function createSteps(hasContent: boolean, hasFiles = false): readonly string[] {
+  return CREATE_SERVER_STEPS.filter(
+    (s) => (hasContent || s !== 'Installing content') && (hasFiles || s !== 'Copying pack files'),
+  )
 }
 
 export const IMPORT_STEPS = [
