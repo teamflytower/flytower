@@ -34,7 +34,6 @@ domain=""
 version="latest"
 version_given=0
 pr=""
-beta=0
 tarball=""
 setup_token=""
 with_caddy=1
@@ -401,7 +400,7 @@ Usage: install.sh --domain <host> [options]
   --domain <host>       The panel's address, e.g. panel.example.com. Its DNS must point here.
   --version <x.y.z>     Install this release instead of the latest stable one.
                         --version latest installs the latest stable one.
-  --beta                Install the newest release, betas included.
+  --beta                Ended: every release is stable now. Does the same as leaving it out.
   --tarball <file>      Install from a release tarball already on this machine.
   --pr <number>         Install the test build of that pull request (for testing, not for
                         real servers). It's signed with the test-build key, not the
@@ -420,7 +419,7 @@ Usage: install.sh --domain <host> [options]
 
 On a machine that already has Flytower, running this again keeps the installed version: it
 rewrites the settings and services and gives you a new setup token. It keeps the certificate
-method and DNS token too, unless you pass --tls, --dns-provider or --wildcard. Pass --version, --beta,
+method and DNS token too, unless you pass --tls, --dns-provider or --wildcard. Pass --version,
 --pr or --tarball to change version (--version latest for the newest stable).
 Going back to an older version saves a copy of the panel's database first.
 EOF
@@ -434,9 +433,10 @@ while [[ $# -gt 0 ]]; do
     --version) version="${2:-}"; version="${version#v}"; version_given=1; shift 2 ;;
     --tarball) tarball="${2:-}"; shift 2 ;;
     --pr) pr="${2:-}"; shift 2 ;;
-    --beta) beta=1; shift ;;
+    # Every release goes straight to stable since 2026.12.1, so there are no betas to pick.
+    --beta) echo "The Beta channel has ended: every release is stable now. Carrying on without --beta." >&2; shift ;;
     # Native builds ended in 1.5.0, when every release got the Rust agent.
-    --native) die "--native has gone: every release has the Rust agent now. Use --beta or --version instead." ;;
+    --native) die "--native has gone: every release has the Rust agent now. Use --version instead." ;;
     --setup-token) setup_token="${2:-}"; shift 2 ;;
     --no-caddy) with_caddy=0; shift ;;
     --tls) tls="${2:-}"; shift 2 ;;
@@ -496,15 +496,14 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # What's installed now, if anything. With no option choosing a version, keep it: a plain
-# re-run (say, for a new setup token) mustn't move a beta or test box to stable.
+# re-run (say, for a new setup token) mustn't move a test box or an older version.
 installed=""
 if [[ -f "$PREFIX/current/VERSION" ]]; then installed="$(cat "$PREFIX/current/VERSION")"; fi
 keep=0
-if [[ -n "$installed" && -z "$tarball" && -z "$pr" && $version_given -eq 0 &&
-  $beta -eq 0 ]]; then
+if [[ -n "$installed" && -z "$tarball" && -z "$pr" && $version_given -eq 0 ]]; then
   keep=1
   say "Flytower $installed is already installed; keeping that version"
-  echo "To change version, run this again with --version <x.y.z> (or latest), --beta or --pr."
+  echo "To change version, run this again with --version <x.y.z> (or latest) or --pr."
 fi
 
 # The version the signed file name promises; the tarball's own VERSION must agree.
@@ -522,15 +521,9 @@ elif [[ -z "$tarball" ]]; then
     say "Downloading the test build of pull request $pr ($arch)"
   else
     if [[ "$version" == latest ]]; then
-      if [[ "$beta" == 1 ]]; then
-        # The newest v-tagged release, betas included; test builds (pr-*) are skipped.
-        version="$(curl -fsSL "https://api.github.com/repos/$REPO/releases?per_page=30" |
-          sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"
-      else
-        # GitHub's latest release is the newest that isn't a pre-release (so no betas).
-        version="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
-          sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"
-      fi
+      # GitHub's latest release is the newest that isn't a pre-release (so no old betas).
+      version="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" |
+        sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -n1)"
       [[ -n "$version" ]] || die "couldn't find the latest release"
     fi
     base="https://github.com/$REPO/releases/download/v$version"

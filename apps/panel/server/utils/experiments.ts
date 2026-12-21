@@ -11,7 +11,7 @@ import {
   type PullState,
   type TestBuild,
 } from '../experiments'
-import { cachedReleases, compareVersions, newestRelease, updateChannel } from '../updates'
+import { cachedReleases, compareVersions, newestRelease } from '../updates'
 import type {
   ExperimentBuild,
   ExperimentsStatus,
@@ -110,15 +110,13 @@ export async function runningExperiment(): Promise<RunningExperiment | null> {
 /** Everything System, Updates shows about experiments. */
 export async function experimentsStatus(force = false): Promise<ExperimentsStatus> {
   const enabled = experimentsEnabled()
-  const { current } = await updateStatus()
   const running = await runningExperiment()
-  const { channel } = updateChannel(getSetting(useDb(), 'update.channel'), current)
   let checkError: string | null = null
   let backTo: string | null = null
   let offered: OfferedExperiment[] = []
   let nightly: ExperimentsStatus['nightly'] = null
   try {
-    if (running) backTo = (await newestRelease(channel, force))?.version ?? null
+    if (running) backTo = (await newestRelease(force))?.version ?? null
     if (enabled) {
       const [builds, list] = await Promise.all([testBuilds(force), experimentPulls(force)])
       offered = offeredPulls(list, builds).map((p) => ({
@@ -142,7 +140,7 @@ export async function experimentsStatus(force = false): Promise<ExperimentsStatu
   } catch (err) {
     checkError = `Couldn't ask GitHub: ${(err as Error).message}`
   }
-  return { enabled, running, backTo: { channel, version: backTo }, offered, nightly, checkError }
+  return { enabled, running, backTo: { version: backTo }, offered, nightly, checkError }
 }
 
 /** An update offered to the System page and the update check. */
@@ -158,12 +156,11 @@ export interface OfferedUpdate {
 
 /**
  * What to offer as an update. On a pull request build, nothing: going back is the way off it.
- * On a nightly, a newer nightly. Otherwise the newest release on the channel.
+ * On a nightly, a newer nightly. Otherwise the newest release.
  */
 export async function offeredUpdate(
   current: string,
   experiment: { build: string } | null,
-  channel: 'stable' | 'beta',
   force: boolean,
 ): Promise<OfferedUpdate | null> {
   if (experiment) {
@@ -179,6 +176,6 @@ export async function offeredUpdate(
       build: n.tag,
     }
   }
-  const newest = await newestRelease(channel, force)
+  const newest = await newestRelease(force)
   return newest && compareVersions(newest.version, current) > 0 ? newest : null
 }

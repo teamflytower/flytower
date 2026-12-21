@@ -41,8 +41,8 @@ export interface OfferedExperiment {
 export interface ExperimentsStatus {
   enabled: boolean
   running: RunningExperiment | null
-  /** Where going back goes: the newest release on the chosen channel. */
-  backTo: { channel: 'stable' | 'beta'; version: string | null }
+  /** Where going back goes: the newest release. */
+  backTo: { version: string | null }
   offered: OfferedExperiment[]
   nightly:
     | (ExperimentBuild & {

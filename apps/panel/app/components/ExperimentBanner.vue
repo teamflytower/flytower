@@ -5,12 +5,11 @@ import type { RunningExperiment } from '~~/shared/experiments'
 const { data } = await useFetch<{
   running: RunningExperiment | null
   canLeave: boolean
-  channel: 'stable' | 'beta' | null
 }>('/api/experiment', {
   key: 'experiment',
-  default: () => ({ running: null, canLeave: false, channel: null }),
+  default: () => ({ running: null, canLeave: false }),
 })
-const { working, leave, channelName } = useTestBuilds()
+const { working, leave } = useTestBuilds()
 // Side by side on wide screens; on a phone the buttons go underneath.
 const wide = ref(true)
 onMounted(() => {
@@ -53,15 +52,15 @@ const actions = computed(() => {
       to: r.url,
       target: '_blank',
     },
-    ...(data.value?.canLeave && data.value.channel && r.from
+    ...(data.value?.canLeave && r.from
       ? [
           {
-            label: `Back to ${channelName(data.value.channel)}`,
+            label: 'Back to Stable',
             color: 'neutral' as const,
             variant: 'solid' as const,
             loading: working.value === 'leave',
             disabled: !!working.value,
-            onClick: () => leave(data.value!.channel!, r.since),
+            onClick: () => leave(r.since),
           },
         ]
       : []),
