@@ -25,7 +25,7 @@ Flytower is looked after by a small team in their spare time, so please give us 
 
 ## Supported versions
 
-Security fixes go into the latest stable release. Flytower updates itself from **System**, **Updates**, so the fix is the next update. Betas get fixes in the next beta.
+Only the newest release is supported. Security fixes go into the next release, which every install is offered from **System**, **Updates**, and are never backported to older ones. Releases are numbered by date (such as `2026.12.1`), so the newest is always the highest number.
 
 ## In scope
 

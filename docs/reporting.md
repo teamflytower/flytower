@@ -2,7 +2,7 @@
 description: 'Report a bug or suggest an idea from the panel: where a report can go, exactly what the diagnostics hold, and how they are scrubbed.'
 section: Looking after the machine
 order: 24
-since: '1.6.0'
+since: '2026.12.1'
 ---
 
 # Reporting a problem

@@ -72,6 +72,10 @@ Flytower is built to be safe to leave on the internet:
 
 If you find a security problem, please report it privately rather than in a public issue: email [security@flytower.dev](mailto:security@flytower.dev) or use [GitHub's private reporting](https://github.com/teamflytower/flytower/security/advisories/new). The [security policy](https://github.com/teamflytower/flytower/blob/main/SECURITY.md) has the details.
 
+## How are versions numbered?
+
+By year, month and a count of that month's releases: `2027.1.3` is the third release of January 2027. Every release goes to everyone, and the panel updates itself when you choose. If a release needs you to do something first, its notes say so under **Before you update**. The [changelog](/changelog) lists every release.
+
 ## Can friends help run the servers?
 
 Yes. Invite them with a link and choose what they can do, on one server or all of them. See [People and roles](/docs/people).
