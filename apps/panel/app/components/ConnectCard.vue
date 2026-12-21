@@ -141,7 +141,10 @@ const plan = computed(() => {
       <p>Server addresses, uptime checks and off-site backups, from your Connect account.</p>
 
       <div v-if="linking" class="space-y-3" data-e2e="connect-linking">
-        <p class="text-muted">Approve this code in your Connect account:</p>
+        <p class="text-muted">
+          Approve this code in your Connect account. Rebuilt machine? Enter your recovery code there
+          to keep the same box.
+        </p>
         <p class="font-mono text-2xl font-semibold tracking-widest" data-e2e="connect-code">
           {{ linking.userCode }}
         </p>

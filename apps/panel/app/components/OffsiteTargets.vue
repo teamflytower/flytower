@@ -218,6 +218,31 @@ async function importKit() {
   }
 }
 
+// A rebuilt machine finds the copies its old install made.
+const finding = ref<number | null>(null)
+async function findCopies(t: Target) {
+  finding.value = t.id
+  try {
+    const out = await $fetch<{ found: number; added: number; skipped: number }>(
+      `/api/system/backup-targets/${t.id}/discover` as string,
+      { method: 'POST' },
+    )
+    toast.add({
+      title: out.added
+        ? `Found ${out.added} ${out.added === 1 ? 'backup' : 'backups'}`
+        : 'No new backups found',
+      description: out.skipped
+        ? `${out.skipped} encrypted with another key. Add its recovery kit to use them.`
+        : undefined,
+      color: out.added ? 'success' : 'neutral',
+    })
+  } catch (err) {
+    toast.add({ title: "Couldn't look", description: errorMessage(err), color: 'error' })
+  } finally {
+    finding.value = null
+  }
+}
+
 const removing = ref<Target | null>(null)
 async function remove() {
   const t = removing.value
@@ -330,6 +355,17 @@ async function remove() {
             :data-e2e="`encrypt-${t.name}`"
             @update:model-value="(v: boolean) => setEncrypt(t, v)"
           />
+          <UTooltip text="Find copies">
+            <UButton
+              icon="i-lucide-search"
+              color="neutral"
+              variant="ghost"
+              :loading="finding === t.id"
+              :aria-label="`Find copies in ${t.name}`"
+              :data-e2e="`find-copies-${t.name}`"
+              @click="findCopies(t)"
+            />
+          </UTooltip>
           <UButton
             icon="i-lucide-trash-2"
             color="neutral"
