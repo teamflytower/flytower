@@ -46,7 +46,7 @@ class ReporterTest {
                 String summary = in.readLine();
                 assertTrue(summary.startsWith(
                         "{\"type\":\"summary\",\"probe\":\"1.0.0\",\"uptime\":10,\"hooks\":{\"server\":\"ok\"},"
-                                + "\"windows\":{\"10s\":{\"ticks\":200,\"tps\":20,\"mean\":5.23,\"min\":4,"
+                                + "\"windows\":{\"10s\":{\"ticks\":200,\"tps\":20.09,\"mean\":5.23,\"min\":4,"
                                 + "\"median\":4,\"p95\":4,\"p99\":4,\"max\":250}"), summary);
                 clock.addAndGet(Recorder.SECOND);
                 reporter.step();

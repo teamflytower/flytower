@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import { Bus } from '../server/jobs/bus'
 import { defaultProperties, randomSecret } from '../server/jobs/properties'
 import { parseProperties, toRecord } from '../server/properties'
 import { JobRunner, lowestFree, type AgentCall, type JobEvent } from '../server/jobs/runner'
+import { INSTALL_DIR } from '../server/spec/install'
 
 const JAR = 'pretend jar'
 const sha1 = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex')
@@ -27,6 +28,9 @@ function setup(
     failVerb?: Verb
     resolveError?: Error
     totalMemoryMb?: number
+    /** Resolve as an installer loader, like NeoForge. */
+    installer?: boolean
+    installFails?: boolean
   } = {},
 ) {
   const db = openDb(':memory:')
@@ -46,6 +50,15 @@ function setup(
         return { active: statuses.shift() ?? 'active', since: null }
       case 'server.delete':
         return { archivedTo: null }
+      case 'server.install': {
+        if (opts.installFails) throw new AgentError('failed', 'the installer exited with 1')
+        // What NeoForge's installer leaves: its own jar, libraries and a script.
+        const folder = join(root, INSTALL_DIR)
+        mkdirSync(join(folder, 'libraries', 'neoforge'), { recursive: true })
+        writeFileSync(join(folder, 'libraries', 'neoforge', 'unix_args.txt'), 'args')
+        writeFileSync(join(folder, 'run.sh'), 'script')
+        return {}
+      }
       default:
         return {}
     }
@@ -56,6 +69,16 @@ function setup(
     hash: { algorithm: 'sha1', value: opts.hash ?? sha1(JAR) },
     javaMajor: 25,
     loaderVersion: null,
+    ...(opts.installer
+      ? {
+          install: {
+            args: ['--install-server', '.'],
+            keep: ['libraries'],
+            launch: '@libraries/neoforge/unix_args.txt',
+          },
+          loaderVersion: '26.3.0.7',
+        }
+      : {}),
   }
   const vanilla: LoaderProvider = {
     id: 'vanilla',
@@ -213,6 +236,47 @@ describe('create-server job', () => {
     expect(() => runner.createServer({ ...input, acceptEula: false as true })).toThrow(
       'You need to accept the Minecraft EULA.',
     )
+  })
+
+  it('makes an installer loader through its installer, keeping only what it needs', async () => {
+    const { db, root, calls, runner } = setup({ installer: true, hash: sha1(JAR) })
+    const final = await runner.createServer({ ...input, loader: 'neoforge' }).done
+    expect(final).toMatchObject({ state: 'succeeded' })
+    expect(calls.map((c) => c[0]).slice(0, 4)).toEqual([
+      'runtime.install',
+      'server.create',
+      'server.install',
+      'server.configure',
+    ])
+    expect(calls[2]![1]).toEqual({
+      name: 'survival',
+      args: ['--install-server', '.'],
+      javaMajor: 25,
+    })
+    expect(calls[3]![1]).toEqual({
+      name: 'survival',
+      launch: '@libraries/neoforge/unix_args.txt',
+      probe: true,
+    })
+    expect(await readFile(join(root, 'libraries', 'neoforge', 'unix_args.txt'), 'utf8')).toBe(
+      'args',
+    )
+    expect(existsSync(join(root, 'server.jar'))).toBe(false)
+    expect(existsSync(join(root, 'run.sh'))).toBe(false)
+    expect(existsSync(join(root, '.flytower-staging'))).toBe(false)
+    expect(db.select().from(schema.servers).get()).toMatchObject({
+      loader: 'neoforge',
+      loaderVersion: '26.3.0.7',
+    })
+  })
+
+  it('takes a half-made server away when its installer fails', async () => {
+    const { db, calls, runner } = setup({ installer: true, installFails: true })
+    const final = await runner.createServer({ ...input, loader: 'neoforge' }).done
+    expect(final.state).toBe('failed')
+    expect(final.message).toContain('the installer exited with 1')
+    expect(calls.at(-1)).toEqual(['server.delete', { name: 'survival' }])
+    expect(db.select().from(schema.servers).all()).toHaveLength(0)
   })
 
   it('rolls back the OS side when the download fails its checksum', async () => {

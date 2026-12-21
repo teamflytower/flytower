@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { preferLoaders, rankVersions } from '../src/modrinth.ts'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -170,6 +171,29 @@ function fakeModrinth(calls: string[] = []): Fetch {
 }
 
 describe('modrinth', () => {
+  test("a Quilt server takes a release's Quilt file over its Fabric one", () => {
+    const v = (id: string, number: string, loaders: string[], date: string) => ({
+      id,
+      version_number: number,
+      loaders,
+      version_type: 'release',
+      date_published: date,
+    })
+    const ranked = rankVersions([
+      v('quilt-1', '1.0', ['quilt'], '2026-12-01'),
+      v('fabric-1', '1.0', ['fabric'], '2026-12-02'),
+      v('fabric-2', '2.0', ['fabric'], '2026-12-10'),
+      v('both-2', '2.0', ['fabric', 'quilt'], '2026-12-09'),
+    ])
+    expect(preferLoaders(ranked, ['quilt', 'fabric']).map((x) => x.id)).toEqual([
+      'both-2',
+      'fabric-2',
+      'quilt-1',
+      'fabric-1',
+    ])
+    expect(preferLoaders(ranked, ['fabric'])).toEqual(ranked)
+  })
+
   test('search filters by loader and version, and drops client-only mods', async () => {
     const calls: string[] = []
     const m = modrinthProvider(fakeModrinth(calls))

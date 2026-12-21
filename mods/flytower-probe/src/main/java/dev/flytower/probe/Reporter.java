@@ -96,7 +96,7 @@ final class Reporter implements Runnable {
             j.field(h.getKey(), clip(h.getValue(), 200));
         }
         j.close();
-        long up = now - recorder.started;
+        long up = recorder.ticking(now);
         j.key("windows").open();
         window(j, "10s", recorder.server.since(now - 10 * Recorder.SECOND), 10 * Recorder.SECOND, up);
         window(j, "1m", recorder.server.since(now - 60 * Recorder.SECOND), 60 * Recorder.SECOND, up);

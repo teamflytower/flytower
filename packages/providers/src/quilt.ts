@@ -36,6 +36,11 @@ interface InstallerVersion {
 /** Quilt marks pre-releases in the version (0.31.0-beta.9); everything else is stable. */
 const stable = (v: string) => !v.includes('-')
 
+/** How a Quilt server starts: the launch jar its installer makes. */
+export const QUILT_LAUNCH = '-jar quilt-server-launch.jar'
+/** What a Quilt server needs from its installer's output. */
+export const QUILT_KEEP = ['libraries', 'quilt-server-launch.jar', 'server.jar'] as const
+
 export function quiltProvider(fetchImpl: Fetch, mojang: Mojang, base = META): LoaderProvider {
   const cache = cached<unknown>(10 * 60_000)
   const get = <T>(path: string) =>
@@ -86,8 +91,8 @@ export function quiltProvider(fetchImpl: Fetch, mojang: Mojang, base = META): Lo
         loaderVersion: chosen.id,
         install: {
           args: ['install', 'server', mc, chosen.id, '--download-server', '--install-dir=.'],
-          keep: ['libraries', 'quilt-server-launch.jar', 'server.jar'],
-          launch: '-jar quilt-server-launch.jar',
+          keep: [...QUILT_KEEP],
+          launch: QUILT_LAUNCH,
         },
       }
     },
