@@ -63,6 +63,7 @@ export class ConnectService {
   private listeners = new Set<() => void>()
   private recoveryRetry: ReturnType<typeof setTimeout> | undefined
   private recoveryFailures = 0
+  private recoverySending: Promise<boolean> | null = null
 
   constructor(private deps: ConnectDeps) {}
 
@@ -131,7 +132,15 @@ export class ConnectService {
    * Gives Connect the recovery code's hash if it doesn't have it yet. On failure, tries again
    * with backoff (and on each session open) until it lands. Returns whether Connect has it.
    */
-  private async sendRecoveryCode(client: ConnectClient): Promise<boolean> {
+  private sendRecoveryCode(client: ConnectClient): Promise<boolean> {
+    // One send at a time: the session opening and start-up can ask together.
+    this.recoverySending ??= this.trySendRecoveryCode(client).finally(() => {
+      this.recoverySending = null
+    })
+    return this.recoverySending
+  }
+
+  private async trySendRecoveryCode(client: ConnectClient): Promise<boolean> {
     const s = this.stored()
     if (!s) return false
     if (s.recoveryCodeSent !== false) return true
@@ -149,7 +158,11 @@ export class ConnectService {
         err instanceof Error ? err.message.slice(0, 200) : 'unknown error'
       }`
       const delay = Math.min(15 * 60_000, 30_000 * 2 ** this.recoveryFailures++)
-      this.recoveryRetry = setTimeout(() => void this.sendRecoveryCode(client), delay)
+      this.recoveryRetry = setTimeout(async () => {
+        // The link may have changed meanwhile: use the client for the link as it is now.
+        const now = await this.linkedClient()
+        if (now) void this.sendRecoveryCode(now)
+      }, delay)
       this.emit()
       return false
     }
@@ -309,6 +322,8 @@ export class ConnectService {
   }
 
   private forget() {
+    clearTimeout(this.recoveryRetry)
+    this.recoveryFailures = 0
     this.session?.stop()
     this.session = null
     this.client = null
