@@ -61,6 +61,8 @@ export class ConnectService {
     entitlements: {},
   }
   private listeners = new Set<() => void>()
+  private recoveryRetry: ReturnType<typeof setTimeout> | undefined
+  private recoveryFailures = 0
 
   constructor(private deps: ConnectDeps) {}
 
@@ -125,20 +127,31 @@ export class ConnectService {
     return this.deps.transport ?? networkTransport
   }
 
-  /** Gives Connect the recovery code's hash if it doesn't have it yet. Retried on each open. */
-  private async sendRecoveryCode(client: ConnectClient) {
+  /**
+   * Gives Connect the recovery code's hash if it doesn't have it yet. On failure, tries again
+   * with backoff (and on each session open) until it lands. Returns whether Connect has it.
+   */
+  private async sendRecoveryCode(client: ConnectClient): Promise<boolean> {
     const s = this.stored()
-    if (!s || s.recoveryCodeSent !== false) return
+    if (!s) return false
+    if (s.recoveryCodeSent !== false) return true
+    clearTimeout(this.recoveryRetry)
     try {
       await client.setRecoveryCode(await this.deps.unseal(s.recoveryCodeSealed))
       const now = this.stored()
-      if (now?.boxId === s.boxId)
+      if (now?.boxId === s.boxId) {
         setSetting(this.deps.db, 'connect.box', { ...now, recoveryCodeSent: true })
+      }
+      this.recoveryFailures = 0
+      return true
     } catch (err) {
       this.error = `Couldn't save the recovery code with Connect yet: ${
         err instanceof Error ? err.message.slice(0, 200) : 'unknown error'
       }`
+      const delay = Math.min(15 * 60_000, 30_000 * 2 ** this.recoveryFailures++)
+      this.recoveryRetry = setTimeout(() => void this.sendRecoveryCode(client), delay)
       this.emit()
+      return false
     }
   }
 
@@ -180,6 +193,7 @@ export class ConnectService {
   }
 
   stop() {
+    clearTimeout(this.recoveryRetry)
     this.session?.stop()
     this.session = null
     this.linking?.abort.abort()
@@ -262,7 +276,16 @@ export class ConnectService {
   /** The recovery code, for the recovery kit. Takes the box back after a rebuild. */
   async recoveryCode(): Promise<string | null> {
     const s = this.stored()
-    return s ? this.deps.unseal(s.recoveryCodeSealed) : null
+    if (!s) return null
+    // A code Connect doesn't have yet wouldn't work after a rebuild: never hand that one out.
+    const client = await this.linkedClient()
+    if (!client || !(await this.sendRecoveryCode(client))) {
+      throw new ConnectError(
+        503,
+        "The recovery code isn't saved with Connect yet. Try again in a minute.",
+      )
+    }
+    return this.deps.unseal(s.recoveryCodeSealed)
   }
 
   /**

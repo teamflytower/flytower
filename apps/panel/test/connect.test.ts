@@ -232,14 +232,19 @@ describe('Flytower Connect', () => {
     fake.approved = false
     fake.unlinked = false
     fake.recoveryHash = null
-    fake.recoveryFails = 1
+    // Fails on linking, on the session opening, and when the owner asks for the code.
+    fake.recoveryFails = 3
     await connect.startLink()
     const ws = await until(() => fake.wait, 'the wait socket')
     fake.approved = true
     ws.send(JSON.stringify({ status: 'approved', boxId: 'box_1', name: 'nnt', recovered: false }))
     ws.close()
     await until(() => connect.state().linked, 'linked')
-    await until(() => getSetting(db, 'connect.box')?.recoveryCodeSent, 'the code sent')
+    await until(() => fake.recoveryFails === 1, 'two failed sends')
+    // Not saved with Connect yet: the code is refused rather than handed out.
+    await expect(connect.recoveryCode()).rejects.toThrow("isn't saved with Connect yet")
+    expect(await connect.recoveryCode()).toMatch(/^([A-Z0-9]{4}-){4}[A-Z0-9]{4}$/)
+    expect(getSetting(db, 'connect.box')?.recoveryCodeSent).toBe(true)
     expect(fake.recoveryHash).not.toBeNull()
   })
 
