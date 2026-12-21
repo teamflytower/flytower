@@ -7,7 +7,7 @@
  */
 import { cached, USER_AGENT } from './http.ts'
 import { rankVersions } from './modrinth.ts'
-import { ProviderError, type Fetch } from './types.ts'
+import { SourceDown, type Fetch } from './types.ts'
 
 const API = 'https://api.modrinth.com/v2'
 
@@ -33,6 +33,36 @@ export interface PackFile {
   sha512: string
   /** Required dependencies, as project ids with a version when the author pinned one. */
   dependencies: { projectId: string; versionId: string | null }[]
+}
+
+/** A Modrinth version found by one of its files' hashes. */
+export interface HashMatch {
+  projectId: string
+  versionId: string
+  versionNumber: string
+}
+
+/** A modpack in Modrinth's search. */
+export interface ModpackHit {
+  projectId: string
+  slug: string
+  title: string
+  description: string
+  iconUrl: string | null
+  downloads: number
+  serverSide: Side
+}
+
+/** A modpack version's `.mrpack`, from Modrinth's CDN. */
+export interface ModpackVersion {
+  versionId: string
+  versionNumber: string
+  name: string
+  channel: 'release' | 'beta' | 'alpha'
+  published: string
+  minecraft: string[]
+  loaders: string[]
+  file: { url: string; filename: string; size: number; sha512: string }
 }
 
 /** Where each kind of client extra goes in the player's instance, and what it's built for. */
@@ -92,14 +122,35 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
           signal: AbortSignal.timeout(20_000),
         })
       } catch {
-        throw new ProviderError("Couldn't reach Modrinth. Check the server's internet connection.")
+        throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
       }
       if (res.status === 404) return null
-      if (res.status === 429) throw new ProviderError('Modrinth is busy. Try again in a minute.')
-      if (!res.ok)
-        throw new ProviderError(`Modrinth answered ${res.status}. Try again in a minute.`)
+      if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
+      if (!res.ok) throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
       return res.json()
     }) as Promise<T | null>
+  }
+
+  async function post<T>(path: string, body: unknown): Promise<T | null> {
+    let res: Response
+    try {
+      res = await fetchImpl(`${api}${path}`, {
+        method: 'POST',
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
+      })
+    } catch {
+      throw new SourceDown("Couldn't reach Modrinth. Check the server's internet connection.")
+    }
+    if (res.status === 404) return null
+    if (res.status === 429) throw new SourceDown('Modrinth is busy. Try again in a minute.')
+    if (!res.ok) throw new SourceDown(`Modrinth answered ${res.status}. Try again in a minute.`)
+    return res.json() as Promise<T>
   }
 
   function toFile(v: RawVersion): PackFile | null {
@@ -149,6 +200,104 @@ export function modrinthPack(fetchImpl: Fetch = globalThis.fetch, api: string = 
       const q = new URLSearchParams({ ids: JSON.stringify([...new Set(versionIds)].sort()) })
       const raw = (await get<RawVersion[]>(`/versions?${q}`)) ?? []
       return raw.map(toFile).filter((f): f is PackFile => !!f)
+    },
+
+    /**
+     * The versions files belong to, by their SHA-512, in one request. Files Modrinth doesn't
+     * know are left out of the map.
+     */
+    async byHashes(sha512s: string[]): Promise<Map<string, HashMatch>> {
+      const out = new Map<string, HashMatch>()
+      const hashes = [...new Set(sha512s.filter((h) => /^[a-f0-9]{128}$/.test(h)))]
+      for (let i = 0; i < hashes.length; i += 500) {
+        const chunk = hashes.slice(i, i + 500)
+        const res =
+          (await post<Record<string, RawVersion>>('/version_files', {
+            hashes: chunk,
+            algorithm: 'sha512',
+          })) ?? {}
+        for (const [hash, v] of Object.entries(res)) {
+          // Modrinth answers by the hash asked for; check the file really has it.
+          if (!v.files.some((f) => f.hashes.sha512 === hash)) continue
+          out.set(hash, {
+            projectId: v.project_id,
+            versionId: v.id,
+            versionNumber: v.version_number,
+          })
+        }
+      }
+      return out
+    },
+
+    /**
+     * Modpacks a server can run (not client-only, for one of `loaders`) matching a search,
+     * most downloaded first when there's no query.
+     */
+    async searchModpacks(
+      query: string,
+      {
+        limit = 20,
+        loaders = ['fabric', 'quilt', 'neoforge'],
+      }: { limit?: number; loaders?: string[] } = {},
+    ): Promise<ModpackHit[]> {
+      const q = new URLSearchParams({
+        query: query.slice(0, 100),
+        facets: JSON.stringify([
+          ['project_type:modpack'],
+          ['server_side:required', 'server_side:optional'],
+          loaders.map((l) => `categories:${l}`),
+        ]),
+        limit: String(Math.min(Math.max(limit, 1), 50)),
+        ...(query.trim() ? {} : { index: 'downloads' }),
+      })
+      const res = await get<{
+        hits: {
+          project_id: string
+          slug: string
+          title: string
+          description: string
+          icon_url: string | null
+          downloads: number
+          server_side: string
+        }[]
+      }>(`/search?${q}`)
+      return (res?.hits ?? [])
+        .filter((h) => h.server_side !== 'unsupported')
+        .map((h) => ({
+          projectId: h.project_id,
+          slug: h.slug,
+          title: h.title,
+          description: h.description,
+          iconUrl: h.icon_url || null,
+          downloads: h.downloads,
+          serverSide: side(h.server_side),
+        }))
+    },
+
+    /** A modpack's versions that have a `.mrpack` on Modrinth's CDN, newest and most stable first. */
+    async modpackVersions(projectId: string): Promise<ModpackVersion[]> {
+      if (!/^[\w.-]{1,64}$/.test(projectId)) return []
+      const raw =
+        (await get<(RawVersion & { name: string })[]>(
+          `/project/${encodeURIComponent(projectId)}/version`,
+        )) ?? []
+      return rankVersions(raw).flatMap((v) => {
+        const f = v.files.find((x) => x.primary) ?? v.files[0]
+        if (!f?.hashes.sha512 || !f.filename.endsWith('.mrpack')) return []
+        if (!URL.canParse(f.url) || !PACK_HOSTS.has(new URL(f.url).hostname)) return []
+        return [
+          {
+            versionId: v.id,
+            versionNumber: v.version_number,
+            name: (v as { name?: string }).name ?? v.version_number,
+            channel: v.version_type,
+            published: v.date_published,
+            minecraft: v.game_versions,
+            loaders: v.loaders,
+            file: { url: f.url, filename: f.filename, size: f.size, sha512: f.hashes.sha512 },
+          },
+        ]
+      })
     },
 
     /** The newest file of a project for this Minecraft version and these loaders. */

@@ -1,6 +1,6 @@
 /** Turns a list of wanted content into exact files, pulling in required dependencies. */
 import type { ContentProvider, ContentRef, ContentTarget, ResolvedContent } from './content.ts'
-import { ProviderError } from './types.ts'
+import { ProviderError, SourceDown } from './types.ts'
 import { resolveUrl, type UrlRef } from './url.ts'
 import type { TweakType, VanillaTweaksProvider } from './vanillatweaks.ts'
 
@@ -33,6 +33,8 @@ export interface ResolvedSet {
   problems: string[]
   /** Things to know that don't stop an apply, like client-only items. */
   warnings: string[]
+  /** Set when a source couldn't be reached or answered with an error, so a retry may help. */
+  unavailable?: string
 }
 
 const MAX_ITEMS = 500
@@ -58,6 +60,7 @@ export async function resolveAll(
   const byProject = new Map<string, ResolvedContent & { requiredBy: string[] }>()
   const problems: string[] = []
   const warnings: string[] = []
+  let unavailable: string | undefined
   /** Asked-for projects, and whether each is switched on. */
   const askedOn = new Map<string, boolean>()
   // A switched-off item's failures, and its dependencies', don't stop anything.
@@ -93,6 +96,7 @@ export async function resolveAll(
         askedOn.set(r.projectId, !optional)
       } catch (err) {
         if (!(err instanceof ProviderError)) throw err
+        if (err instanceof SourceDown) unavailable ??= err.message
         fail(optional, err.message)
       }
       continue
@@ -134,6 +138,7 @@ export async function resolveAll(
       r = await from.resolve(ref, target)
     } catch (err) {
       if (!(err instanceof ProviderError)) throw err
+      if (err instanceof SourceDown) unavailable ??= err.message
       fail(optional, by ? `${by} needs ${ref.project}, but: ${err.message}` : err.message)
       continue
     }
@@ -222,7 +227,14 @@ export async function resolveAll(
         : `${source} marks ${item.title} as client-only. It's installed because ${listOf(item.requiredBy)} ${item.requiredBy.length === 1 ? 'needs' : 'need'} it; remove ${listOf(item.requiredBy)} if the server won't start.`,
     )
   }
-  return { items, problems, warnings }
+  for (const item of items) {
+    if (item.otherMinecraft && item.enabled) {
+      warnings.push(
+        `${item.title} ${item.versionNumber} isn't made for Minecraft ${target.minecraft}. It's installed because that version is pinned.`,
+      )
+    }
+  }
+  return { items, problems, warnings, ...(unavailable ? { unavailable } : {}) }
 }
 
 /** "A", "A and B", "A, B and C". */

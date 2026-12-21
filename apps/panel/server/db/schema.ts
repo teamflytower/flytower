@@ -1,10 +1,11 @@
-import type { ContentItem } from '../../shared/spec'
+import type { ContentItem, PackRef } from '../../shared/spec'
 import type { PublicPage } from '../../shared/public-page'
 import type { StatsSettings } from '../../shared/stats-settings'
 import type { MapSettings } from '../../shared/map-settings'
 import type { TrimRules } from '../../shared/trim-rules'
 import type { StoredRelay } from '../../shared/discord-relay'
 import type { Permission } from '../../shared/permissions'
+import { LOADER_IDS } from '@flytower/providers/loaders'
 import { sql } from 'drizzle-orm'
 import { currentApiKeyName } from './request-key'
 import {
@@ -46,6 +47,8 @@ export const users = sqliteTable('users', {
     .default('auto'),
   /** An IANA zone such as Europe/London; null follows the browser. */
   timeZone: text('time_zone'),
+  /** When the person put the Getting started list away; null while it shows. */
+  gettingStartedHiddenAt: integer('getting_started_hidden_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
 })
 
@@ -98,7 +101,7 @@ export const servers = sqliteTable(
   {
     name: text('name').primaryKey(),
     displayName: text('display_name').notNull(),
-    loader: text('loader', { enum: ['vanilla', 'fabric', 'paper'] }).notNull(),
+    loader: text('loader', { enum: LOADER_IDS }).notNull(),
     mcVersion: text('mc_version').notNull(),
     loaderVersion: text('loader_version'),
     javaMajor: integer('java_major').notNull(),
@@ -120,12 +123,16 @@ export const servers = sqliteTable(
     offsiteTarget: integer('offsite_target'),
     /** The spec's content list as written; the lockfile in the server folder pins it. */
     content: text('content', { mode: 'json' }).$type<ContentItem[]>().notNull().default([]),
+    /** The Modrinth modpack this server follows, at the version it's on; null for none. */
+    pack: text('pack', { mode: 'json' }).$type<PackRef>(),
     /** Restart once, automatically, when the console stops answering for five minutes. */
     restartWhenUnresponsive: integer('restart_when_unresponsive', { mode: 'boolean' })
       .notNull()
       .default(false),
     /** IANA time zone the server's scheduled tasks are read in. */
     timezone: text('timezone').notNull().default('UTC'),
+    /** Load flytower-probe to time every tick, where the game and Java allow it (#421). */
+    probe: integer('probe', { mode: 'boolean' }).notNull().default(true),
     /** The public status page's settings; null until it's first set. */
     publicPage: text('public_page', { mode: 'json' }).$type<PublicPage>(),
     /** Whether player stats are kept and who is left out; null until it's first set (on). */

@@ -28,3 +28,12 @@
 {"verb":"testing.ticks","kind":"event","valid":true,"value":{"n":1}}
 {"verb":"testing.ticks","kind":"event","valid":false,"note":"n counts from 1","value":{"n":0}}
 {"verb":"testing.ticks","kind":"event","valid":false,"note":"n is a number","value":{"n":"one"}}
+{"verb":"probe.follow","kind":"params","valid":true,"value":{"server":"survival"}}
+{"verb":"probe.follow","kind":"params","valid":false,"note":"a path, not a server name","value":{"server":"../etc"}}
+{"verb":"probe.follow","kind":"params","valid":false,"note":"never takes a socket path","value":{"server":"survival","socket":"/tmp/x.sock"}}
+{"verb":"probe.follow","kind":"result","valid":true,"value":{}}
+{"verb":"probe.follow","kind":"event","valid":true,"note":"a summary","value":{"type":"summary","probe":"1.0.0","uptime":30,"hooks":{"server":"ok","world":"ok","gc":"ok"},"windows":{"10s":{"ticks":200,"tps":20,"mean":0.45,"min":0.21,"median":0.37,"p95":0.66,"p99":1.63,"max":9.43},"1m":{"ticks":200,"tps":20,"mean":0.45,"min":0.21,"median":0.37,"p95":0.66,"p99":1.63,"max":9.43},"5m":{"ticks":200,"tps":20,"mean":0.45,"min":0.21,"median":0.37,"p95":0.66,"p99":1.63,"max":9.43}},"worlds":[{"name":"minecraft:overworld","1m":{"ticks":200,"tps":20,"mean":0.45,"min":0.21,"median":0.37,"p95":0.66,"p99":1.63,"max":9.43}}],"heap":{"usedMb":325,"maxMb":2048},"gc":{"pauses":3,"pauseMs":75}}}
+{"verb":"probe.follow","kind":"event","valid":true,"note":"a slow tick","value":{"type":"spike","ms":250,"gcMs":200,"ago":950}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"a negative time","value":{"type":"spike","ms":-1,"gcMs":0,"ago":0}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"unknown fields","value":{"type":"spike","ms":1,"gcMs":0,"ago":0,"command":"op me"}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"an unknown type","value":{"type":"hello"}}

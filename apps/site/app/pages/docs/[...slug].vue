@@ -56,14 +56,18 @@ if (page.value.path !== '/docs/readme') {
       <ContentRenderer :value="page" />
 
       <USeparator class="my-6" />
-      <ULink :to="editLink" target="_blank" class="text-sm text-muted hover:text-default">
+      <ULink
+        :to="editLink"
+        target="_blank"
+        class="inline-flex min-h-6 items-center text-sm text-muted hover:text-default"
+      >
         <UIcon name="i-lucide-pencil" class="mr-1 align-middle" />Suggest a change on GitHub
       </ULink>
       <UContentSurround :surround="surround ?? []" />
     </UPageBody>
 
     <template v-if="page.body?.toc?.links?.length" #right>
-      <UContentToc :links="page.body.toc.links" title="On this page">
+      <UContentToc :links="page.body.toc.links" title="On this page" aria-label="On this page">
         <template #bottom>
           <AdSlot class="mt-6 hidden lg:block" />
         </template>

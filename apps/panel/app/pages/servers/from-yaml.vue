@@ -18,7 +18,12 @@ content:
   - modrinth: lithium
 `
 
+// Edit as YAML in the wizard leaves its spec here.
 const text = ref(EXAMPLE)
+onMounted(() => {
+  const draft = takeSpecDraft()
+  if (draft) text.value = draft
+})
 const acceptEula = ref(false)
 const issues = ref<SpecIssue[]>([])
 const editor = ref<{ goToLine: (n: number) => void } | null>(null)
@@ -88,35 +93,23 @@ async function onFile(e: Event) {
     <template #body>
       <div class="mx-auto w-full max-w-3xl space-y-4">
         <div v-if="jobId && created" class="space-y-6">
-          <h2 class="font-display text-2xl tracking-wide uppercase">Building {{ created.name }}</h2>
-          <JobProgress :job-id="jobId" :steps="CREATE_SERVER_STEPS" @finished="finished = $event" />
-          <UAlert
-            v-if="finished?.state === 'succeeded' && created.hasContent"
-            color="info"
-            variant="subtle"
-            icon="i-lucide-package"
-            title="Your spec lists content"
-            description="Review the plan, then apply it."
+          <h2 class="font-display text-2xl tracking-wide uppercase">
+            {{
+              finished?.state === 'succeeded' ? `${created.name} is up` : `Building ${created.name}`
+            }}
+          </h2>
+          <JobProgress
+            :job-id="jobId"
+            :steps="createSteps(created.hasContent)"
+            @finished="finished = $event"
           />
-          <div v-if="finished" class="flex gap-3">
-            <UButton
-              v-if="finished.state === 'succeeded'"
-              :label="created.hasContent ? 'Review content' : 'Go to server'"
-              icon="i-lucide-arrow-right"
-              trailing
-              :to="
-                created.hasContent
-                  ? `/servers/${created.name}/settings/yaml?review`
-                  : `/servers/${created.name}`
-              "
-            />
-            <UButton
-              v-else
-              label="Change the spec and try again"
-              icon="i-lucide-rotate-ccw"
-              @click="jobId = null"
-            />
-          </div>
+          <NewServerDone v-if="finished?.state === 'succeeded'" :name="created.name" />
+          <UButton
+            v-else-if="finished"
+            label="Change the spec and try again"
+            icon="i-lucide-rotate-ccw"
+            @click="jobId = null"
+          />
         </div>
 
         <template v-else>

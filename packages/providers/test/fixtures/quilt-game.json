@@ -1,0 +1,5 @@
+[
+  { "version": "26.4-pre-1", "stable": false },
+  { "version": "26.3", "stable": true },
+  { "version": "1.16.5", "stable": true }
+]

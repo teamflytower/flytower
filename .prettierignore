@@ -9,3 +9,5 @@ bun.lock
 protocol/schema.json
 **/.agents/skills
 **/skills-lock.json
+mods/*/build
+mods/*/.gradle

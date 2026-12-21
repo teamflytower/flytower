@@ -110,8 +110,8 @@ async function addChunky() {
       color="neutral"
       variant="subtle"
       icon="i-lucide-info"
-      title="Needs Fabric or Paper"
-      description="Needs Fabric or Paper."
+      title="Needs mods or plugins"
+      description="Change the loader in Settings."
       :actions="[
         {
           label: 'Settings',
@@ -129,9 +129,9 @@ async function addChunky() {
       icon="i-lucide-package-plus"
       title="Chunky isn't installed"
       :description="
-        server.loader === 'paper'
+        contentFamily(server.loader) === 'plugins'
           ? 'Add the Chunky plugin to use this.'
-          : 'Add Chunky and Fabric API to use this.'
+          : 'Add the Chunky mod to use this.'
       "
       :actions="[{ label: 'Add Chunky', icon: 'i-lucide-plus', onClick: addChunky }]"
     />

@@ -1,10 +1,11 @@
 ---
-description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric or Paper, the version, memory and port, then review the plan and start it.'
+description: 'Create your first Minecraft server in Flytower: choose vanilla, Fabric, Quilt, NeoForge, Paper or Purpur, the version, memory and port, then review the plan and start it.'
 section: Getting started
 order: 3
 panelRoute:
   - '/'
   - '/servers/new'
+  - '/servers/new/**'
   - '/servers/import'
   - '/servers/:name'
   - '/servers/:name/**'
@@ -15,29 +16,72 @@ panelRoute:
 
 ## Create it
 
-::screenshot{name="new-server" anchor="new-server.loader" labels="new-server.name, new-server.loader, new-server.memory, new-server.port"}
-The New server form.
+::screenshot{name="new-server" anchor="new-server.loader" labels="new-server.name, new-server.loader, new-server.memory"}
+The Details step of a new server.
 ::
 
-1. **Servers**, :ui{anchor="servers.new"}.
-2. Give it a :ui[name]{anchor="new-server.name"}, which is what players see. The **short name** below it is used for its folder and can't change later.
-3. Pick a :ui[loader]{anchor="new-server.loader"}:
+1. **Servers**, :ui{anchor="servers.new"}, then choose how to start: a **starter** (below), or **Blank** to pick everything yourself.
+2. Give it a :ui[name]{anchor="new-server.name"}, which is what players see. Its **folder name** is shown under it; **Change** it if you like, but it can't change later.
+3. Pick a :ui[loader]{anchor="new-server.loader"} (Blank only; a starter brings its own):
    - **Vanilla**: Mojang's server, unchanged. Datapacks only.
    - **Fabric**: for mods (performance mods like Lithium, or gameplay mods). Datapacks work too.
+   - **Quilt**: for Quilt mods and most Fabric ones. Datapacks work too.
+   - **NeoForge**: for NeoForge mods, including the big modpacks. Datapacks work too.
    - **Paper**: for plugins (from Modrinth or Hangar), with Paper's own performance improvements. Datapacks work too.
-4. Pick the **Minecraft version**. The newest release is chosen for you; tick **Snapshots** to see test versions.
+   - **Purpur**: Paper with more settings to change gameplay. Paper's plugins work on it.
+
+   Quilt and NeoForge are set up by their own official installers, which Flytower runs for you in a locked-down sandbox.
+
+4. Pick the **Minecraft version**. The newest release is chosen for you; with a starter, the newest one all its mods or plugins support.
 5. Choose :ui[memory]{anchor="new-server.memory"}. The slider stops at what the machine has free (see _Memory budget_ below).
-6. Leave :ui[port]{anchor="new-server.port"} empty to use the next free one, starting at 25565.
-7. :ui{anchor="new-server.create"}. Flytower installs the right Java, downloads the server, accepts the EULA for you (you agree to it by creating the server), and starts it.
+6. **More options** has the :ui[port]{anchor="new-server.port"} (the next free one, from 25565, is filled in), the loader's own version, and **Show snapshots** for test versions of Minecraft.
+7. **Review** lists what will be downloaded: the server, its Java, and any mods, plugins or datapacks with what they need. Tick the Minecraft EULA, then :ui{anchor="new-server.create"}. **Edit as YAML** opens the same server as a [spec](spec.md) to change anything the form doesn't cover.
+
+Flytower installs the right Java, downloads the server, installs its content, and starts it. When it's up, you get the address to share and links to the whitelist, content and backups.
 
 Players connect to :value{of="server.address"} (:ui{anchor="server.copy-address" do}). That's your VPS's address, with `:port` if it isn't 25565. To give each server a name of its own instead, see [Addresses and DNS](addresses.md).
 
+## Starters
+
+A starter fills in the loader, memory, settings and content for a common kind of server. Everything can still be changed on the way, and Review shows exactly what will be installed.
+
+| Starter       | Loader  | What's in it                                                         | Memory |
+| ------------- | ------- | -------------------------------------------------------------------- | ------ |
+| Survival      | Vanilla | Normal difficulty, whitelist on                                      | 3 GB   |
+| Fast survival | Fabric  | Fabric API, Lithium, FerriteCore, C2ME, Chunky; whitelist on         | 4 GB   |
+| Creative flat | Vanilla | Creative, flat world, peaceful, no structures                        | 2 GB   |
+| Community     | Paper   | LuckPerms, EssentialsX, CoreProtect, Chunky                          | 4 GB   |
+| Small machine | Fabric  | Lithium, FerriteCore, Chunky; view distance 6, simulation distance 4 | 2 GB   |
+
+Starter mods and plugins come from Modrinth, at their newest versions for the Minecraft version you pick. With the whitelist on, add players on the server's **Players** tab before they can join.
+
+### Your own starters
+
+To start new servers like one you already have, open its **Settings**, **Maintenance**, and choose **Save as starter**. It keeps the loader, Minecraft version, memory, settings and content, but not the world, name, port or address. Your starters are listed first, under **Yours**; each card's menu can rename it, download it as YAML or delete it. **Add from file** takes a starter downloaded from another Flytower.
+
+## Modpacks
+
+**Modpack** on the Start page searches Modrinth for Fabric, Quilt and NeoForge packs a server can run, or takes a `.mrpack` file you upload. The pack sets the Minecraft version and the loader with its version. Forge packs aren't supported.
+
+- Every mod and datapack is matched to Modrinth by its checksum and pinned to that exact version. Mods Modrinth doesn't know, and client-only ones such as Sodium, are left out; **Left out** lists them.
+- Mods the pack marks optional are switched on; turn off any you don't want.
+- The pack's config files (its `overrides` and `server-overrides` folders) are copied in before the first start. Code in them (`.jar` files and the like) never is, and nor is `server.properties`.
+- A datapack the pack pins for another Minecraft version is still installed, with a warning: Minecraft loads it anyway.
+
+### Following a pack
+
+A server made from a Modrinth pack remembers it (`pack:` in its spec). When the pack's author releases a newer version on the same channel, the Content tab shows **Update to** with the new version, and it counts in the server's updates.
+
+Updating swaps the pack's own mods for the new version's and moves Minecraft and Fabric with it. Mods you added yourself stay, and so does an optional mod you switched off. The pack's config files aren't copied again, so your edits to them are kept. You see the full plan before anything changes, and a backup is taken first.
+
+Remove `pack:` from the spec to stop following it.
+
 ## Other ways to start
 
-- **Import server**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Paper, Spigot and Purpur servers are recognised. Spigot and Purpur come in as Paper, which reads the same worlds and plugins. `server.properties`, the whitelist, ops and bans come across.
-- **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower.
+- **Import**: upload a world (a zip of the world folder) or a whole server folder, from your own computer or another host. Vanilla, Fabric, Quilt, NeoForge, Paper, Spigot and Purpur servers are recognised. Spigot comes in as Paper, which reads the same worlds and plugins. Forge servers aren't supported. `server.properties`, the whitelist, ops and bans come across.
+- **From YAML**: paste a [server spec](spec.md), for example one downloaded from another Flytower. Content it lists is installed before the server first starts.
 - **Clone** (a server's **Settings**, **Maintenance**): a copy with the same settings and content, with or without its world.
-- **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import server**.
+- **A deleted server**: deleting a server archives its folder first, and you can import it back from **Import**.
 
 ## The server's tabs
 

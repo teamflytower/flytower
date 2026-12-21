@@ -1,4 +1,4 @@
-import { chmod, readFile, rename, writeFile } from 'node:fs/promises'
+import { chmod, cp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
@@ -21,6 +21,8 @@ import {
   type JobEvent,
 } from '../../shared/utils/jobs'
 import { moveBack, moveIn, type ImportSource } from '../imports/move'
+import { runInstaller, STAGING } from '../spec/install'
+import { probeFits } from '../../shared/probe'
 import { parseProperties, setProperties, stringifyProperties, toRecord } from '../properties'
 import { Bus } from './bus'
 import { defaultProperties, EULA, randomPassword, randomSecret } from './properties'
@@ -56,9 +58,14 @@ export interface SpecExtras {
   content?: ServerSpec['content']
   hostname?: string | null
   recovery?: ServerSpec['recovery']
+  probe?: boolean
   publicPage?: ServerSpec['public']
   stats?: ServerSpec['stats']
   map?: ServerSpec['map']
+  /** A folder of files to copy into the new server before it starts: a modpack's overrides. */
+  files?: string
+  /** The Modrinth modpack the new server follows. */
+  pack?: ServerSpec['pack']
 }
 
 export interface RunnerDeps {
@@ -75,6 +82,8 @@ export interface RunnerDeps {
   totalMemoryMb?: () => number
   /** The hostname router (#76): its port is never given to a server, and new servers join it. */
   routing?: { reservedPorts(): number[]; serverChanged(name: string): Promise<void> }
+  /** Installs a new server's asked-for content before it first starts (spec/apply.ts). */
+  installContent?: (name: string, report: (message: string) => void) => Promise<void>
 }
 
 export const STEPS = CREATE_SERVER_STEPS
@@ -253,7 +262,10 @@ export class JobRunner {
 
   private stepper(id: number, steps: readonly string[]) {
     return (
-      label: (typeof IMPORT_STEPS)[number] | (typeof CLONE_STEPS)[number],
+      label:
+        | (typeof IMPORT_STEPS)[number]
+        | (typeof CLONE_STEPS)[number]
+        | (typeof CREATE_SERVER_STEPS)[number],
       message: string | null = null,
     ) => {
       const index = steps.indexOf(label)
@@ -312,9 +324,30 @@ export class JobRunner {
 
       // The jar is always fresh from the trusted source; an uploaded jar is never run.
       step('Downloading Minecraft', resolved.url)
-      const part = join(dir, 'server.jar.part')
-      await downloadVerified(this.deps.fetch, resolved.url, part, resolved.hash)
-      await rename(part, join(dir, 'server.jar'))
+      if (resolved.install) {
+        // The loader's installer makes the server's files; it runs as the server's user.
+        const folder = await runInstaller({
+          name: input.name,
+          dir,
+          resolved,
+          fetch: this.deps.fetch,
+          agent,
+        })
+        for (const k of resolved.install.keep) await rename(join(folder, k), join(dir, k))
+        await rm(join(dir, STAGING), { recursive: true, force: true })
+      } else {
+        const part = join(dir, 'server.jar.part')
+        await downloadVerified(this.deps.fetch, resolved.url, part, resolved.hash)
+        await rename(part, join(dir, 'server.jar'))
+      }
+      const probe = (extras.probe ?? true) && probeFits(input.mcVersion, resolved.javaMajor)
+      if (resolved.install || probe) {
+        await agent('server.configure', {
+          name: input.name,
+          ...(resolved.install ? { launch: resolved.install.launch } : {}),
+          ...(probe ? { probe } : {}),
+        })
+      }
 
       if (source) {
         step('Moving files in')
@@ -360,6 +393,11 @@ export class JobRunner {
         await writeFile(join(dir, file), body)
         await chmod(join(dir, file), 0o660)
       }
+      if (!given && extras.files) {
+        step('Copying pack files')
+        await cp(extras.files, dir, { recursive: true, force: true })
+        await agent('server.permissions', { name: input.name }, { timeoutMs: 120_000 })
+      }
       db.insert(schema.servers)
         .values({
           name: input.name,
@@ -383,8 +421,10 @@ export class JobRunner {
               }
             : {}),
           content: extras.content ?? [],
+          pack: extras.pack ?? null,
           hostname: extras.hostname ?? null,
           restartWhenUnresponsive: extras.recovery?.restartWhenUnresponsive ?? false,
+          probe: extras.probe ?? true,
           publicPage: extras.publicPage ?? null,
           stats: extras.stats ?? null,
           map: extras.map ?? null,
@@ -392,6 +432,12 @@ export class JobRunner {
         .run()
       // With routing on, a server with a hostname listens on 127.0.0.1 behind the router.
       await this.deps.routing?.serverChanged(input.name)
+
+      // Mods and plugins go in before the first start, so the world is made with them.
+      if (!given && extras.content?.length && this.deps.installContent) {
+        step('Installing content')
+        await this.deps.installContent(input.name, (message) => step('Installing content', message))
+      }
 
       step('Starting the server')
       await agent('service.start', { server: input.name })

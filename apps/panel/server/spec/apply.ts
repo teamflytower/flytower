@@ -8,8 +8,11 @@ import { basename, dirname, join } from 'node:path'
 import { eq } from 'drizzle-orm'
 import {
   ACCEPTS,
+  LOADERS,
   type ContentKind,
   downloadVerified,
+  installedFiles,
+  launchFor,
   ProviderError,
   requestDownload,
   type ContentProvider,
@@ -43,7 +46,8 @@ import type { ServerPermission } from '../../shared/permissions'
 import { budgetProblem, type MemoryUser } from '../memory'
 
 export const PLAN_TTL_MS = 15 * 60_000
-const STAGING = '.flytower-staging'
+import { INSTALL_DIR, runInstaller, STAGING } from './install'
+import { probeFits } from '../../shared/probe'
 
 export class SpecError extends JobError {}
 
@@ -255,14 +259,42 @@ export class SpecService {
   }
 
   async plan(name: string, spec: ServerSpec, upgrade?: true | string[]): Promise<PublicPlan> {
-    const { db } = this.deps
     const needs = await this.needs(name, spec, upgrade)
+    const plan = await this.draft(name, spec, upgrade)
+    this.sweep()
+    const id = Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString('hex')
+    this.plans.set(id, {
+      plan,
+      fingerprint: await this.fingerprint(name),
+      at: this.now(),
+      needs,
+    })
+    return publicPlan(id, plan)
+  }
+
+  /**
+   * Installs the content a server made a moment ago asks for, inside its create job: the
+   * server hasn't started yet, so nothing restarts and there's nothing to back up.
+   */
+  async installNew(name: string, report: (message: string) => void): Promise<void> {
+    const plan = await this.draft(name, await this.currentSpec(name))
+    if (plan.problems.length) throw new SpecError(plan.problems[0]!)
+    // The create job owns the progress; this only passes on what's being fetched.
+    const job = {
+      id: 0,
+      step: (index: number, message?: string | null) => report(message ?? SPEC_STEPS[index]!),
+    } as unknown as JobTracker
+    await this.run(name, { ...plan, backup: false, restart: false }, job)
+  }
+
+  private async draft(name: string, spec: ServerSpec, upgrade?: true | string[]): Promise<Plan> {
+    const { db } = this.deps
     const row = this.row(name)
     const dir = this.deps.serverDir(name)
     const props = await this.deps.readProperties(name)
     const lock = await readLock(dir)
     const levelName = levelNameOf(props)
-    const plan = await makePlan({
+    return makePlan({
       row,
       props,
       lock,
@@ -294,15 +326,6 @@ export class SpecService {
       },
       now: () => new Date(this.now()),
     })
-    this.sweep()
-    const id = Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString('hex')
-    this.plans.set(id, {
-      plan,
-      fingerprint: await this.fingerprint(name),
-      at: this.now(),
-      needs,
-    })
-    return publicPlan(id, plan)
   }
 
   /**
@@ -413,8 +436,19 @@ export class SpecService {
           { vendor: 'temurin', major: s.javaMajor },
           { timeoutMs: 10 * 60_000 },
         )
-        job.step(2, `Minecraft ${s.minecraft}`)
-        await downloadVerified(this.deps.fetch, s.url, join(staging, 'new', 'server.jar'), s.hash)
+        if (s.install) {
+          job.step(2, `${LOADERS[s.loader].name} installer`)
+          await runInstaller({
+            name,
+            dir,
+            resolved: s,
+            fetch: this.deps.fetch,
+            agent: this.deps.agent,
+          })
+        } else {
+          job.step(2, `Minecraft ${s.minecraft}`)
+          await downloadVerified(this.deps.fetch, s.url, join(staging, 'new', 'server.jar'), s.hash)
+        }
       }
       for (const [i, d] of work.downloads.entries()) {
         job.step(2, `${d.title} (${i + 1} of ${work.downloads.length})`)
@@ -474,8 +508,26 @@ export class SpecService {
         await move(from, to)
       }
       if (work.server) {
-        await move(join(dir, 'server.jar'), join(staging, 'old', 'server.jar'))
-        await move(join(staging, 'new', 'server.jar'), join(dir, 'server.jar'))
+        const s = work.server
+        // The new files replace the old ones, and whatever the old loader's installer left
+        // goes too: a server.jar unpacks its own libraries on start.
+        const replaced = [
+          ...new Set([
+            'server.jar',
+            ...installedFiles(this.row(name).loader as LoaderId),
+            ...(s.install ? ['libraries', ...s.install.keep] : []),
+          ]),
+        ]
+        for (const f of replaced) {
+          if (await lstat(join(dir, f)).catch(() => null)) {
+            await move(join(dir, f), join(staging, 'old', f))
+          }
+        }
+        if (s.install) {
+          for (const k of s.install.keep) await move(join(dir, INSTALL_DIR, k), join(dir, k))
+        } else {
+          await move(join(staging, 'new', 'server.jar'), join(dir, 'server.jar'))
+        }
       }
       await writeLock(dir, lock)
 
@@ -496,7 +548,7 @@ export class SpecService {
       // off by name, which Minecraft would remember in level.dat. A pack someone switched off
       // by name earlier is switched on by name too; for any other pack that's a harmless no-op.
       const row = this.row(name)
-      await datapack(row.loader === 'paper' ? 'minecraft:reload' : 'reload')
+      await datapack(LOADERS[row.loader].reload)
       for (const r of renames.filter((r) => r.enable)) {
         await datapack(`datapack enable "file/${basename(r.to)}"`)
       }
@@ -514,18 +566,64 @@ export class SpecService {
   }
 
   private async saveSettings(name: string, plan: Plan) {
-    const { db, agent } = this.deps
+    const { agent } = this.deps
     const s = plan.work.settings
     const game = plan.work.server
     const row = this.row(name)
     const javaMajor = game && game.javaMajor !== row.javaMajor ? game.javaMajor : undefined
-    if (s.memoryMb !== undefined || s.port !== undefined || javaMajor !== undefined) {
-      await agent('server.configure', { name, memoryMb: s.memoryMb, port: s.port, javaMajor })
+    // How the server starts, set whenever a loader with an installer comes or goes.
+    const launch =
+      game && (game.install || LOADERS[row.loader as LoaderId]?.installer)
+        ? (game.install?.launch ?? '-jar server.jar')
+        : undefined
+    // The probe, when switching it or the game changes whether it can load.
+    const probeBefore = row.probe && probeFits(row.mcVersion, row.javaMajor)
+    const probeAfter =
+      (s.probe ?? row.probe) &&
+      probeFits(game?.minecraft ?? row.mcVersion, game?.javaMajor ?? row.javaMajor)
+    const probe = probeAfter !== probeBefore ? probeAfter : undefined
+    if (
+      s.memoryMb !== undefined ||
+      s.port !== undefined ||
+      javaMajor !== undefined ||
+      launch !== undefined ||
+      probe !== undefined
+    ) {
+      await agent('server.configure', {
+        name,
+        memoryMb: s.memoryMb,
+        port: s.port,
+        javaMajor,
+        launch,
+        probe,
+      })
     }
-    const props = { ...s.properties }
-    if (s.port !== undefined) props['server-port'] = String(s.port)
-    if (Object.keys(props).length) await this.deps.writeProperties(name, props)
-    db.update(schema.servers)
+    try {
+      const props = { ...s.properties }
+      if (s.port !== undefined) props['server-port'] = String(s.port)
+      if (Object.keys(props).length) await this.deps.writeProperties(name, props)
+      this.saveRow(name, plan)
+    } catch (err) {
+      // The files go back to the old loader, so the server must start the old way too.
+      if (launch !== undefined || javaMajor !== undefined) {
+        await agent('server.configure', {
+          name,
+          ...(javaMajor !== undefined ? { javaMajor: row.javaMajor } : {}),
+          ...(launch !== undefined
+            ? { launch: launchFor(row.loader as LoaderId, row.loaderVersion) }
+            : {}),
+        }).catch(() => {})
+      }
+      throw err
+    }
+    await this.settingsSaved(name, plan, row)
+  }
+
+  private saveRow(name: string, plan: Plan) {
+    const s = plan.work.settings
+    const game = plan.work.server
+    this.deps.db
+      .update(schema.servers)
       .set({
         ...(s.displayName !== undefined ? { displayName: s.displayName } : {}),
         ...(s.hostname !== undefined ? { hostname: s.hostname } : {}),
@@ -552,6 +650,8 @@ export class SpecService {
         ...(s.restartWhenUnresponsive !== undefined
           ? { restartWhenUnresponsive: s.restartWhenUnresponsive }
           : {}),
+        ...(s.pack !== undefined ? { pack: s.pack } : {}),
+        ...(s.probe !== undefined ? { probe: s.probe } : {}),
         ...(s.publicPage ? { publicPage: s.publicPage } : {}),
         ...(s.stats ? { stats: s.stats } : {}),
         ...(s.map ? { map: s.map } : {}),
@@ -560,6 +660,11 @@ export class SpecService {
       })
       .where(eq(schema.servers.name, name))
       .run()
+  }
+
+  /** Tells the rest of the panel what changed, once it's all saved. */
+  private async settingsSaved(name: string, plan: Plan, row: { stats: unknown }) {
+    const s = plan.work.settings
     if (s.backups) this.deps.schedulesChanged?.()
     if (s.stats) this.deps.statsChanged?.(name, row.stats)
     await this.deps.mapChanged?.(name)

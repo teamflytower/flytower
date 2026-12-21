@@ -2,6 +2,7 @@
  * Content providers: mods and datapacks from somewhere, resolved to one exact file with a
  * hash. The panel sees only this interface.
  */
+import { LOADER_IDS, LOADERS } from './loaders.ts'
 import type { ExpectedHash, LoaderId } from './types.ts'
 
 export type ContentKind = 'mod' | 'plugin' | 'datapack'
@@ -15,11 +16,9 @@ export interface ContentTarget {
 }
 
 /** Which loaders accept which kinds. Every loader takes datapacks. */
-export const ACCEPTS: Record<LoaderId, readonly ContentKind[]> = {
-  vanilla: ['datapack'],
-  fabric: ['mod', 'datapack'],
-  paper: ['plugin', 'datapack'],
-}
+export const ACCEPTS = Object.fromEntries(
+  LOADER_IDS.map((id) => [id, LOADERS[id].accepts]),
+) as Record<LoaderId, readonly ContentKind[]>
 
 export interface ContentHit {
   source: ContentSourceId
@@ -36,6 +35,8 @@ export interface ContentHit {
    * search asks for them.
    */
   serverSide: 'required' | 'optional' | 'unsupported' | 'unknown'
+  /** The loader a mod was made for, when it isn't the server's own (a Fabric mod on Quilt). */
+  madeFor?: string
 }
 
 export interface ContentVersion {
@@ -75,6 +76,8 @@ export interface ResolvedContent {
    * always right, so it's installed anyway when asked for, with a warning.
    */
   clientOnly?: boolean
+  /** A pinned datapack whose source doesn't list the server's Minecraft version. */
+  otherMinecraft?: boolean
 }
 
 export interface ContentRef {

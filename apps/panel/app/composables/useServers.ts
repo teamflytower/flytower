@@ -7,7 +7,9 @@ import type { RelayView } from '#shared/discord-relay'
 export type ServiceState =
   'active' | 'inactive' | 'activating' | 'deactivating' | 'failed' | 'unknown'
 
-export type LoaderId = 'vanilla' | 'fabric' | 'paper'
+import { LOADERS, type LoaderId } from '@flytower/providers/loaders'
+
+export type { LoaderId }
 
 /** Trouble Flytower has noticed: crashed, stopped after crashing repeatedly, or stuck. */
 export type Condition = 'crashed' | 'crash-loop' | 'unresponsive' | null
@@ -37,22 +39,12 @@ export function crashReportLink(server: string, report: string) {
   }
 }
 
-/** How each loader is named and described in the UI. */
-export const LOADERS: Record<
-  LoaderId,
-  { label: string; description: string; versionLabel: string | null }
-> = {
-  fabric: { label: 'Fabric', description: 'Runs Fabric mods', versionLabel: 'Fabric loader' },
-  paper: {
-    label: 'Paper',
-    description: 'Faster vanilla, runs plugins',
-    versionLabel: 'Paper build',
-  },
-  vanilla: { label: 'Vanilla', description: 'Plain Minecraft', versionLabel: null },
-}
+/** How each loader is named and described in the UI, and what it can do. */
+export { LOADERS }
+export { contentFamily } from '@flytower/providers/loaders'
 export const loaderItems = (Object.keys(LOADERS) as LoaderId[]).map((value) => ({
   value,
-  label: LOADERS[value].label,
+  label: LOADERS[value].name,
   description: LOADERS[value].description,
 }))
 
@@ -68,6 +60,8 @@ export interface Server {
   hostname: string | null
   createdAt: string
   restartWhenUnresponsive: boolean
+  /** Whether flytower-probe times every tick (from the next start). */
+  probe: boolean
   publicPage: PublicPage
   stats: StatsSettings
   map: MapSettings
@@ -109,7 +103,7 @@ export function useLiveMetrics() {
 }
 
 export const loaderLabel = (s: Pick<Server, 'loader' | 'mcVersion'>) =>
-  `${LOADERS[s.loader]?.label ?? s.loader} ${s.mcVersion}`
+  `${LOADERS[s.loader]?.name ?? s.loader} ${s.mcVersion}`
 
 export const formatMemory = (mb: number) => `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB`
 

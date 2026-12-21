@@ -3,6 +3,25 @@ import { ServerName } from './names.ts'
 
 const Port = z.number().int().min(1024).max(65535)
 
+/** A plain file or folder name: no leading dot or hyphen, nothing the shell would expand. */
+const SEGMENT = '[A-Za-z0-9_+][A-Za-z0-9._+-]*'
+/** A server's start line after the JVM's flags; the agent checks it the same way. */
+const Launch = z
+  .string()
+  .max(200)
+  .regex(new RegExp(`^(-jar ${SEGMENT}\\.jar|@libraries/(${SEGMENT}/)+unix_args\\.txt)$`))
+
+/**
+/**
+ * One argument for a loader's installer: plain words, options and relative paths, nothing that
+ * leaves the install folder. The agent checks it the same way.
+ */
+const InstallArg = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^(?!(.*=)?\/)(?!(.*[/=])?\.\.(\/|$))[A-Za-z0-9._+=:/@-]+$/)
+
 /**
  * Every operation the agent will perform. The agent refuses anything not listed here,
  * so this list is the whole of the panel's root access.
@@ -202,10 +221,25 @@ export const verbs = {
         port: Port.optional(),
         /** Switches the server to another installed Java (runtime.install first). */
         javaMajor: z.number().int().min(8).max(99).optional(),
+        /**
+         * How the server starts after the JVM's flags: `-jar <file>.jar` (the default is
+         * `-jar server.jar`), or a loader's `@libraries/<path>/unix_args.txt` argument file.
+         */
+        launch: Launch.optional(),
+        /**
+         * Whether the server loads flytower-probe from its next start. The agent builds the
+         * flag from its own paths, and leaves it off if the release has no probe.
+         */
+        probe: z.boolean().optional(),
       })
       .strict()
       .refine(
-        (p) => p.memoryMb !== undefined || p.port !== undefined || p.javaMajor !== undefined,
+        (p) =>
+          p.memoryMb !== undefined ||
+          p.port !== undefined ||
+          p.javaMajor !== undefined ||
+          p.launch !== undefined ||
+          p.probe !== undefined,
         'nothing to change',
       ),
     result: z.object({}),
@@ -355,6 +389,23 @@ export const verbs = {
     params: z.object({ lines: z.number().int().min(1).max(500) }).strict(),
     result: z.object({ lines: z.array(z.string()).max(500) }),
   },
+  /**
+   * Runs a loader's installer (NeoForge, Quilt) once, as the server's own user in a sandbox
+   * like the server's, with the server's Java: `java -jar installer.jar <args>` inside
+   * `<server>/.flytower-staging/install`, which the panel has made and put the checked
+   * installer in. Only that folder is writable. `output` is the end of what it printed.
+   * `javaMajor` picks an installed Java other than the server's, for a change of version.
+   */
+  'server.install': {
+    params: z
+      .object({
+        name: ServerName,
+        args: z.array(InstallArg).min(1).max(16),
+        javaMajor: z.number().int().min(8).max(99).optional(),
+      })
+      .strict(),
+    result: z.object({ output: z.string().max(8000) }),
+  },
 } as const
 
 export type Verb = keyof typeof verbs
@@ -368,6 +419,52 @@ export const verbNames = Object.keys(verbs) as Verb[]
  * whole of what the panel can follow. `agent.hello` says which ones a running agent offers.
  */
 const LogLines = z.array(z.string()).min(1)
+
+/** A time or count the probe reports: never negative, never absurd. */
+const Figure = z.number().min(0).lt(1e9)
+const ShortText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    // eslint-disable-next-line no-control-regex
+    .regex(/^[^\u0000-\u001f\u007f]*$/)
+/** One window's tick figures: ticks, ticks per second, and tick times in milliseconds. */
+const ProbeWindow = z
+  .object({
+    ticks: z.number().int().min(0),
+    tps: Figure,
+    mean: Figure,
+    min: Figure,
+    median: Figure,
+    p95: Figure,
+    p99: Figure,
+    max: Figure,
+  })
+  .strict()
+export const ProbeSummary = z
+  .object({
+    type: z.literal('summary'),
+    probe: ShortText(40),
+    uptime: z.number().int().min(0),
+    /** Each hook: `ok`, `waiting` (its class isn't loaded yet), or why it isn't in place. */
+    hooks: z.record(ShortText(20), ShortText(200)),
+    windows: z.object({ '10s': ProbeWindow, '1m': ProbeWindow, '5m': ProbeWindow }).strict(),
+    worlds: z.array(z.object({ name: ShortText(100), '1m': ProbeWindow }).strict()).max(64),
+    heap: z.object({ usedMb: z.number().int().min(0), maxMb: z.number().int().min(0) }).strict(),
+    /** Collections since the last summary. */
+    gc: z.object({ pauses: z.number().int().min(0), pauseMs: Figure }).strict(),
+  })
+  .strict()
+export const ProbeSpike = z
+  .object({
+    type: z.literal('spike'),
+    ms: Figure,
+    /** How much of the tick was garbage collection pauses. */
+    gcMs: Figure,
+    /** How long ago it ended, in milliseconds. */
+    ago: z.number().int().min(0),
+  })
+  .strict()
 
 export const subscriptions = {
   /**
@@ -402,6 +499,17 @@ export const subscriptions = {
     params: z.object({ servers: z.array(ServerName).max(100) }).strict(),
     result: z.object({ states: z.record(z.string(), ServiceStatus) }),
     event: z.object({ server: ServerName, status: ServiceStatus }),
+  },
+  /**
+   * A server's flytower-probe (#421): a summary of its tick times every ten seconds, and each
+   * tick over 100 ms as it happens. The agent listens on a socket only that server's user can
+   * reach; the probe connects whenever the server starts, so one subscription covers every
+   * start. Reports are checked and passed on; nothing comes while the server is stopped.
+   */
+  'probe.follow': {
+    params: z.object({ server: ServerName }).strict(),
+    result: z.object({}),
+    event: z.discriminatedUnion('type', [ProbeSummary, ProbeSpike]),
   },
   /** Counts from 1 to `count`. Only test builds of the Rust agent offer it. */
   'testing.ticks': {

@@ -5,7 +5,8 @@ export interface VersionEntry {
   stable: boolean
 }
 
-export type HashAlgorithm = 'sha1' | 'sha256' | 'sha512'
+/** md5 only where a source publishes nothing better (Purpur): it catches a broken download. */
+export type HashAlgorithm = 'md5' | 'sha1' | 'sha256' | 'sha512'
 
 export interface ExpectedHash {
   algorithm: HashAlgorithm
@@ -19,10 +20,25 @@ export interface ResolvedServer {
   hash: ExpectedHash | null
   javaMajor: number
   loaderVersion: string | null
+  /**
+   * Set when `url` is the loader's installer rather than the server (NeoForge, Quilt). The
+   * agent runs `java -jar installer.jar <args>` once in an empty folder; `keep` is what to
+   * move from there into the server folder, and `launch` is how the server then starts.
+   */
+  install?: ServerInstall
 }
 
-export type LoaderId = 'vanilla' | 'fabric' | 'paper'
-export const LOADER_IDS = ['vanilla', 'fabric', 'paper'] as const satisfies readonly LoaderId[]
+export interface ServerInstall {
+  args: string[]
+  /** Top-level files and folders the installer makes that the server needs. */
+  keep: string[]
+  /** The start line after the JVM's flags, like `@libraries/…/unix_args.txt`. */
+  launch: string
+}
+
+import type { LoaderId } from './loaders.ts'
+
+export { LOADER_IDS, type LoaderId } from './loaders.ts'
 
 export interface LoaderProvider {
   id: LoaderId
@@ -37,4 +53,9 @@ export interface LoaderProvider {
 
 export class ProviderError extends Error {
   override name = 'ProviderError'
+}
+
+/** The source couldn't be reached, was busy or answered with an error: try again later. */
+export class SourceDown extends ProviderError {
+  override name = 'SourceDown'
 }

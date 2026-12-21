@@ -15,8 +15,17 @@ export interface ContentUpdate {
   to?: string
 }
 
+/** A newer version of the modpack a server follows. */
+export interface PackUpdate {
+  title: string
+  from: string
+  to: string
+}
+
 export interface ContentUpdates {
   updates: ContentUpdate[]
+  /** Left out when the server follows no pack or it's up to date. */
+  pack?: PackUpdate | null
 }
 
 export interface MinecraftUpdate {
@@ -63,7 +72,8 @@ export interface UpdatesSnapshot {
 
 /** How many content updates a server has, for its badge. */
 export function serverUpdateCount(s: UpdatesSnapshot | null | undefined, server: string): number {
-  return s?.servers[server]?.content?.summary?.updates.length ?? 0
+  const c = s?.servers[server]?.content?.summary
+  return (c?.updates.length ?? 0) + (c?.pack ? 1 : 0)
 }
 
 /** Updates waiting on System: Flytower itself and each Java runtime. */

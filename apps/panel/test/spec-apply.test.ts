@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import type { Verb } from '@flytower/protocol'
 import {
+  LOADER_IDS,
   vanillaTweaksProvider,
   ProviderError,
   type ContentProvider,
   type ContentRef,
   type ContentTarget,
   type LatestVersion,
+  type LoaderId,
   type LoaderProvider,
   type ResolvedContent,
 } from '@flytower/providers'
@@ -18,6 +20,7 @@ import { ServerSpec, type ServerSpecInput } from '../shared/spec'
 import { openDb, schema } from '../server/db'
 import { JobRunner, type AgentCall } from '../server/jobs/runner'
 import { SpecService } from '../server/spec/apply'
+import { previewCreate } from '../server/spec/preview'
 import { writeZip } from '../server/zip'
 import { LOCK_FILE, readLock } from '../server/spec/lock'
 import { parseProperties, stringifyProperties, setProperties, toRecord } from '../server/properties'
@@ -175,7 +178,7 @@ const fetchFiles = (async (input: string | URL | Request) => {
 const sha1 = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex')
 
 /** Minecraft 26.2 to 26.4; 26.4 needs Java 26. */
-function fakeLoader(id: 'vanilla' | 'fabric' | 'paper'): LoaderProvider {
+function fakeLoader(id: LoaderId): LoaderProvider {
   return {
     id,
     name: id,
@@ -190,13 +193,38 @@ function fakeLoader(id: 'vanilla' | 'fabric' | 'paper'): LoaderProvider {
       },
       javaMajor: mc === '26.4' ? 26 : 25,
       loaderVersion:
-        id === 'fabric' ? (loader ?? '0.21.0') : id === 'paper' ? (loader ?? '120') : null,
+        id === 'fabric'
+          ? (loader ?? '0.21.0')
+          : id === 'paper'
+            ? (loader ?? '120')
+            : id === 'neoforge'
+              ? (loader ?? `${mc}.0.7`)
+              : id === 'quilt'
+                ? (loader ?? '0.30.2')
+                : null,
+      ...(id === 'neoforge'
+        ? {
+            install: {
+              args: ['--install-server', '.'],
+              keep: ['libraries'],
+              launch: `@libraries/neoforge/${loader ?? `${mc}.0.7`}/unix_args.txt`,
+            },
+          }
+        : id === 'quilt'
+          ? {
+              install: {
+                args: ['install', 'server', mc, loader ?? '0.30.2', '--download-server'],
+                keep: ['libraries', 'quilt-server-launch.jar', 'server.jar'],
+                launch: '-jar quilt-server-launch.jar',
+              },
+            }
+          : {}),
     }),
   }
 }
 
 function setup(
-  opts: { running?: boolean; loader?: 'vanilla' | 'fabric' | 'paper'; badHash?: string } = {},
+  opts: { running?: boolean; loader?: LoaderId; badHash?: string; propertiesFail?: boolean } = {},
 ) {
   const db = openDb(':memory:')
   const base = mkdtempSync(join(tmpdir(), 'ft-spec-'))
@@ -240,7 +268,29 @@ function setup(
   const mapSyncs: string[] = []
   const commands: string[] = []
   const agent = (async (verb: Verb, params: unknown) => {
-    calls.push(verb === 'server.configure' ? `${verb} ${JSON.stringify(params)}` : verb)
+    calls.push(
+      verb === 'server.configure' || verb === 'server.install'
+        ? `${verb} ${JSON.stringify(params)}`
+        : verb,
+    )
+    if (verb === 'server.install') {
+      const folder = join(dir, '.flytower-staging', 'install')
+      const installer = readFileSync(join(folder, 'installer.jar'), 'utf8')
+      if (installer.startsWith('quilt-server@')) {
+        // Quilt's: libraries, its launch jar and the vanilla server it downloaded.
+        mkdirSync(join(folder, 'libraries', 'quilt'), { recursive: true })
+        writeFileSync(join(folder, 'libraries', 'quilt', 'loader.jar'), 'quilt')
+        writeFileSync(join(folder, 'quilt-server-launch.jar'), 'launcher')
+        writeFileSync(join(folder, 'server.jar'), 'vanilla from Quilt')
+        return { output: 'Installed' }
+      }
+      // What NeoForge's installer leaves: the downloaded installer and a libraries folder.
+      expect(installer).toMatch(/^neoforge-server@/)
+      mkdirSync(join(folder, 'libraries', 'neoforge'), { recursive: true })
+      writeFileSync(join(folder, 'libraries', 'neoforge', 'unix_args.txt'), 'args')
+      writeFileSync(join(folder, 'run.sh'), 'java @user_jvm_args.txt')
+      return { output: 'The server installed successfully' }
+    }
     if (verb === 'service.status') return { active: state, since: null }
     if (verb === 'service.stop') state = 'inactive'
     if (verb === 'service.start') state = 'active'
@@ -276,20 +326,21 @@ function setup(
     },
     modrinth: fakeModrinth(opts),
     vanillatweaks: vanillaTweaksProvider(fetchFiles, 'https://vt.test'),
-    loaders: {
-      vanilla: fakeLoader('vanilla'),
-      fabric: fakeLoader('fabric'),
-      paper: fakeLoader('paper'),
-    },
+    loaders: Object.fromEntries(LOADER_IDS.map((id) => [id, fakeLoader(id)])) as Record<
+      LoaderId,
+      LoaderProvider
+    >,
     fetch: fetchFiles,
     readProperties: async () => toRecord(parseProperties(readFileSync(propsPath, 'utf8'))),
-    writeProperties: async (_n, changes) =>
+    writeProperties: async (_n, changes) => {
+      if (opts.propertiesFail) throw new Error('disk full')
       writeFileSync(
         propsPath,
         stringifyProperties(
           setProperties(parseProperties(readFileSync(propsPath, 'utf8')), changes),
         ),
-      ),
+      )
+    },
     offsiteTargets: () => [
       { id: 1, name: 'B2' },
       { id: 2, name: 'R2' },
@@ -1137,6 +1188,99 @@ describe('version and loader changes', () => {
     )
   })
 
+  it('switches Fabric to NeoForge through its installer, and back', async () => {
+    const { service, dir, db, calls } = setup()
+    writeFileSync(join(dir, 'server.jar'), 'old jar')
+    const neoforge = ServerSpec.parse({
+      name: 'survival',
+      loader: { type: 'neoforge', minecraft: '26.3' },
+    })
+    const plan = await service.plan('survival', neoforge)
+    expect(plan.problems).toEqual([])
+    expect(plan.changes.map((c) => `${c.action} ${c.label}`)).toEqual([
+      'set Loader',
+      'set NeoForge version',
+      'add NeoForge installer',
+    ])
+    const final = await (await service.apply('survival', plan.id)).done
+    expect(final.state).toBe('succeeded')
+    expect(calls).toContain(
+      'server.install {"name":"survival","args":["--install-server","."],"javaMajor":25}',
+    )
+    expect(calls).toContain(
+      'server.configure {"name":"survival","launch":"@libraries/neoforge/26.3.0.7/unix_args.txt"}',
+    )
+    // The libraries move in; the old jar and the installer's other files don't stay.
+    expect(readFileSync(join(dir, 'libraries', 'neoforge', 'unix_args.txt'), 'utf8')).toBe('args')
+    expect(existsSync(join(dir, 'server.jar'))).toBe(false)
+    expect(existsSync(join(dir, 'run.sh'))).toBe(false)
+    expect(existsSync(join(dir, '.flytower-staging'))).toBe(false)
+    const row = db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get()!
+    expect(row).toMatchObject({ loader: 'neoforge', loaderVersion: '26.3.0.7' })
+
+    // Back to Fabric: a server.jar again, NeoForge's libraries gone, the default start line.
+    const back = await service.plan('survival', on('26.3'))
+    expect(back.problems).toEqual([])
+    await (
+      await service.apply('survival', back.id)
+    ).done
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('fabric-server@26.3')
+    expect(existsSync(join(dir, 'libraries'))).toBe(false)
+    expect(calls.at(-1) ?? '').not.toContain('neoforge')
+    expect(calls).toContain('server.configure {"name":"survival","launch":"-jar server.jar"}')
+  })
+
+  it('switches Fabric to Quilt through its installer, and back, leaving nothing behind', async () => {
+    const { service, dir, calls } = setup()
+    writeFileSync(join(dir, 'server.jar'), 'old jar')
+    const quilt = ServerSpec.parse({
+      name: 'survival',
+      loader: { type: 'quilt', minecraft: '26.3' },
+    })
+    const plan = await service.plan('survival', quilt)
+    expect(plan.problems).toEqual([])
+    expect((await (await service.apply('survival', plan.id)).done).state).toBe('succeeded')
+    expect(calls).toContain(
+      'server.configure {"name":"survival","launch":"-jar quilt-server-launch.jar"}',
+    )
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('vanilla from Quilt')
+    expect(readFileSync(join(dir, 'quilt-server-launch.jar'), 'utf8')).toBe('launcher')
+    expect(existsSync(join(dir, 'libraries', 'quilt', 'loader.jar'))).toBe(true)
+    expect(existsSync(join(dir, '.flytower-staging'))).toBe(false)
+
+    const back = await service.plan('survival', on('26.3'))
+    expect(back.problems).toEqual([])
+    expect((await (await service.apply('survival', back.id)).done).state).toBe('succeeded')
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('fabric-server@26.3')
+    expect(existsSync(join(dir, 'quilt-server-launch.jar'))).toBe(false)
+    expect(existsSync(join(dir, 'libraries'))).toBe(false)
+    expect(calls.filter((c) => c.startsWith('server.configure')).at(-1)).toBe(
+      'server.configure {"name":"survival","launch":"-jar server.jar"}',
+    )
+  })
+
+  it('puts the old start line back when a loader switch fails late', async () => {
+    const { service, dir, calls } = setup({ propertiesFail: true })
+    writeFileSync(join(dir, 'server.jar'), 'old jar')
+    const plan = await service.plan(
+      'survival',
+      ServerSpec.parse({
+        name: 'survival',
+        loader: { type: 'neoforge', minecraft: '26.3' },
+        properties: { motd: 'Modded' },
+      }),
+    )
+    const final = await (await service.apply('survival', plan.id)).done
+    expect(final.state).toBe('failed')
+    // The Fabric jar is back, and so is the line that starts it.
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('old jar')
+    expect(existsSync(join(dir, 'libraries'))).toBe(false)
+    const configures = calls.filter((c) => c.startsWith('server.configure'))
+    expect(configures.at(-1)).toBe(
+      'server.configure {"name":"survival","launch":"-jar server.jar"}',
+    )
+  })
+
   it("won't move a Fabric server with mods to Paper", async () => {
     const { service } = setup()
     const plan = await service.plan(
@@ -1348,7 +1492,7 @@ describe('background update check', () => {
     const { service, spec } = setup()
     await install(service, spec({ content: [{ modrinth: 'lithium' }, { modrinth: 'chunky' }] }))
     expect(await service.problemsAt('survival', '26.4')).toEqual([
-      'Chunky has no version for fabric on Minecraft 26.4.',
+      'Chunky has no version for Fabric on Minecraft 26.4.',
     ])
     expect(modrinthCalls).toEqual(['bulk 26.4 any'])
   })
@@ -1379,5 +1523,90 @@ describe('background update check', () => {
     expect(await service.problemsAt('survival', '26.4')).toEqual([])
     expect(modrinthCalls[0]).toBe('bulk 26.4 any')
     expect(modrinthCalls).toContain('resolve lithium')
+  })
+})
+
+describe("a new server's content", () => {
+  it('installs what the server asks for, without a backup or a restart', async () => {
+    const { db, dir, service, calls, snapshots } = setup()
+    db.update(schema.servers)
+      .set({ content: [{ modrinth: 'chunky' }] })
+      .where(eq(schema.servers.name, 'survival'))
+      .run()
+    const seen: string[] = []
+    await service.installNew('survival', (m) => seen.push(m))
+    const lock = await readLock(dir)
+    expect(lock.content.map((l) => l.slug).sort()).toEqual(['chunky', 'fabric-api'])
+    for (const l of lock.content) expect(existsSync(join(dir, l.path))).toBe(true)
+    expect(snapshots).toEqual([])
+    expect(calls).not.toContain('service.stop')
+    expect(calls).not.toContain('service.start')
+    expect(seen.some((m) => m.startsWith('Chunky'))).toBe(true)
+  })
+
+  it("stops when the content can't be had", async () => {
+    const { db, service } = setup()
+    db.update(schema.servers)
+      .set({ content: [{ modrinth: 'nothing-here' }] })
+      .where(eq(schema.servers.name, 'survival'))
+      .run()
+    await expect(service.installNew('survival', () => {})).rejects.toThrow(
+      'No project nothing-here',
+    )
+  })
+})
+
+describe('create preview', () => {
+  const loaders = {
+    vanilla: fakeLoader('vanilla'),
+    fabric: fakeLoader('fabric'),
+    paper: fakeLoader('paper'),
+    quilt: fakeLoader('quilt'),
+    neoforge: fakeLoader('neoforge'),
+    purpur: fakeLoader('purpur'),
+  }
+  const deps = (over: Partial<Parameters<typeof previewCreate>[1]> = {}) => ({
+    loaders,
+    modrinth: fakeModrinth(),
+    nameTaken: () => false,
+    portTaken: () => false,
+    memoryProblem: () => null,
+    ...over,
+  })
+  const spec = (extra: Partial<ServerSpecInput> = {}) =>
+    ServerSpec.parse({ name: 'fresh', loader: { type: 'fabric', minecraft: '26.3' }, ...extra })
+
+  it('lists the server, Java and content with dependencies', async () => {
+    const p = await previewCreate(spec({ content: [{ modrinth: 'chunky' }] }), deps())
+    expect(p).toMatchObject({
+      loader: 'fabric',
+      minecraft: '26.3',
+      loaderVersion: '0.21.0',
+      javaMajor: 25,
+      memoryMb: 4096,
+      downloadBytes: 200,
+      problems: [],
+    })
+    expect(p.content.map((c) => [c.title, c.requiredBy])).toEqual([
+      ['Chunky', []],
+      ['Fabric API', ['Chunky']],
+    ])
+  })
+
+  it('says what stops it', async () => {
+    const p = await previewCreate(
+      spec({ port: 25570, memory: '8G', content: [{ modrinth: 'essentials' }] }),
+      deps({
+        nameTaken: (n) => n === 'fresh',
+        portTaken: (port) => port === 25570,
+        memoryProblem: () => 'This machine can give a new server at most 6.5 GB.',
+      }),
+    )
+    expect(p.problems).toEqual([
+      "There's already a server called fresh.",
+      'Port 25570 is already used by another server.',
+      'This machine can give a new server at most 6.5 GB.',
+      "EssentialsX is a plugin, which a fabric server can't run.",
+    ])
   })
 })

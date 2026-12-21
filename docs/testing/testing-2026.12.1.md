@@ -91,3 +91,11 @@ New in 1.6.0-beta.3. Sign in as an Owner or Admin unless a step says otherwise.
 - [ ] Sign in as an Operator: only **Tell an admin** is offered, and the admin gets it in their own notifications.
 - [ ] Switch reporting off on **System**: Report a problem disappears for Owners and Admins, and an Operator still has **Tell an admin**.
 - [ ] **Send to Flytower** needs the reports service, which isn't live yet, so expect it to fail for now.
+
+## 10. No more Beta, and Before you update
+
+- [ ] On a box running a 1.6.0 beta, open **System, Updates** before updating: the version line shows the day it was released, there's no Stable/Beta choice, and 2026.12.1 is offered.
+- [ ] With Experiments off, the card has no channel choice. Switch Experiments on: **Stable** and **Nightly** appear.
+- [ ] On a fresh test VPS, run the installer with `--beta`: it says the Beta channel has ended and installs 2026.12.1.
+- [ ] Download `CHANGES.json` from the 2026.12.1 release: it's listed in `SHA256SUMS`.
+- [ ] Once a later release has a breaking note, update a 2026.12.1 box: **Before you update** lists the note and its steps, and **Update** asks you to confirm them.

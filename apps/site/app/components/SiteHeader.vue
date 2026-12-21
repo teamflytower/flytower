@@ -20,7 +20,7 @@ const items = computed(() => [
       </span>
     </template>
 
-    <UNavigationMenu :items="items" />
+    <UNavigationMenu :items="items" aria-label="Main" />
 
     <template #right>
       <UContentSearchButton :collapsed="true" />
@@ -45,7 +45,7 @@ const items = computed(() => [
     </template>
 
     <template #body>
-      <UNavigationMenu :items="items" orientation="vertical" class="-mx-2.5" />
+      <UNavigationMenu :items="items" orientation="vertical" class="-mx-2.5" aria-label="Main" />
     </template>
   </UHeader>
 </template>

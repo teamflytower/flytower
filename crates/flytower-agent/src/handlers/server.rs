@@ -1,7 +1,7 @@
 //! Creating, changing and removing the OS side of a server.
 
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
 
@@ -11,7 +11,9 @@ use super::runtime;
 use super::service::unit_name;
 use crate::envelope::{AgentError, ErrorCode};
 use crate::folders::archive_dir;
-use crate::units::{env_file, limits_drop_in, template_unit};
+use crate::units::{
+    env_file, hidden_paths, is_launch, limits_drop_in, probe_flag, probe_jar, template_unit,
+};
 
 /// The Linux user that owns and runs a server.
 #[must_use]
@@ -145,7 +147,7 @@ pub fn create(
         let lock = runtime::lock_for(java_major);
         let _held = runtime::hold(&lock);
         let java = java_home(ctx, java_major).unwrap_or(java);
-        write(&f.env, &env_file(str(&java), memory_mb), 0o644)?;
+        write(&f.env, &env_file(str(&java), memory_mb, None, None), 0o644)?;
     }
     mkdir(&f.drop_in_dir, 0o755)?;
     write(
@@ -221,8 +223,8 @@ pub fn expose(name: &str, port: i64, public: bool, ctx: &Context) -> Result<Valu
     Ok(json!({}))
 }
 
-/// `server.configure`: memory and Java rewrite the env file (memory also the `MemoryMax`
-/// drop-in); port swaps the firewall rule. All take effect on the next restart.
+/// `server.configure`: memory, Java and the start line rewrite the env file (memory also the
+/// `MemoryMax` drop-in); port swaps the firewall rule. All take effect on the next restart.
 ///
 /// # Errors
 /// `not_found` for an unknown server, `failed` if Java is missing or a step fails.
@@ -231,6 +233,8 @@ pub fn configure(
     memory_mb: Option<i64>,
     port: Option<i64>,
     java_major: Option<i64>,
+    launch: Option<&str>,
+    probe: Option<bool>,
     ctx: &Context,
 ) -> Result<Value, AgentError> {
     let f = files(ctx, name);
@@ -240,7 +244,7 @@ pub fn configure(
             format!("no server called {name}"),
         ));
     }
-    if memory_mb.is_some() || java_major.is_some() {
+    if memory_mb.is_some() || java_major.is_some() || launch.is_some() || probe.is_some() {
         // The lock of the major being written (or, keeping Java, the one the file names now)
         // is held from reading the file to writing it, so an update rewriting it and removing
         // the old build in between can't be undone by writing the old path back.
@@ -270,7 +274,19 @@ pub fn configure(
         let heap = heap.filter(|h| *h != 0).ok_or_else(|| {
             AgentError::new(ErrorCode::Failed, format!("{env_path} has no HEAP_MB"))
         })?;
-        write(&f.env, &env_file(&java, heap), 0o644)?;
+        // Kept as it was unless this call changes it.
+        let launch = launch.or_else(|| env_value(&env, "LAUNCH").filter(|l| is_launch(l)));
+        // The probe stays as it was unless this call says; its flag is always rebuilt from the
+        // agent's own paths. A release without the jar leaves it off rather than stop the server
+        // starting.
+        let probe =
+            probe.unwrap_or_else(|| env_value(&env, "PROBE").is_some_and(|p| !p.is_empty()));
+        let flag = (probe && probe_jar(&ctx.paths).is_file()).then(|| probe_flag(&ctx.paths, name));
+        write(
+            &f.env,
+            &env_file(&java, heap, launch, flag.as_deref()),
+            0o644,
+        )?;
         if let Some(memory_mb) = memory_mb {
             mkdir(&f.drop_in_dir, 0o755)?;
             write(
@@ -285,6 +301,119 @@ pub fn configure(
         swap_firewall_rule(name, port, ctx)?;
     }
     Ok(json!({}))
+}
+
+/// Where `server.install` runs a loader's installer, inside the panel's staging folder.
+pub const INSTALL_DIR: &str = ".flytower-staging/install";
+/// The installer the panel downloaded and checked into [`INSTALL_DIR`].
+pub const INSTALLER_JAR: &str = "installer.jar";
+/// An installer downloads the game's libraries (about 140 MB for one loader), so give it time.
+const INSTALL_SECS: u64 = 15 * 60;
+/// How much of the installer's output goes back to the panel.
+const OUTPUT_CHARS: usize = 4000;
+
+fn tail(text: &str, chars: usize) -> String {
+    let count = text.chars().count();
+    text.chars().skip(count.saturating_sub(chars)).collect()
+}
+
+/// `server.install`: runs `java -jar installer.jar <args>` once in the server's install folder,
+/// as the server's own user with the server's Java, sandboxed like the server's unit with only
+/// that folder writable. The installer downloads from the loader's own site and Mojang, so
+/// the network stays on. It never runs as root or as the panel.
+///
+/// # Errors
+/// `not_found` for an unknown server, `failed` if the folder or installer is missing or the
+/// installer fails.
+pub fn install(
+    name: &str,
+    args: &[String],
+    java_major: Option<i64>,
+    ctx: &Context,
+) -> Result<Value, AgentError> {
+    let f = files(ctx, name);
+    let Some(env) = read(&f.env) else {
+        return Err(AgentError::new(
+            ErrorCode::NotFound,
+            format!("no server called {name}"),
+        ));
+    };
+    let java = match java_major {
+        Some(major) => str(&java_home(ctx, major)?).to_string(),
+        None => env_value(&env, "JAVA_HOME")
+            .filter(|j| !j.is_empty())
+            .ok_or_else(|| AgentError::new(ErrorCode::Failed, "the server has no JAVA_HOME"))?
+            .to_string(),
+    };
+    let folder = f.dir.join(INSTALL_DIR);
+    // Not followed through a link: the folder must be the one the panel made.
+    let real_dir = std::fs::symlink_metadata(&folder).is_ok_and(|m| m.is_dir());
+    let real_jar = std::fs::symlink_metadata(folder.join(INSTALLER_JAR)).is_ok_and(|m| m.is_file());
+    if !real_dir || !real_jar {
+        return Err(AgentError::new(
+            ErrorCode::Failed,
+            format!("{INSTALL_DIR}/{INSTALLER_JAR} isn't there"),
+        ));
+    }
+    let user = user_name(name);
+    let folder = str(&folder).to_string();
+    let hidden = hidden_paths(&ctx.paths)
+        .iter()
+        .map(|p| format!("-{p}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut command: Vec<String> = vec![
+        "--wait".into(),
+        "--pipe".into(),
+        "--collect".into(),
+        "--quiet".into(),
+        "--service-type=exec".into(),
+        format!("--unit=flytower-install-{name}"),
+        format!("--uid={user}"),
+        format!("--gid={user}"),
+        format!("--working-directory={folder}"),
+        format!("--setenv=HOME={folder}"),
+    ];
+    for property in [
+        format!("SupplementaryGroups={}", ctx.panel_group),
+        "UMask=0007".into(),
+        "NoNewPrivileges=yes".into(),
+        "ProtectSystem=strict".into(),
+        "ProtectHome=yes".into(),
+        "PrivateTmp=yes".into(),
+        "PrivateDevices=yes".into(),
+        format!("ReadWritePaths={folder}"),
+        format!("InaccessiblePaths={hidden}"),
+        format!("RuntimeMaxSec={INSTALL_SECS}"),
+        "Slice=flytower-mc.slice".into(),
+    ] {
+        command.push("-p".into());
+        command.push(property);
+    }
+    command.push("--".into());
+    command.push(format!("{java}/bin/java"));
+    command.push("-jar".into());
+    command.push(INSTALLER_JAR.into());
+    command.extend(args.iter().cloned());
+    let command: Vec<&str> = command.iter().map(String::as_str).collect();
+    let r = ctx.exec.run_for(
+        "systemd-run",
+        &command,
+        Duration::from_secs(INSTALL_SECS + 60),
+    );
+    let output = tail(&format!("{}{}", r.stdout, r.stderr), OUTPUT_CHARS);
+    if r.code != 0 {
+        let last = output
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("");
+        return Err(AgentError::new(
+            ErrorCode::Failed,
+            format!("the installer failed (exit {}): {}", r.code, last.trim()),
+        ));
+    }
+    Ok(json!({ "output": output }))
 }
 
 /// `server.permissions`: restores group access across a server folder (the owner stays the
@@ -586,8 +715,8 @@ mod tests {
         let env = fs::read_to_string(&env_path).unwrap();
         std::thread::scope(|scope| {
             let ctx = s.ctx();
-            let configuring =
-                scope.spawn(move || configure("survival", Some(2048), None, None, &ctx));
+            let configuring = scope
+                .spawn(move || configure("survival", Some(2048), None, None, None, None, &ctx));
             std::thread::sleep(std::time::Duration::from_millis(100));
             let old = format!("{}/temurin-25", s.root.paths.runtimes);
             fs::write(&env_path, env.replace(&old, &newer.to_string_lossy())).unwrap();
@@ -606,7 +735,7 @@ mod tests {
     fn configures_memory_keeping_java() {
         let s = Setup::new(vec![("id -u mc-survival", absent())]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
-        configure("survival", Some(2048), None, None, &s.ctx()).unwrap();
+        configure("survival", Some(2048), None, None, None, None, &s.ctx()).unwrap();
         let env = fs::read_to_string(s.path("etc/servers/survival.env")).unwrap();
         assert!(env.contains(&format!("JAVA_HOME={}/temurin-25", s.root.paths.runtimes)));
         assert!(env.contains("HEAP_MB=2048"));
@@ -622,7 +751,7 @@ mod tests {
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
         let env = s.path("etc/servers/survival.env");
         fs::write(&env, "JAVA_HOME=\nHEAP_MB=6144\n").unwrap();
-        let err = configure("survival", Some(2048), None, None, &s.ctx()).unwrap_err();
+        let err = configure("survival", Some(2048), None, None, None, None, &s.ctx()).unwrap_err();
         assert_eq!(err.code, ErrorCode::Failed);
         assert!(err.message.ends_with("has no JAVA_HOME"), "{}", err.message);
         // And the file is left as it was.
@@ -636,16 +765,120 @@ mod tests {
     fn switches_java_keeping_the_heap() {
         let s = Setup::new(vec![("id -u mc-survival", absent())]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
-        let err = configure("survival", None, None, Some(21), &s.ctx()).unwrap_err();
+        let err = configure("survival", None, None, Some(21), None, None, &s.ctx()).unwrap_err();
         assert!(err.message.contains("Java 21 is not installed"));
         // The newest build of a major is the one servers get.
         let runtimes = &s.root.paths.runtimes;
         crate::handlers::testing::fake_java(runtimes, "temurin-21", "21.0.5+11");
         crate::handlers::testing::fake_java(runtimes, "temurin-21.0.6+7", "21.0.6+7");
-        configure("survival", None, None, Some(21), &s.ctx()).unwrap();
+        configure("survival", None, None, Some(21), None, None, &s.ctx()).unwrap();
         let env = fs::read_to_string(s.path("etc/servers/survival.env")).unwrap();
         assert!(env.contains(&format!("JAVA_HOME={runtimes}/temurin-21.0.6+7\n")));
         assert!(env.contains("HEAP_MB=6144"));
+    }
+
+    #[test]
+    fn turns_the_probe_on_and_off_only_when_the_release_has_it() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let env_path = s.path("etc/servers/survival.env");
+        let ctx = s.ctx();
+        // No jar in this release: the server starts as before.
+        configure("survival", None, None, None, None, Some(true), &ctx).unwrap();
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("PROBE="));
+
+        let jar = probe_jar(&ctx.paths);
+        fs::create_dir_all(jar.parent().unwrap()).unwrap();
+        fs::write(&jar, b"jar").unwrap();
+        configure("survival", None, None, None, None, Some(true), &ctx).unwrap();
+        let flag = probe_flag(&ctx.paths, "survival");
+        assert!(
+            fs::read_to_string(&env_path)
+                .unwrap()
+                .contains(&format!("PROBE={flag}\n"))
+        );
+        // Other changes keep it.
+        configure("survival", Some(2048), None, None, None, None, &ctx).unwrap();
+        assert!(
+            fs::read_to_string(&env_path)
+                .unwrap()
+                .contains(&format!("PROBE={flag}\n"))
+        );
+        configure("survival", None, None, None, None, Some(false), &ctx).unwrap();
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("PROBE="));
+    }
+
+    #[test]
+    fn sets_the_start_line_and_keeps_it() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let env_path = s.path("etc/servers/survival.env");
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("LAUNCH="));
+        let args = "@libraries/net/neoforged/neoforge/26.3.0.119/unix_args.txt";
+        configure("survival", None, None, None, Some(args), None, &s.ctx()).unwrap();
+        let env = fs::read_to_string(&env_path).unwrap();
+        assert!(env.contains(&format!("LAUNCH={args}\n")), "{env}");
+        assert!(env.contains("HEAP_MB=6144"));
+        // Other changes keep it.
+        configure("survival", Some(2048), None, None, None, None, &s.ctx()).unwrap();
+        let env = fs::read_to_string(&env_path).unwrap();
+        assert!(env.contains(&format!("LAUNCH={args}\n")), "{env}");
+        // Back to the default leaves the line out.
+        configure(
+            "survival",
+            None,
+            None,
+            None,
+            Some("-jar server.jar"),
+            None,
+            &s.ctx(),
+        )
+        .unwrap();
+        assert!(!fs::read_to_string(&env_path).unwrap().contains("LAUNCH="));
+    }
+
+    #[test]
+    fn runs_an_installer_as_the_server_in_its_folder() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let args = vec!["--install-server".to_string(), ".".to_string()];
+        // Nothing to run yet.
+        let err = install("survival", &args, None, &s.ctx()).unwrap_err();
+        assert!(err.message.contains("isn't there"), "{}", err.message);
+        let folder = s.path("servers/survival").join(INSTALL_DIR);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(INSTALLER_JAR), "jar").unwrap();
+        s.fake.clear();
+        install("survival", &args, None, &s.ctx()).unwrap();
+        let ran = s.fake.ran();
+        let line = ran.iter().find(|r| r.starts_with("systemd-run ")).unwrap();
+        let folder = folder.display();
+        for part in [
+            "--uid=mc-survival",
+            "--gid=mc-survival",
+            &format!("--working-directory={folder}"),
+            &format!("ReadWritePaths={folder}"),
+            "ProtectSystem=strict",
+            "NoNewPrivileges=yes",
+            "InaccessiblePaths=-",
+            "/temurin-25/bin/java -jar installer.jar --install-server .",
+        ] {
+            assert!(line.contains(part), "{part} in {line}");
+        }
+    }
+
+    #[test]
+    fn refuses_an_install_folder_that_is_a_link() {
+        let s = Setup::new(vec![("id -u mc-survival", absent())]);
+        create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
+        let elsewhere = s.path("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        fs::write(elsewhere.join(INSTALLER_JAR), "jar").unwrap();
+        let staging = s.path("servers/survival/.flytower-staging");
+        fs::create_dir_all(&staging).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, staging.join("install")).unwrap();
+        let err = install("survival", &["x".to_string()], Some(25), &s.ctx()).unwrap_err();
+        assert!(err.message.contains("isn't there"), "{}", err.message);
     }
 
     #[test]
@@ -659,7 +892,7 @@ mod tests {
         ]);
         create("survival", 25565, 6144, 25, &s.ctx()).unwrap();
         s.fake.clear();
-        configure("survival", None, Some(25570), None, &s.ctx()).unwrap();
+        configure("survival", None, Some(25570), None, None, None, &s.ctx()).unwrap();
         assert_eq!(
             s.fake.ran(),
             [
@@ -670,7 +903,7 @@ mod tests {
         );
         let s = Setup::new(vec![]);
         assert_eq!(
-            configure("survival", None, Some(30000), None, &s.ctx())
+            configure("survival", None, Some(30000), None, None, None, &s.ctx())
                 .unwrap_err()
                 .code,
             ErrorCode::NotFound

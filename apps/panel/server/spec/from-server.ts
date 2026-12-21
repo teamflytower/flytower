@@ -121,6 +121,8 @@ export function specFromServer(
         : {}),
     },
     ...(row.restartWhenUnresponsive ? { recovery: { restartWhenUnresponsive: true } } : {}),
+    ...(row.pack ? { pack: row.pack } : {}),
+    probe: row.probe,
     timezone: row.timezone,
     ...(row.publicPage ? { public: readPublicPage(row.publicPage) } : {}),
     ...(!isDefaultStats(readStatsSettings(row.stats))

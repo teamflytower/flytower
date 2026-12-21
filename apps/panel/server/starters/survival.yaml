@@ -1,0 +1,12 @@
+# A plain vanilla world for friends: only people you add can join.
+title: Survival
+description: Vanilla, normal difficulty, whitelist on.
+icon: i-lucide-trees
+spec:
+  loader:
+    type: vanilla
+  memory: 3G
+  properties:
+    difficulty: normal
+    white-list: true
+    enforce-whitelist: true

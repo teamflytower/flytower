@@ -91,6 +91,9 @@ function fakeModrinth(): ModrinthPack & { calls: string[] } {
   const calls: string[] = []
   return {
     calls,
+    byHashes: async () => new Map(),
+    searchModpacks: async () => [],
+    modpackVersions: async () => [],
     async projects(ids) {
       calls.push(`projects ${ids.join(',')}`)
       return ids.map(bySlug).filter((p): p is PackProject => !!p)
@@ -182,7 +185,7 @@ describe('players modpack', () => {
   })
 
   test('is only for Fabric servers', () => {
-    expect(packUnavailable({ ...server, loader: 'paper' })).toBe('Modpacks are for Fabric servers.')
+    expect(packUnavailable({ ...server, loader: 'paper' })).toBe('Modpacks are for modded servers.')
     expect(packUnavailable(server)).toBeNull()
   })
 

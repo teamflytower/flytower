@@ -3,6 +3,7 @@
  * tab are two views of it. This file is shared by the browser and the panel's API, so it
  * holds only the schema and pure helpers; YAML parsing lives in server/spec.
  */
+import { LOADER_IDS } from '@flytower/providers/loaders'
 import { z } from 'zod'
 import { Schedules, toItem, toTask } from './schedules'
 import { PublicPage, compactPublicPage } from './public-page'
@@ -91,8 +92,10 @@ const Name = z
 const Loader = z
   .object({
     type: z
-      .enum(['vanilla', 'fabric', 'paper'], {
-        error: 'The loader is "vanilla", "fabric" or "paper".',
+      .enum(LOADER_IDS, {
+        error: `The loader is ${LOADER_IDS.map((id) => `"${id}"`)
+          .join(', ')
+          .replace(/, ([^,]+)$/, ' or $1')}.`,
       })
       .describe('Which server software runs the world.'),
     minecraft: versionString('Minecraft version').describe('The Minecraft version, in quotes.'),
@@ -301,6 +304,21 @@ export const Hostname = z
     'Use a full address like survival.example.com: letters, numbers, hyphens and dots.',
   )
 
+/** The Modrinth modpack a server follows. */
+export const PackRef = z
+  .object({
+    modrinth: z
+      .string()
+      .regex(/^[\w.-]{1,64}$/)
+      .describe('The modpack project on Modrinth, by slug or id.'),
+    version: z
+      .string()
+      .regex(/^\w{1,32}$/)
+      .describe('The Modrinth version id the server is on.'),
+  })
+  .strict()
+export type PackRef = z.output<typeof PackRef>
+
 export const ServerSpec = z
   .object({
     name: Name,
@@ -332,6 +350,11 @@ export const ServerSpec = z
       .default([])
       // On is the default, so only `enabled: false` is kept.
       .transform((items) => items.map(withoutEnabledDefault)),
+    pack: PackRef.nullable()
+      .optional()
+      .describe(
+        'The Modrinth modpack this server follows, so its updates are offered. null for none; left out, it stays.',
+      ),
     backups: Backups.optional().describe(
       'Backup schedule and how many to keep. Left out, the current settings stay.',
     ),
@@ -339,6 +362,12 @@ export const ServerSpec = z
       'What Flytower does when the server gets stuck. Left out, the current settings stay.',
     ),
     schedules: Schedules.optional(),
+    probe: z
+      .boolean()
+      .optional()
+      .describe(
+        'Time every tick with flytower-probe (Minecraft 26.1 and later). On unless set to false; left out, it stays.',
+      ),
     public: PublicPage.optional().describe(
       'The public status page. Left out, the current settings stay.',
     ),
@@ -386,7 +415,9 @@ export function compactSpec(spec: ServerSpec): ServerSpecInput {
   if (spec.hostname) out.hostname = spec.hostname
   if (Object.keys(spec.properties).length) out.properties = spec.properties
   if (spec.content.length) out.content = spec.content
+  if (spec.pack) out.pack = spec.pack
   if (spec.recovery?.restartWhenUnresponsive) out.recovery = { restartWhenUnresponsive: true }
+  if (spec.probe === false) out.probe = false
   if (spec.timezone && spec.timezone !== 'UTC') out.timezone = spec.timezone
   if (spec.schedules?.length) out.schedules = spec.schedules.map((s) => toItem(toTask(s)))
   const publicPage = spec.public && compactPublicPage(spec.public)

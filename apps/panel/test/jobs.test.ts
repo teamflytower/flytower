@@ -1,15 +1,22 @@
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { AgentError, type Verb } from '@flytower/protocol'
-import type { Fetch, LoaderProvider, ResolvedServer } from '@flytower/providers'
+import {
+  LOADER_IDS,
+  type Fetch,
+  type LoaderId,
+  type LoaderProvider,
+  type ResolvedServer,
+} from '@flytower/providers'
 import { openDb, schema } from '../server/db'
 import { Bus } from '../server/jobs/bus'
 import { defaultProperties, randomSecret } from '../server/jobs/properties'
 import { parseProperties, toRecord } from '../server/properties'
 import { JobRunner, lowestFree, type AgentCall, type JobEvent } from '../server/jobs/runner'
+import { INSTALL_DIR } from '../server/spec/install'
 
 const JAR = 'pretend jar'
 const sha1 = (s: string) => new Bun.CryptoHasher('sha1').update(s).digest('hex')
@@ -21,6 +28,10 @@ function setup(
     failVerb?: Verb
     resolveError?: Error
     totalMemoryMb?: number
+    installContent?: (name: string, report: (message: string) => void) => Promise<void>
+    /** Resolve as an installer loader, like NeoForge. */
+    installer?: boolean
+    installFails?: boolean
   } = {},
 ) {
   const db = openDb(':memory:')
@@ -40,6 +51,15 @@ function setup(
         return { active: statuses.shift() ?? 'active', since: null }
       case 'server.delete':
         return { archivedTo: null }
+      case 'server.install': {
+        if (opts.installFails) throw new AgentError('failed', 'the installer exited with 1')
+        // What NeoForge's installer leaves: its own jar, libraries and a script.
+        const folder = join(root, INSTALL_DIR)
+        mkdirSync(join(folder, 'libraries', 'neoforge'), { recursive: true })
+        writeFileSync(join(folder, 'libraries', 'neoforge', 'unix_args.txt'), 'args')
+        writeFileSync(join(folder, 'run.sh'), 'script')
+        return {}
+      }
       default:
         return {}
     }
@@ -50,6 +70,16 @@ function setup(
     hash: { algorithm: 'sha1', value: opts.hash ?? sha1(JAR) },
     javaMajor: 25,
     loaderVersion: null,
+    ...(opts.installer
+      ? {
+          install: {
+            args: ['--install-server', '.'],
+            keep: ['libraries'],
+            launch: '@libraries/neoforge/unix_args.txt',
+          },
+          loaderVersion: '26.3.0.7',
+        }
+      : {}),
   }
   const vanilla: LoaderProvider = {
     id: 'vanilla',
@@ -66,11 +96,15 @@ function setup(
   const runner = new JobRunner({
     db,
     agent,
-    loaders: { vanilla, fabric: vanilla, paper: vanilla },
+    loaders: Object.fromEntries(LOADER_IDS.map((id) => [id, vanilla])) as Record<
+      LoaderId,
+      LoaderProvider
+    >,
     fetch,
     bus,
     sleep: async () => {},
     totalMemoryMb: () => opts.totalMemoryMb ?? 32768,
+    installContent: opts.installContent,
   })
   return { db, root, calls, runner, bus }
 }
@@ -96,11 +130,14 @@ describe('create-server job', () => {
     expect(calls.map((c) => c[0])).toEqual([
       'runtime.install',
       'server.create',
+      // 26.3 on Java 25 loads flytower-probe.
+      'server.configure',
       'service.start',
       'service.status',
       'service.status',
     ])
     expect(calls[1]![1]).toEqual({ name: 'survival', port: 25565, memoryMb: 4096, javaMajor: 25 })
+    expect(calls[2]![1]).toEqual({ name: 'survival', probe: true })
     expect(await readFile(join(root, 'server.jar'), 'utf8')).toBe(JAR)
     expect(await readFile(join(root, 'eula.txt'), 'utf8')).toContain('eula=true')
     const props = await readFile(join(root, 'server.properties'), 'utf8')
@@ -203,6 +240,47 @@ describe('create-server job', () => {
     )
   })
 
+  it('makes an installer loader through its installer, keeping only what it needs', async () => {
+    const { db, root, calls, runner } = setup({ installer: true, hash: sha1(JAR) })
+    const final = await runner.createServer({ ...input, loader: 'neoforge' }).done
+    expect(final).toMatchObject({ state: 'succeeded' })
+    expect(calls.map((c) => c[0]).slice(0, 4)).toEqual([
+      'runtime.install',
+      'server.create',
+      'server.install',
+      'server.configure',
+    ])
+    expect(calls[2]![1]).toEqual({
+      name: 'survival',
+      args: ['--install-server', '.'],
+      javaMajor: 25,
+    })
+    expect(calls[3]![1]).toEqual({
+      name: 'survival',
+      launch: '@libraries/neoforge/unix_args.txt',
+      probe: true,
+    })
+    expect(await readFile(join(root, 'libraries', 'neoforge', 'unix_args.txt'), 'utf8')).toBe(
+      'args',
+    )
+    expect(existsSync(join(root, 'server.jar'))).toBe(false)
+    expect(existsSync(join(root, 'run.sh'))).toBe(false)
+    expect(existsSync(join(root, '.flytower-staging'))).toBe(false)
+    expect(db.select().from(schema.servers).get()).toMatchObject({
+      loader: 'neoforge',
+      loaderVersion: '26.3.0.7',
+    })
+  })
+
+  it('takes a half-made server away when its installer fails', async () => {
+    const { db, calls, runner } = setup({ installer: true, installFails: true })
+    const final = await runner.createServer({ ...input, loader: 'neoforge' }).done
+    expect(final.state).toBe('failed')
+    expect(final.message).toContain('the installer exited with 1')
+    expect(calls.at(-1)).toEqual(['server.delete', { name: 'survival' }])
+    expect(db.select().from(schema.servers).all()).toHaveLength(0)
+  })
+
   it('rolls back the OS side when the download fails its checksum', async () => {
     const { db, runner, calls } = setup({ hash: '0'.repeat(40) })
     const final = await runner.createServer(input).done
@@ -235,6 +313,66 @@ describe('create-server job', () => {
     expect(runner.recover()).toBe(1)
     expect(runner.get(1)?.message).toContain('The panel restarted')
     expect(runner.get(2)?.state).toBe('succeeded')
+  })
+})
+
+describe('content in the create job', () => {
+  it('installs asked-for content before the first start', async () => {
+    const order: string[] = []
+    const { calls, runner, bus } = setup({
+      installContent: async (name, report) => {
+        order.push(`install ${name} after ${calls.map((c) => c[0]).join(',')}`)
+        report('Lithium (1 of 1)')
+      },
+    })
+    const seen: JobEvent[] = []
+    const { jobId, done } = runner.createServer(input, undefined, {
+      content: [{ modrinth: 'lithium' }],
+    })
+    bus.subscribe(`job:${jobId}`, (e) => seen.push(e as JobEvent))
+    expect(await done).toMatchObject({ state: 'succeeded' })
+    expect(order).toEqual(['install survival after runtime.install,server.create,server.configure'])
+    expect(
+      seen.some((e) => e.step === 'Installing content' && e.message === 'Lithium (1 of 1)'),
+    ).toBe(true)
+  })
+
+  it('skips the step when there is nothing to install', async () => {
+    let called = false
+    const { runner } = setup({ installContent: async () => void (called = true) })
+    expect(await runner.createServer(input).done).toMatchObject({ state: 'succeeded' })
+    expect(called).toBe(false)
+  })
+
+  it('rolls the server back when content fails to install', async () => {
+    const { db, calls, runner } = setup({
+      installContent: async () => {
+        throw new Error('Lithium has no build for 26.3.')
+      },
+    })
+    const final = await runner.createServer(input, undefined, {
+      content: [{ modrinth: 'lithium' }],
+    }).done
+    expect(final).toMatchObject({ state: 'failed', message: 'Lithium has no build for 26.3.' })
+    expect(calls.map((c) => c[0])).not.toContain('service.start')
+    expect(calls.map((c) => c[0])).toContain('server.delete')
+    expect(db.select().from(schema.servers).all()).toEqual([])
+  })
+})
+
+describe('pack files in the create job', () => {
+  it('copies them in before the first start and fixes their owner', async () => {
+    const pack = mkdtempSync(join(tmpdir(), 'ft-pack-'))
+    mkdirSync(join(pack, 'config'), { recursive: true })
+    writeFileSync(join(pack, 'config', 'lithium.properties'), 'mixin.ai=false\n')
+    const { root, calls, runner } = setup()
+    const final = await runner.createServer(input, undefined, { files: pack }).done
+    expect(final).toMatchObject({ state: 'succeeded' })
+    expect(await readFile(join(root, 'config', 'lithium.properties'), 'utf8')).toBe(
+      'mixin.ai=false\n',
+    )
+    const verbs = calls.map((c) => c[0])
+    expect(verbs.indexOf('server.permissions')).toBeLessThan(verbs.indexOf('service.start'))
   })
 })
 

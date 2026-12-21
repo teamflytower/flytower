@@ -29,6 +29,8 @@ export default defineAppConfig({
   /** Docs are served at /docs; the sidebar groups pages by their `section` frontmatter. */
   docs: { base: '/docs' },
   ui: {
+    // Code blocks on the raised surface, where highlighted comments have enough contrast.
+    prose: { pre: { slots: { base: 'bg-elevated' } } },
     colors: {
       primary: 'tungsten',
       neutral: 'steel',

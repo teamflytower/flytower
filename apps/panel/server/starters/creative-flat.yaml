@@ -1,0 +1,14 @@
+# A flat building world: creative, peaceful, no structures.
+title: Creative flat
+description: Flat world, creative, peaceful.
+icon: i-lucide-blocks
+spec:
+  loader:
+    type: vanilla
+  memory: 2G
+  properties:
+    gamemode: creative
+    force-gamemode: true
+    difficulty: peaceful
+    level-type: minecraft:flat
+    generate-structures: false

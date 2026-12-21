@@ -133,8 +133,10 @@ async function restart() {
     <template #maintenance>
       <div class="space-y-6">
         <ServerRecovery />
+        <ServerProbe />
         <ServerDisk />
         <ServerClone />
+        <ServerSaveStarter />
         <ServerDangerZone />
       </div>
     </template>

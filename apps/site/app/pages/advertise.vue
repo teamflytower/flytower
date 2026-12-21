@@ -33,7 +33,9 @@ usePageSeo({
           <p>
             Hosting, developer tools and services that are useful to server owners. No gambling,
             crypto, adult content, or anything aimed at children. See the
-            <ULink to="/legal/advertising" class="text-primary">advertising policy</ULink>.
+            <ULink to="/legal/advertising" class="text-primary underline underline-offset-2"
+              >advertising policy</ULink
+            >.
           </p>
         </template>
       </UPageCard>
@@ -42,11 +44,14 @@ usePageSeo({
         <template #description>
           <p>
             Email
-            <ULink :to="`mailto:${site.email.hello}`" class="text-primary">{{
-              site.email.hello
-            }}</ULink>
+            <ULink
+              :to="`mailto:${site.email.hello}`"
+              class="text-primary underline underline-offset-2"
+              >{{ site.email.hello }}</ULink
+            >
             with what you would like to show. Hosting companies may prefer to
-            <ULink to="/sponsor" class="text-primary">sponsor</ULink> instead.
+            <ULink to="/sponsor" class="text-primary underline underline-offset-2">sponsor</ULink>
+            instead.
           </p>
         </template>
       </UPageCard>

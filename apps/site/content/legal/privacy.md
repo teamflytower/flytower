@@ -6,12 +6,13 @@ lastUpdated: '2026-12-21'
 
 This policy explains what personal data is collected when you use the Flytower website at
 `https://flytower.dev`, join the mailing list or the waitlist,
-sponsor the project, get in touch, send us feedback from the Flytower software, or switch on its
-telemetry, and what happens to that data.
+sponsor the project, get in touch, send us feedback from the Flytower software, switch on its
+telemetry, or create a Flytower account and use Flytower Connect, and what happens to that data.
 
 The short version:
 
-- The website sets **no cookies** and has **no accounts and no advertising trackers**.
+- The website sets **no cookies** and has **no advertising trackers**. Accounts live on a separate
+  site, `https://account.flytower.dev`, which uses only the cookies needed to keep you signed in.
 - The mailing list is opt-in. We keep your email address and a record of your consent, and you can
   leave at any time.
 - The waitlist for our optional connected services is opt-in too. We keep your email address, the
@@ -20,6 +21,8 @@ The short version:
 - The Flytower software you install on your own server sends us **nothing unless you choose to**. Telemetry
   is off until the panel's owner switches it on, and feedback is sent only when someone presses Send.
   Your server's data stays on your server.
+- Flytower Connect backups are **encrypted on your own server** before they reach us. We cannot read
+  them.
 - We never sell personal data.
 
 ## Who is responsible for your data
@@ -37,7 +40,7 @@ Flytower is not a company and has no Data Protection Officer. Matt answers priva
 
 ## What this policy covers, and what it does not
 
-It covers this website, the mailing list, the waitlist, emails you send us, sponsorship and donations, advertising enquiries, and the
+It covers this website, the mailing list, the waitlist, Flytower accounts and Flytower Connect, emails you send us, sponsorship and donations, advertising enquiries, and the
 project's community spaces as far as we control them.
 
 It does **not** cover a Flytower panel that somebody else runs. Flytower is self-hosted software. The
@@ -153,11 +156,92 @@ The waitlist form is protected by Cloudflare Turnstile and the same limit on sig
 mailing list form, on the same legitimate interest basis. The waitlist is stored in our own database on Cloudflare, in
 the European Union, and the emails are sent through Cloudflare.
 
-Accounts live at `https://account.flytower.dev`, which is separate from the main website. Signing in
-to an account uses cookies, and this policy will describe them when accounts are covered.
+### When you create an account
 
-Using an invite means creating an account, which involves more personal data than the waitlist does.
-We will add a section about accounts to this policy before the first invite is sent.
+A Flytower account is how you link your own servers to our connected services and, if you choose, pay
+for Flytower Connect. Accounts live at `https://account.flytower.dev`. You need an invite from the
+waitlist to create one, and the panel and your servers work without one.
+
+| Data                                                                                                                                                              | Why we use it                                                                                              | Lawful basis                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Your email address, and the date you confirmed it                                                                                                                 | To sign you in with an emailed link, and to send you emails about your account, your servers and your plan | Contract (providing the account) |
+| A display name, if you set one                                                                                                                                    | To show it in the account app                                                                              | Contract                         |
+| Passkeys: the public key, a name you choose, the kind of device and when it was last used                                                                         | To sign you in without a password. The private part of a passkey never leaves your device                  | Contract                         |
+| Sign-in with Discord, Google or GitHub, if you connect one: that service's id for you, your username and display name there, and the email address it gives us    | To sign you in with that service                                                                           | Contract                         |
+| Sessions: when each started and was last used, and a description of the browser, such as "Firefox on Windows"                                                     | To keep you signed in and let you sign out other devices                                                   | Contract                         |
+| A record of important actions, such as signing in, linking a server, changing your plan or deleting backups, with the first part of the IP address they came from | To keep your account secure and investigate abuse                                                          | Legitimate interests (security)  |
+
+We do not store passwords, because accounts have none. Sign-in links and codes are stored only as
+hashes and expire within 15 minutes.
+
+**Cookies on the account site.** It sets only cookies that are strictly necessary for what you ask it
+to do, so it has no cookie banner: a session cookie that keeps you signed in (up to 30 days, renewed
+while you use it), a random browser identifier so that an emailed sign-in link only works in the
+browser that asked for it (one year), and short-lived cookies that protect a passkey or sign-in with
+another service while it is in progress (up to 10 minutes). None is used for analytics or advertising.
+
+If you sign in with Discord, Google or GitHub, that service learns that you signed in to Flytower and
+handles that under its own privacy policy. You can disconnect it from your account at any time.
+
+### When you link a server
+
+Linking a Flytower panel to your account (we call a linked machine a "box") means the panel and our
+services talk to each other. For each box we keep:
+
+- the box's public key, a label you can set, when it was linked and last seen, and its Flytower version;
+- the server addresses (hostnames) it holds under Flytower's domain, and the DNS records we publish
+  for them, which contain your server's public IP address and the ports your Minecraft servers use.
+  These records are public by nature, because that is how players find your server;
+- for uptime checks, the address and port we ping, and whether each check succeeded. The check is a
+  standard Minecraft status request and sees what any player's client would see;
+- your alert settings: whether to email you, and a Discord webhook if you add one;
+- monthly usage counts for the services a box uses.
+
+The basis is contract: this is the service you asked for. Players who join your server through one of
+these addresses connect to your machine, not to ours, so we receive no player data. Unlinking a box
+removes its addresses and DNS records, and stops its checks.
+
+### Flytower Connect backups
+
+If your plan includes off-site backups, your panel can store copies of your servers with us.
+
+- **Encrypted before upload.** Each copy is encrypted on your own server with a key that stays there
+  (and in the recovery kit you download). We store only the encrypted file and cannot open it.
+- **What we can see.** The file's name (which includes the server's short name and when the copy was
+  made), its size, which box sent it, and when it was stored.
+- **Where.** In Cloudflare R2 storage in the European Union.
+- **How long.** Until you or your panel delete it. Every copy is locked against deletion for 7 days
+  after upload, to protect it from ransomware or a stolen key. If you unlink a box or your plan ends,
+  we keep its copies for 30 days and email you before they are deleted. We never delete copies to
+  make room: when you reach your limit, new uploads are refused instead.
+
+The contents of a backup may include personal data about your players, such as usernames and chat in
+logs. For that data you are the controller and we are your processor. The
+[Data processing terms](/legal/data-processing) set out what we do with it.
+
+### When you pay for Flytower Connect
+
+Flytower Connect is sold through Stripe's Managed Payments service. Stripe, through its Link brand,
+is the seller of record: it takes the payment, charges VAT, issues your receipts and handles refunds
+and disputes, under its own terms and privacy policy. **We never see your card details.**
+
+We receive and keep your Stripe customer id, which plan and add-ons you have, the billing interval,
+the status of your subscription and when it renews or ends. We use this to give you what you paid for.
+The basis is contract. Stripe tells us about changes to your subscription, and we keep each of those
+notices for 90 days to make sure none is handled twice.
+
+### Your account data: download and delete
+
+You can download everything we hold about your account, as a file, from the account app at any
+time. You can also delete your account there. Deleting it:
+
+- cancels any subscription straight away, so you are not charged again;
+- unlinks every box, releases its addresses and removes its DNS records;
+- deletes your backups (any still inside their 7-day lock are deleted as soon as it ends);
+- deletes your email address, passkeys, connected sign-ins, sessions and settings.
+
+We keep a short record that an account was deleted, without your email address, and Stripe keeps the
+invoices that tax law requires it to keep.
 
 ### When you contact us
 
@@ -284,21 +368,23 @@ it earned. They do not normally tell us who you are. See the
 We share personal data only with the service providers needed to run the project, and only as far as
 they need it.
 
-| Recipient                                   | What for                                                                                                                                                                                                         | Role                   |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list and the waitlist, receiving and storing feedback and telemetry, and hosting, sending and receiving our email | Processor              |
-| Anthropic                                   | AI-assisted drafting of email replies                                                                                                                                                                            | Processor              |
-| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                                                                                             | Independent controller |
-| Ko-fi and its payment partners              | One-off donations                                                                                                                                                                                                | Independent controller |
-| Discord                                     | Community chat                                                                                                                                                                                                   | Independent controller |
-| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                                                                                           | Independent controller |
+| Recipient                                   | What for                                                                                                                                                                                                                                                                                      | Role                   |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Cloudflare                                  | Hosting, security, the bot check and cookieless analytics for the website, storing the mailing list and the waitlist, receiving and storing feedback and telemetry, running accounts and Flytower Connect (including encrypted backups and DNS), and hosting, sending and receiving our email | Processor              |
+| Stripe (Link)                               | Selling Flytower Connect, taking payment, VAT and receipts                                                                                                                                                                                                                                    | Independent controller |
+| Discord, Google, GitHub (sign-in)           | Signing in with those services, if you choose to                                                                                                                                                                                                                                              | Independent controller |
+| Anthropic                                   | AI-assisted drafting of email replies                                                                                                                                                                                                                                                         | Processor              |
+| GitHub                                      | Source code, issues, discussions and GitHub Sponsors                                                                                                                                                                                                                                          | Independent controller |
+| Ko-fi and its payment partners              | One-off donations                                                                                                                                                                                                                                                                             | Independent controller |
+| Discord                                     | Community chat                                                                                                                                                                                                                                                                                | Independent controller |
+| HMRC, an accountant or professional adviser | Tax and legal compliance, where needed                                                                                                                                                                                                                                                        | Independent controller |
 
 We may also disclose data if the law requires it, for example in response to a valid court order, or
 where it is needed to establish or defend a legal claim.
 
 ## Transfers outside the UK
 
-Cloudflare, Anthropic, GitHub, Ko-fi and Discord operate internationally, so your data may be processed outside
+Cloudflare, Anthropic, Stripe, GitHub, Google, Ko-fi and Discord operate internationally, so your data may be processed outside
 the UK, including in the United States. Where we are responsible for the transfer, it is protected by
 a safeguard recognised in UK law. In practice this is UK adequacy regulations (including the UK
 Extension to the EU-US Data Privacy Framework, where the provider is certified) or the provider's
@@ -307,27 +393,34 @@ that applies to a particular provider.
 
 ## How long we keep data
 
-| Data                                          | How long                                                                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Request data processed by Cloudflare          | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days. |
-| Aggregate analytics                           | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                               |
-| Mailing list                                  | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
-| Waitlist                                      | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                               |
-| Waitlist invites                              | Until you use the invite, leave the waitlist, or we close it. Once you have used an invite, the record is kept with your account.    |
-| Feedback sent from the panel                  | 90 days after we close the report. Screenshots are deleted when the report is closed or copied to GitHub.                            |
-| Telemetry error reports                       | 90 days, or until the panel owner asks us to delete them.                                                                            |
-| Telemetry usage statistics                    | 90 days, as totals that do not identify a panel.                                                                                     |
-| Abuse counts for feedback and telemetry       | 24 hours, including the IP address they are counted against.                                                                         |
-| Emails and enquiries                          | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
-| Sponsorship, donation and advertising records | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
-| Public sponsor listing                        | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
+| Data                                             | How long                                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Request data processed by Cloudflare             | Held by Cloudflare for a short period under its own retention rules. Any request logs we switch on are kept for no more than 7 days. |
+| Aggregate analytics                              | Up to 6 months in Cloudflare's dashboard. It does not identify anyone.                                                               |
+| Mailing list                                     | Until you unsubscribe, or we close the list. Sign-ups that are never confirmed are deleted after 7 days.                             |
+| Waitlist                                         | Until you leave, or we close the waitlist. Sign-ups that are never confirmed are deleted after 7 days.                               |
+| Waitlist invites                                 | Until you use the invite, leave the waitlist, or we close it. Once you have used an invite, the record is kept with your account.    |
+| Account details, passkeys and connected sign-ins | Until you delete your account or remove them.                                                                                        |
+| Sessions                                         | Until you sign out, or 30 days after you last used them.                                                                             |
+| Linked boxes, their addresses and settings       | Until you unlink the box or delete your account. Released addresses are held for 90 days so nobody else can take them straight away. |
+| Account security records                         | 2 years, with only the first part of an IP address.                                                                                  |
+| Flytower Connect backups                         | Until deleted by you or your panel; 30 days after a box is unlinked or a plan ends. Each copy is kept at least 7 days.               |
+| Subscription details                             | While your account exists. Stripe keeps payment records as the seller under its own rules.                                           |
+| Feedback sent from the panel                     | 90 days after we close the report. Screenshots are deleted when the report is closed or copied to GitHub.                            |
+| Telemetry error reports                          | 90 days, or until the panel owner asks us to delete them.                                                                            |
+| Telemetry usage statistics                       | 90 days, as totals that do not identify a panel.                                                                                     |
+| Abuse counts for feedback and telemetry          | 24 hours, including the IP address they are counted against.                                                                         |
+| Emails and enquiries                             | Up to 2 years after the conversation ends, unless we need them for longer to deal with a dispute or legal claim.                     |
+| Sponsorship, donation and advertising records    | 6 years after the end of the tax year they relate to, to meet UK tax record-keeping rules.                                           |
+| Public sponsor listing                           | Until your sponsorship ends or you ask us to remove it, whichever comes first.                                                       |
 
 When data is no longer needed, we delete it or make it anonymous.
 
 ## How we keep data safe
 
-The website has no accounts and keeps no record of who visits, which is the best protection there is.
-For the data we do hold, we use reputable providers, strong unique passwords with two-factor authentication,
+The website keeps no record of who visits, which is the best protection there is. Accounts have no
+passwords to steal, sign-in codes are stored only as hashes, and backups are encrypted before they
+reach us. For the data we do hold, we use reputable providers, strong unique passwords with two-factor authentication,
 and we keep access to Matt alone. No system is perfectly secure. If a breach were likely to put your
 rights at risk, we would tell you and the Information Commissioner's Office as the law requires.
 
@@ -335,9 +428,13 @@ rights at risk, we would tell you and the Information Commissioner's Office as t
 
 The website is written for people who run Minecraft servers. It is not aimed at children, and we do not
 knowingly collect personal data from children under 13. Because younger people are interested in
-Minecraft, the site is designed to be safe for everyone by default: no accounts, no profiling, no
-behavioural advertising and no chat on the site itself. The mailing list and the waitlist are for adults who run servers. If you believe a child has sent us personal
-data, email us and we will delete it.
+Minecraft, the website is designed to be safe for everyone by default: no accounts on the website
+itself, no profiling, no behavioural advertising and no chat. The mailing list and the waitlist are
+for adults who run servers.
+
+Flytower accounts and Flytower Connect are for people aged 18 or over, or 13 to 17 with a parent's or
+guardian's permission. We do not knowingly create an account for anyone under 13. If you believe a
+child under 13 has an account or has sent us personal data, email us and we will delete it.
 
 ## Your rights
 
@@ -408,9 +505,6 @@ designed, so that you can make your own privacy decisions when you run it.
 
 None of these exists today, and we will update this policy **before** any of them is switched on.
 
-- **Accounts and paid connected services.** The optional connected services described under the waitlist
-  will need an account, and some will be paid for. This policy will cover accounts and payments before
-  anyone is invited to create one.
 - **An advertising network on the website.** It would be a contextual network that does not use cookies
   or track people. The [Advertising and referrals policy](/legal/advertising) explains the standards we
   hold ads to.
