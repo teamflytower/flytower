@@ -28,6 +28,15 @@ While it's linked, the panel keeps one connection open to Connect and sends:
 
 Connect uses the address the connection comes from for your server's address. It only ever sends back data, such as your addresses and what your plan includes, and the panel checks it like any other input.
 
+## Off-site backups
+
+If your plan includes backup storage, **System**, **Off-site storage** offers **Use Connect**. Then choose **Flytower Connect** for a server's off-site copies, like any other [off-site storage](backups.md#off-site-copies).
+
+- Copies are always [encrypted](backups.md#encrypted-copies) on this machine before upload, so nobody at Flytower can open them. Keep your recovery kit: without it, nobody can restore them.
+- Connect sees each copy's server name, file name, size and date, never what's inside.
+- The row shows how much of your storage is used. When it's full, new copies fail with a message and nothing is deleted for you; your retention settings decide what to remove.
+- Each copy is kept for at least 7 days, even if you delete it sooner, so a compromised machine can't wipe them.
+
 ## Unlinking
 
 Press **Unlink** on the card. Your addresses stop working and uptime checks stop at once. You can also remove the panel from your Connect account, and the panel then shows it as not linked.
