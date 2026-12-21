@@ -145,15 +145,20 @@ const beforeNotes = computed(() => {
 async function install(version: string, rollback = false) {
   const build = data.value?.latest?.version === version ? data.value.latest.build : undefined
   if (build) return testBuilds.tryBuild(build, 'the newest nightly', true, true)
-  const notes = rollback ? [] : (data.value?.before?.notes ?? [])
-  if (notes.length) {
+  // Ask first when there are breaking notes, or releases whose notes couldn't be checked.
+  const before = rollback ? null : data.value?.before
+  const points = [
+    ...(before?.notes ?? []).map(
+      (n) => `${n.area}: ${n.text}${n.upgrade ? ` To update: ${n.upgrade}` : ''}`,
+    ),
+    ...(before?.unread ?? []).map((u) => `Couldn't check ${u.version}. Read its notes first.`),
+  ]
+  if (points.length) {
     const ok = await confirm.open({
       title: `Update to ${version}?`,
       description: 'Before you update:',
       confirmLabel: 'Update',
-      points: notes.map(
-        (n) => `${n.area}: ${n.text}${n.upgrade ? ` To update: ${n.upgrade}` : ''}`,
-      ),
+      points,
     }).result
     if (!ok) return
   }
