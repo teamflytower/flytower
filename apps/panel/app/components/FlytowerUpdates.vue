@@ -26,7 +26,14 @@ interface Status {
   } | null
   /** Breaking notes from every release the update takes in. */
   before: {
-    notes: { version: string; area: string; text: string; issues: number[]; pr: number | null }[]
+    notes: {
+      version: string
+      area: string
+      text: string
+      upgrade: string | null
+      issues: number[]
+      pr: number | null
+    }[]
     unread: { version: string; url: string }[]
   } | null
   experiment: { build: string; version: string; from: string | null; since: string | null } | null
@@ -127,7 +134,10 @@ const beforeNotes = computed(() => {
   if (!b) return ''
   const several = new Set(b.notes.map((n) => n.version)).size > 1
   return [
-    ...b.notes.map((n) => `- ${several ? `**${n.version}**, ` : ''}**${n.area}:** ${n.text}`),
+    ...b.notes.map(
+      (n) =>
+        `- ${several ? `**${n.version}**, ` : ''}**${n.area}:** ${n.text}${n.upgrade ? ` **To update:** ${n.upgrade}` : ''}`,
+    ),
     ...b.unread.map((u) => `- Couldn't check [${u.version}](${u.url}). Read its notes first.`),
   ].join('\n')
 })
@@ -141,7 +151,9 @@ async function install(version: string, rollback = false) {
       title: `Update to ${version}?`,
       description: 'Before you update:',
       confirmLabel: 'Update',
-      points: notes.map((n) => `${n.area}: ${n.text}`),
+      points: notes.map(
+        (n) => `${n.area}: ${n.text}${n.upgrade ? ` To update: ${n.upgrade}` : ''}`,
+      ),
     }).result
     if (!ok) return
   }

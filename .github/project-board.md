@@ -7,13 +7,13 @@ by hand with **Set up the board** ticked (scripts/board-setup.ts).
 
 ## How cards move
 
-| Status      | What puts a card there                                                        |
-| ----------- | ----------------------------------------------------------------------------- |
-| Backlog     | An open issue outside the current milestone                                   |
-| Todo        | An open issue in the current milestone (the open one with the lowest version) |
-| In progress | Moved by hand when work starts, or a draft pull request                       |
-| In review   | A pull request that's ready for review                                        |
-| Done        | Closed, merged or released                                                    |
+| Status      | What puts a card there                                                           |
+| ----------- | -------------------------------------------------------------------------------- |
+| Backlog     | An open issue outside the current milestone                                      |
+| Todo        | An open issue in the current milestone (the open one with the earliest due date) |
+| In progress | Moved by hand when work starts, or a draft pull request                          |
+| In review   | A pull request that's ready for review                                           |
+| Done        | Closed, merged or released                                                       |
 
 Issues moved by hand to In progress or In review stay there until they close. **Area**
 follows the item's `area:` label. **Priority** (P0 to P3) and **Size** (XS to XL) are set by

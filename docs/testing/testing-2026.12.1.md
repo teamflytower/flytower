@@ -1,24 +1,24 @@
-# Testing 1.6.0
+# Testing 2026.12.1
 
-1.6 is **Everyday tools**: switching content off, your own notifications and date format, Java updates, scheduled trimming, API keys and an MCP server, encrypted off-site backups, certificates through DNS, and experiments for testers. 1.5.0 never had a stable release, so 1.6.0 is also the first stable release with everything in [Testing 1.5.0](testing-1.5.0.md): the Rust agent on its own, systemd over D-Bus, live streams, the hostname router and chunk trimming. Try it on a **test box** first.
+2026.12.1 is the first release numbered by date, and carries everything that was planned for 1.6.0 (there was no 1.6.0; its three betas became this release). Its wave is **Everyday tools**: switching content off, your own notifications and date format, Java updates, scheduled trimming, API keys and an MCP server, encrypted off-site backups, certificates through DNS, and experiments for testers. 1.5.0 never had a stable release, so 2026.12.1 is also the first stable release with everything in [Testing 1.5.0](testing-1.5.0.md): the Rust agent on its own, systemd over D-Bus, live streams, the hostname router and chunk trimming. Try it on a **test box** first.
 
-## Installing the beta
+## Installing it
 
-On a spare VPS, or a test box on 1.4.3:
+On a spare VPS:
 
 ```sh
-curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --beta --domain panel.example.com
+curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --version 2026.12.1 --domain panel.example.com
 ```
 
-On a box that already runs Flytower, switch it to the Beta channel under **System, Updates** and update from there.
+On a box that already runs Flytower (1.4.3 or a 1.6.0 beta), update from **System, Updates**.
 
 ## 1. Updating from 1.4.3
 
-People on Stable go straight from 1.4.3 to 1.6.0, so this matters most.
+People on Stable go straight from 1.4.3 to 2026.12.1, so this matters most.
 
 - [ ] Update a 1.4.3 box **from the panel**, not the installer. The panel comes back and servers that were running still are.
 - [ ] Start, stop and restart a server afterwards: each takes effect, and `journalctl -u flytower-agent -n 50` shows no D-Bus errors.
-- [ ] On a box without D-Bus (`sudo apt remove dbus` on a test box), a panel update rolls back, and 1.6 says the system helper can't reach systemd. After `sudo apt install dbus`, the update goes through.
+- [ ] On a box without D-Bus (`sudo apt remove dbus` on a test box), a panel update rolls back, and 2026.12.1 says the system helper can't reach systemd. After `sudo apt install dbus`, the update goes through.
 - [ ] Then go through sections 2 to 5 of [Testing 1.5.0](testing-1.5.0.md).
 
 ## 2. Content and the panel
@@ -62,7 +62,7 @@ See [API keys](../api-keys.md).
 On a spare box, with a name you don't mind getting a real certificate for:
 
 ```sh
-curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --beta --domain panel.example.com \
+curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --domain panel.example.com \
   --tls dns --dns-provider cloudflare --wildcard example.com
 ```
 
@@ -75,12 +75,12 @@ curl -fsSL https://flytower.dev/install.sh | sudo bash -s -- --beta --domain pan
 Follow [Testing experiments](testing-experiments.md). In short:
 
 - [ ] Switch Experiments on (System, Updates), label an open pull request `experiment`, and try its build. The banner names it.
-- [ ] Change something, then go **Back to Beta**: the change is gone and the panel is on the newest beta.
+- [ ] Change something, then go **Back to Stable**: the change is gone and the panel is on the newest release.
 - [ ] Run the **Nightly** workflow once from Actions, then try the nightly from the panel.
 
 ## 9. Reporting a problem
 
-New in beta.3. Sign in as an Owner or Admin unless a step says otherwise.
+New in 1.6.0-beta.3. Sign in as an Owner or Admin unless a step says otherwise.
 
 - [ ] Open **Report a problem** from Help in the sidebar, and again from search. Type a title: similar open issues show underneath.
 - [ ] Look through the diagnostics: names, addresses, players and secrets show as stand-ins such as `<person-1>`. Switch a section off and edit the preview.

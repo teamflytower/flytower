@@ -53,6 +53,7 @@ const breaking = (text: string, area = 'agent') => ({
   type: 'breaking',
   area,
   text,
+  upgrade: 'Do this first.',
   issues: [],
   pr: null,
 })
@@ -94,9 +95,9 @@ describe('before you update', () => {
     const list = [rel('2027.1.1'), rel('2026.12.2'), rel('2026.12.1')]
     const before = await beforeUpdate(list, '2026.12.1', '2027.1.1', fetchImpl, pem)
     expect(before.unread).toEqual([])
-    expect(before.notes.map((n) => [n.version, n.area, n.text])).toEqual([
-      ['2026.12.2', 'agent', 'Needs Java 25.'],
-      ['2027.1.1', 'router', 'Router moves to port 25566.'],
+    expect(before.notes.map((n) => [n.version, n.area, n.text, n.upgrade])).toEqual([
+      ['2026.12.2', 'agent', 'Needs Java 25.', 'Do this first.'],
+      ['2027.1.1', 'router', 'Router moves to port 25566.', 'Do this first.'],
     ])
   })
 

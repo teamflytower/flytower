@@ -21,6 +21,8 @@ export interface BreakingNote {
   version: string
   area: string
   text: string
+  /** What to do, from the note's "To update:" paragraph. */
+  upgrade: string | null
   issues: number[]
   pr: number | null
 }
@@ -34,7 +36,14 @@ export interface BeforeUpdate {
 /** CHANGES.json, as scripts/release-notes.ts writes it. */
 interface ChangesFile {
   version: string
-  changes: { type: string; area: string; text: string; issues: number[]; pr: number | null }[]
+  changes: {
+    type: string
+    area: string
+    text: string
+    upgrade?: string | null
+    issues: number[]
+    pr: number | null
+  }[]
 }
 
 /** The releases an update from `current` to `target` takes in, oldest first, target included. */
@@ -121,7 +130,14 @@ export async function beforeUpdate(
     if (file === undefined) return void out.unread.push({ version: r.version, url: r.url })
     for (const c of file?.changes ?? []) {
       if (c.type !== 'breaking') continue
-      out.notes.push({ version: r.version, area: c.area, text: c.text, issues: c.issues, pr: c.pr })
+      out.notes.push({
+        version: r.version,
+        area: c.area,
+        text: c.text,
+        upgrade: c.upgrade ?? null,
+        issues: c.issues,
+        pr: c.pr,
+      })
     }
   })
   return out
