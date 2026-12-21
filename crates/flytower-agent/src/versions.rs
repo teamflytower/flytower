@@ -76,6 +76,11 @@ mod tests {
     #[test]
     fn orders_releases_pre_releases_and_native_builds() {
         let newest_first = [
+            "2027.1.1",
+            "2026.12.10",
+            "2026.12.9",
+            "2026.12.1",
+            "1.6.0-beta.1",
             "1.5.0",
             "1.5.0-beta.10",
             "1.5.0-beta.9",
