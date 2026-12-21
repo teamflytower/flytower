@@ -41,11 +41,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/branches/dev" --silent 2>/dev/null; then
+          # Only a missing branch falls back: any other error fails the run rather than
+          # publishing a nightly of the wrong branch.
+          if out="$(gh api "repos/$GITHUB_REPOSITORY/branches/dev" --silent 2>&1)"; then
             echo "branch=dev" >> "$GITHUB_OUTPUT"
-          else
+          elif grep -q 'HTTP 404' <<<"$out"; then
             echo "::notice::No dev branch yet; building main"
             echo "branch=main" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out" >&2
+            exit 1
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
