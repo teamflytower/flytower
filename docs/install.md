@@ -47,7 +47,7 @@ curl -fsSL https://github.com/teamflytower/flytower/releases/latest/download/ins
 
 The installer prints a setup link and a setup token at the end. Open the link to go straight to creating your passkey, or open the panel and type the token if the link won't open where you are (on another device, say). Either works once, within 24 hours. Lost them before finishing setup? Run the same command again for new ones. It keeps the version you have.
 
-After setup, the **Servers** page offers ways to start your [first server](first-server.md) and a **Getting started** list: create a server, give servers an [address](addresses.md), [invite people](people.md), get [alerts](notifications.md) and keep [backups off the machine](backups.md). Each item ticks itself once it's set up. **Hide** puts the list away for you.
+After setup, the **Servers** page offers ways to start your [first server](first-server.md) and a **Getting started** list: create a server, give servers an [address](addresses.md), [invite people](people.md), get [alerts](notifications.md) and keep [backups off the machine](backups.md). Each item ticks itself once it's set up. Only people who can change the system see it, and **Hide** puts it away for you.
 
 ## What the installer does
 

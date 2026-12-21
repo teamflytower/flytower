@@ -58,7 +58,10 @@ export function gettingStarted(access: Access, now: SetUpSoFar): GettingStartedI
     alerts: now.channels > 0,
     offsite: now.offsiteTargets > 0,
   }
-  return GETTING_STARTED.filter((i) => i.need === null || can(access, i.need)).map((i) => ({
+  const mine = GETTING_STARTED.filter((i) => i.need === null || can(access, i.need))
+  // The list is for whoever runs the panel: someone who can change none of the system has no use for it.
+  if (!mine.some((i) => i.need?.startsWith('system.'))) return []
+  return mine.map((i) => ({
     id: i.id,
     label: i.label,
     to: i.to,

@@ -47,7 +47,12 @@ describe('getting started', () => {
   })
 
   it('leaves out what the person cannot do', () => {
-    const helper = { all: ['servers.create'], servers: {} } as unknown as Access
-    expect(gettingStarted(helper, none).map((i) => i.id)).toEqual(['passkey', 'server'])
+    const ops = { all: ['servers.create', 'system.network'], servers: {} } as unknown as Access
+    expect(gettingStarted(ops, none).map((i) => i.id)).toEqual(['passkey', 'server', 'address'])
+  })
+
+  it('is empty for someone who cannot change the system', () => {
+    const helper = { all: ['servers.create', 'people.invite'], servers: {} } as unknown as Access
+    expect(gettingStarted(helper, none)).toEqual([])
   })
 })
