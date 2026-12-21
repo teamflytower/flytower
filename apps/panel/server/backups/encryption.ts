@@ -41,6 +41,13 @@ export async function encryptStream(input: ReadableStream<Uint8Array>, recipient
   return e.encrypt(input)
 }
 
+/** The exact size of a `plainBytes` copy once encrypted to `recipient`. */
+export async function cipherSize(plainBytes: number, recipient: string): Promise<number> {
+  const sizer = await encryptStream(new Blob([]).stream(), recipient)
+  await sizer.cancel().catch(() => {})
+  return sizer.size(plainBytes)
+}
+
 /**
  * The plain size of a copy encrypted to `recipient`, from its encrypted size, or null if no plain
  * size gives exactly that (the copy was made with another key, or isn't an age file).
@@ -58,6 +65,22 @@ export async function plainSize(cipherSize: number, recipient: string): Promise<
     else hi = mid - 1
   }
   return null
+}
+
+/**
+ * Passes a stream through, letting the rest of the panel run between chunks. A long copy is
+ * read, encrypted or decrypted in one chain of promises, which otherwise never hands the event
+ * loop back: the panel stopped answering for the whole of a large upload.
+ */
+export function breathing(input: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  return input.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        controller.enqueue(chunk)
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      },
+    }),
+  )
 }
 
 /** Decrypts a stream with an identity. Tampered or truncated input errors while reading. */
