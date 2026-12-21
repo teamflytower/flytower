@@ -1,0 +1,18 @@
+# Vanilla gameplay on Fabric with the usual performance mods.
+title: Fast survival
+description: Fabric with Lithium, C2ME and FerriteCore.
+icon: i-lucide-zap
+spec:
+  loader:
+    type: fabric
+  memory: 4G
+  properties:
+    difficulty: normal
+    white-list: true
+    enforce-whitelist: true
+  content:
+    - modrinth: fabric-api
+    - modrinth: lithium
+    - modrinth: ferrite-core
+    - modrinth: c2me-fabric
+    - modrinth: chunky

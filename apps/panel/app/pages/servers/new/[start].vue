@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ServerSpecInput } from '#shared/spec'
+import type { Starter } from '#shared/starters'
 
 /**
  * The new server wizard after Start: Details, then Review (`?step=review`), then the build.
@@ -8,10 +9,22 @@ import type { ServerSpecInput } from '#shared/spec'
 const route = useRoute()
 const router = useRouter()
 const start = computed(() => String(route.params.start))
-if (start.value !== 'blank') {
-  throw createError({ statusCode: 404, statusMessage: 'No such way to start', fatal: true })
-}
 useHead({ title: 'New server' })
+
+type StarterDetails = Starter & { id: string; minecraft: string | null; newest: string | null }
+const { data: starter, error: starterError } =
+  start.value === 'blank'
+    ? { data: ref<StarterDetails | null>(null), error: ref(null) }
+    : await useFetch<StarterDetails>(`/api/starters/${start.value}`)
+if (start.value !== 'blank' && !starter.value) {
+  const status = (starterError.value as { statusCode?: number } | null)?.statusCode
+  throw createError({
+    statusCode: status === 404 || status === 400 ? 404 : (status ?? 500),
+    statusMessage:
+      status === 404 || status === 400 ? 'No such way to start' : "Couldn't load the starter",
+    fatal: true,
+  })
+}
 
 interface Version {
   id: string
@@ -30,8 +43,8 @@ const { data: defaults } = await useFetch<{
 const form = useState(`new-server:${start.value}`, () => ({
   displayName: '',
   name: '',
-  loader: 'fabric' as LoaderId,
-  mcVersion: '',
+  loader: (starter.value?.spec.loader.type ?? 'fabric') as LoaderId,
+  mcVersion: starter.value?.minecraft ?? '',
   loaderVersion: 'latest-stable',
   memoryMb: 0,
   port: 0,
@@ -41,7 +54,10 @@ watch(
   defaults,
   (d) => {
     if (!d) return
-    if (!form.value.memoryMb) form.value.memoryMb = d.memoryMb
+    if (!form.value.memoryMb) {
+      const wanted = starter.value?.spec.memory
+      form.value.memoryMb = wanted ? Math.min(wanted, Math.max(1024, d.maxMemoryMb)) : d.memoryMb
+    }
     if (!form.value.port) form.value.port = d.port
   },
   { immediate: true },
@@ -107,6 +123,17 @@ watch(
   },
 )
 
+/** Why the Minecraft version isn't the newest, for a starter whose mods lag behind. */
+const mcHint = computed(() => {
+  const s = starter.value
+  if (!s?.spec.content.length) return undefined
+  if (!s.minecraft) return 'Nothing recent runs everything in this starter.'
+  if (s.minecraft !== s.newest && form.value.mcVersion === s.minecraft) {
+    return 'The newest everything in it supports.'
+  }
+  return undefined
+})
+
 const mcErrorText = computed(() =>
   mcError.value
     ? ((mcError.value.data as { statusMessage?: string } | undefined)?.statusMessage ??
@@ -149,7 +176,13 @@ const browserZone = import.meta.client
 /** The server this form describes, as a spec. */
 const spec = computed<ServerSpecInput>(() => {
   const f = form.value
+  // A starter brings its own properties, content and settings; the form fills in the rest.
+  const { loader: _loader, memory: _memory, ...rest } = starter.value?.spec ?? {}
   return {
+    // Schedules run in the browser's time zone rather than UTC, unless a starter says.
+    timezone: browserZone,
+    content: [],
+    ...rest,
     name: f.name,
     displayName: f.displayName.trim(),
     loader: {
@@ -159,9 +192,6 @@ const spec = computed<ServerSpecInput>(() => {
     },
     memory: f.memoryMb,
     port: f.port,
-    // Schedules run in the browser's time zone rather than UTC.
-    timezone: browserZone,
-    content: [],
   }
 })
 
@@ -242,10 +272,17 @@ onBeforeRouteLeave(() => {
 
         <form v-else class="space-y-6" @submit.prevent="toReview">
           <NewServerSteps :at="1" />
+          <div v-if="starter" class="flex items-center gap-3" data-e2e="starter">
+            <UIcon :name="starter.icon" class="size-5 shrink-0 text-primary" />
+            <span class="min-w-0">
+              <span class="block font-medium">{{ starter.title }}</span>
+              <span class="block text-sm text-muted">{{ starter.description }}</span>
+            </span>
+          </div>
           <UFormField label="Name" required data-doc="new-server.name">
             <UInput
               v-model="form.displayName"
-              placeholder="Survival"
+              :placeholder="starter?.title ?? 'Survival'"
               autofocus
               class="w-full"
               maxlength="60"
@@ -273,7 +310,7 @@ onBeforeRouteLeave(() => {
             />
           </UFormField>
 
-          <UFormField label="Loader" data-doc="new-server.loader">
+          <UFormField v-if="!starter" label="Loader" data-doc="new-server.loader">
             <URadioGroup
               v-model="form.loader"
               :items="loaderItems"
@@ -283,7 +320,7 @@ onBeforeRouteLeave(() => {
             />
           </UFormField>
 
-          <UFormField label="Minecraft version" :error="mcErrorText">
+          <UFormField label="Minecraft version" :error="mcErrorText" :help="mcHint">
             <USelectMenu
               v-model="form.mcVersion"
               :items="mcItems"

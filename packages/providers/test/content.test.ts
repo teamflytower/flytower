@@ -353,6 +353,20 @@ describe('resolveAll', () => {
     expect(set.warnings).toEqual([])
   })
 
+  test('says when a source is down, apart from missing versions', async () => {
+    const down: Fetch = async () => {
+      throw new Error('offline')
+    }
+    const set = await resolveAll([{ modrinth: 'lithium' }], target, modrinthProvider(down))
+    expect(set.unavailable).toContain("Couldn't reach Modrinth")
+    const fine = await resolveAll(
+      [{ modrinth: 'lithium' }],
+      target,
+      modrinthProvider(fakeModrinth()),
+    )
+    expect(fine.unavailable).toBeUndefined()
+  })
+
   test('a pinned version wins over a dependency', async () => {
     const set = await resolveAll(
       [{ modrinth: 'fabric-api' }, { modrinth: 'chunky' }],

@@ -1,0 +1,15 @@
+# For a Raspberry Pi or a small VPS: lighter mods and shorter view distances.
+title: Small machine
+description: Fabric, tuned for 2 GB.
+icon: i-lucide-cpu
+spec:
+  loader:
+    type: fabric
+  memory: 2G
+  properties:
+    view-distance: 6
+    simulation-distance: 4
+  content:
+    - modrinth: lithium
+    - modrinth: ferrite-core
+    - modrinth: chunky
