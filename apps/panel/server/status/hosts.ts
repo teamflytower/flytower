@@ -5,7 +5,10 @@
  */
 
 export type HostDecision =
-  { kind: 'panel' } | { kind: 'redirect'; to: string } | { kind: 'allow' } | { kind: 'not-found' }
+  | { kind: 'panel' }
+  | { kind: 'redirect'; to: string }
+  | { kind: 'allow' }
+  | { kind: 'not-found' }
 
 const STATIC = /^\/(_nuxt|_fonts|_icons|_map)\//
 const ROOT_FILE = /^\/[\w.-]+\.(svg|ico|png|webmanifest|woff2?)$/

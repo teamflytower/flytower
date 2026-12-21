@@ -5,7 +5,14 @@ import { gunzipSync } from 'node:zlib'
  * back as plain JS (bigint for longs). Bounded so a hostile file can't exhaust memory.
  */
 export type Nbt =
-  number | bigint | string | Nbt[] | { [k: string]: Nbt } | Int8Array | Int32Array | BigInt64Array
+  | number
+  | bigint
+  | string
+  | Nbt[]
+  | { [k: string]: Nbt }
+  | Int8Array
+  | Int32Array
+  | BigInt64Array
 
 const MAX_DEPTH = 64
 /** The most level.dat may be, packed or unpacked. Real ones are a few kilobytes. */

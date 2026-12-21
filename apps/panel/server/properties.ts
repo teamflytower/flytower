@@ -4,7 +4,8 @@
  */
 
 type Line =
-  { kind: 'entry'; key: string; value: string; raw: string } | { kind: 'other'; raw: string }
+  | { kind: 'entry'; key: string; value: string; raw: string }
+  | { kind: 'other'; raw: string }
 
 export interface PropertiesDoc {
   lines: Line[]

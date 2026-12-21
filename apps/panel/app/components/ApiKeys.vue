@@ -211,8 +211,7 @@ async function revoke() {
           <p class="text-xs text-muted">
             Send it as <code>Authorization: Bearer …</code>. See
             <HelpLink to="api-keys">API keys</HelpLink> for examples. MCP address:
-            <code>{{ mcpUrl }}</code
-            >.
+            <code>{{ mcpUrl }}</code>.
           </p>
           <div class="flex justify-end">
             <UButton label="Done" @click="making = false" />
