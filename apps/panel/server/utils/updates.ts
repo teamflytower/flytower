@@ -34,7 +34,8 @@ export async function checkContent(name: string): Promise<ContentUpdates> {
     .from(schema.servers)
     .where(eq(schema.servers.name, name))
     .get()?.pack
-  const found = ref ? await findPackUpdate(ref, usePackSource()) : null
+  // A pack Modrinth can't answer for only loses its own line, not the other updates.
+  const found = ref ? await findPackUpdate(ref, usePackSource()).catch(() => null) : null
   return {
     updates: updates.map((c) => ({ label: c.label, from: c.from, to: c.to })),
     pack: found ? { title: found.title, from: found.from, to: found.to } : null,

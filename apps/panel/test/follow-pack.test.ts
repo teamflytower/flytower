@@ -87,4 +87,23 @@ describe('the spec for a pack update', () => {
     ])
     expect(ServerSpec.safeParse(next).success).toBe(true)
   })
+
+  it('keeps a pack mod switched off on the Content tab off', () => {
+    const spec = ServerSpec.parse({
+      name: 'hermit',
+      loader: { type: 'fabric', minecraft: '26.3' },
+      content: [
+        { modrinth: 'lithium', version: 'a1', kind: 'mod', enabled: false },
+        { modrinth: 'emi', version: 'e1', kind: 'mod', enabled: false },
+      ],
+      pack: { modrinth: 'hermit', version: 'v2' },
+    })
+    const before = plan([item('lithium', 'a1')], [item('emi', 'e1')])
+    const after = plan([item('lithium', 'a2')], [item('emi', 'e2')])
+    const next = specForPackUpdate(spec, before, after, { modrinth: 'hermit', version: 'v3' })
+    expect(next.content).toEqual([
+      { modrinth: 'lithium', version: 'a2', kind: 'mod', enabled: false },
+      { modrinth: 'emi', version: 'e2', kind: 'mod', enabled: false },
+    ])
+  })
 })

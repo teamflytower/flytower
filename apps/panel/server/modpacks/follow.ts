@@ -5,7 +5,7 @@
  * to them are kept.
  */
 import type { ModpackVersion, ModrinthPack } from '@flytower/providers'
-import type { ContentItem, PackRef, ServerSpec } from '../../shared/spec'
+import { isEnabled, type ContentItem, type PackRef, type ServerSpec } from '../../shared/spec'
 import type { PackUpdate } from '../../shared/updates'
 import type { PackPlan } from './mrpack'
 
@@ -50,6 +50,8 @@ export function specForPackUpdate(
   const declined = new Set(
     before.optional.map((i) => projectOf(i.item)).filter((p) => p && !had.has(p)),
   )
+  // Switched off on the Content tab: the new version stays off too.
+  const off = new Set(spec.content.filter((i) => !isEnabled(i)).map(projectOf))
   const kept = spec.content.filter((i) => !fromPack.has(projectOf(i)))
   const added = [
     ...after.required,
@@ -62,7 +64,10 @@ export function specForPackUpdate(
       minecraft: after.minecraft,
       ...(after.loaderVersion ? { version: after.loaderVersion } : {}),
     },
-    content: [...kept, ...added.map((i) => i.item)],
+    content: [
+      ...kept,
+      ...added.map((i) => (off.has(projectOf(i.item)) ? { ...i.item, enabled: false } : i.item)),
+    ],
     pack: next,
   }
 }
