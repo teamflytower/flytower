@@ -75,6 +75,8 @@ export interface ResolvedContent {
    * always right, so it's installed anyway when asked for, with a warning.
    */
   clientOnly?: boolean
+  /** A pinned datapack whose source doesn't list the server's Minecraft version. */
+  otherMinecraft?: boolean
 }
 
 export interface ContentRef {

@@ -319,6 +319,23 @@ describe('resolveAll', () => {
     expect(set.warnings).toEqual([])
   })
 
+  test('a pinned datapack for another Minecraft is a warning, a pinned mod a problem', async () => {
+    const newer = { loader: 'fabric' as const, minecraft: '26.4' }
+    const set = await resolveAll(
+      [
+        { modrinth: 'terralith', version: 'TerrDp01', kind: 'datapack' },
+        { modrinth: 'lithium', version: 'LithRel1' },
+      ],
+      newer,
+      modrinthProvider(fakeModrinth()),
+    )
+    expect(set.items.map((i) => i.slug)).toEqual(['terralith'])
+    expect(set.warnings).toEqual([
+      "Terralith TerrDp01-1.0 isn't made for Minecraft 26.4. It's installed because that version is pinned.",
+    ])
+    expect(set.problems).toEqual(["Lithium LithRel1-1.0 isn't made for Minecraft 26.4."])
+  })
+
   test('a pinned version wins over a dependency', async () => {
     const set = await resolveAll(
       [{ modrinth: 'fabric-api' }, { modrinth: 'chunky' }],

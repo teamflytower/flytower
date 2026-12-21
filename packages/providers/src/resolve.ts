@@ -222,6 +222,13 @@ export async function resolveAll(
         : `${source} marks ${item.title} as client-only. It's installed because ${listOf(item.requiredBy)} ${item.requiredBy.length === 1 ? 'needs' : 'need'} it; remove ${listOf(item.requiredBy)} if the server won't start.`,
     )
   }
+  for (const item of items) {
+    if (item.otherMinecraft && item.enabled) {
+      warnings.push(
+        `${item.title} ${item.versionNumber} isn't made for Minecraft ${target.minecraft}. It's installed because that version is pinned.`,
+      )
+    }
+  }
   return { items, problems, warnings }
 }
 
