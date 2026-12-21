@@ -113,6 +113,12 @@ const others = [
     to: '/servers/new/blank',
   },
   {
+    title: 'Modpack',
+    description: 'From Modrinth or a .mrpack file.',
+    icon: 'i-lucide-package',
+    to: '/servers/new/modpack',
+  },
+  {
     title: 'Import',
     description: 'A world, a server folder or a deleted server.',
     icon: 'i-lucide-folder-input',
@@ -207,7 +213,7 @@ const others = [
         </section>
         <section class="space-y-3">
           <h3 v-if="starters.length" class="text-sm font-medium text-muted">Other ways</h3>
-          <div class="grid gap-3 sm:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2">
             <NewServerChoice v-for="o in others" :key="o.to" v-bind="o" />
           </div>
         </section>

@@ -5,10 +5,16 @@ import type { ServerSpecInput } from '#shared/spec'
  * The wizard's Review step: what creating this server will download, the EULA, and Create.
  * The spec goes to the server as YAML, the same way From YAML creates one.
  */
-const props = defineProps<{ spec: ServerSpecInput }>()
+const props = defineProps<{
+  spec: ServerSpecInput
+  /** A staged modpack whose files go in too. */
+  pack?: string
+  /** How many pack files will be copied in, for the list. */
+  packFiles?: number
+}>()
 const emit = defineEmits<{
   back: []
-  created: [created: { jobId: number; name: string; hasContent: boolean }]
+  created: [created: { jobId: number; name: string; hasContent: boolean; hasFiles: boolean }]
 }>()
 
 interface Preview {
@@ -58,12 +64,22 @@ async function create() {
   if (!answer.value?.ok) return
   creating.value = true
   try {
-    const r = await $fetch<{ ok: boolean; jobId?: number; hasContent?: boolean }>(
-      '/api/servers/from-spec',
-      { method: 'POST', body: { yaml: answer.value.yaml, acceptEula: acceptEula.value } },
-    )
+    const r = await $fetch<{
+      ok: boolean
+      jobId?: number
+      hasContent?: boolean
+      hasFiles?: boolean
+    }>('/api/servers/from-spec', {
+      method: 'POST',
+      body: { yaml: answer.value.yaml, acceptEula: acceptEula.value, pack: props.pack },
+    })
     if (r.ok && r.jobId) {
-      emit('created', { jobId: r.jobId, name: props.spec.name, hasContent: !!r.hasContent })
+      emit('created', {
+        jobId: r.jobId,
+        name: props.spec.name,
+        hasContent: !!r.hasContent,
+        hasFiles: !!r.hasFiles,
+      })
     }
   } catch (err) {
     toast.add({
@@ -151,6 +167,12 @@ const loaderLine = computed(() => {
         <li class="flex items-center gap-3 px-3 py-2">
           <UIcon name="i-lucide-coffee" class="size-4 shrink-0 text-muted" />
           <span class="flex-1">Java {{ preview.javaMajor }}</span>
+        </li>
+        <li v-if="packFiles" class="flex items-center gap-3 px-3 py-2">
+          <UIcon name="i-lucide-folder-cog" class="size-4 shrink-0 text-muted" />
+          <span class="flex-1"
+            >{{ packFiles }} pack file{{ packFiles === 1 ? '' : 's' }}, such as configs</span
+          >
         </li>
         <li v-for="c in preview.content" :key="c.title" class="flex items-center gap-3 px-3 py-2">
           <UIcon name="i-lucide-package" class="size-4 shrink-0 text-muted" />

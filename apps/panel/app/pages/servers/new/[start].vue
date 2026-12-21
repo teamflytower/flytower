@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { ServerSpecInput } from '#shared/spec'
+import type { ContentItem, ServerSpecInput } from '#shared/spec'
 import type { Starter } from '#shared/starters'
+import type { StagedPack } from '~~/server/modpacks/service'
 
 /**
  * The new server wizard after Start: Details, then Review (`?step=review`), then the build.
@@ -17,19 +18,55 @@ type StarterDetails = Starter & {
   newest: string | null
   kept?: boolean
 }
-const { data: starter, error: starterError } =
-  start.value === 'blank'
-    ? { data: ref<StarterDetails | null>(null), error: ref(null) }
-    : await useFetch<StarterDetails>(`/api/starters/${start.value}`)
-if (start.value !== 'blank' && !starter.value) {
-  const status = (starterError.value as { statusCode?: number } | null)?.statusCode
+
+// A modpack (`pack-…`, staged on the Modrinth pack page) fills the form like a starter.
+const isPack = start.value.startsWith('pack-')
+const isBlank = start.value === 'blank'
+const none = { data: ref(null), error: ref(null) }
+const { data: fetchedStarter, error: starterError } =
+  isBlank || isPack ? none : await useFetch<StarterDetails>(`/api/starters/${start.value}`)
+const { data: pack, error: packError } = isPack
+  ? await useFetch<StagedPack>(`/api/modpacks/${start.value}`)
+  : { data: ref<StagedPack | null>(null), error: ref(null) }
+const loadError = (starterError.value ?? packError.value) as {
+  statusCode?: number
+  statusMessage?: string
+} | null
+if (!isBlank && !fetchedStarter.value && !pack.value) {
+  const status = loadError?.statusCode
   throw createError({
     statusCode: status === 404 || status === 400 ? 404 : (status ?? 500),
-    statusMessage:
-      status === 404 || status === 400 ? 'No such way to start' : "Couldn't load the starter",
+    statusMessage: isPack
+      ? (loadError?.statusMessage ?? "Couldn't load the pack")
+      : status === 404 || status === 400
+        ? 'No such way to start'
+        : "Couldn't load the starter",
     fatal: true,
   })
 }
+const starter = computed<StarterDetails | null>(() => {
+  const p = pack.value
+  if (!p) return (fetchedStarter.value as StarterDetails | null | undefined) ?? null
+  return {
+    id: p.id,
+    title: p.plan.name,
+    description: `Version ${p.plan.version}`,
+    icon: 'i-lucide-package',
+    spec: {
+      loader: {
+        type: p.plan.loader,
+        minecraft: p.plan.minecraft,
+        ...(p.plan.loaderVersion ? { version: p.plan.loaderVersion } : {}),
+      },
+      memory: 4096,
+      properties: {},
+      content: p.plan.required.map((i) => i.item),
+    },
+    minecraft: p.plan.minecraft,
+    newest: null,
+    kept: true,
+  } as unknown as StarterDetails
+})
 
 interface Version {
   id: string
@@ -46,7 +83,7 @@ const { data: defaults } = await useFetch<{
 
 // Kept while moving between steps, so Back and the browser's back button keep what was typed.
 const form = useState(`new-server:${start.value}`, () => ({
-  displayName: '',
+  displayName: pack.value?.plan.name.slice(0, 60) ?? '',
   name: '',
   loader: (starter.value?.spec.loader.type ?? 'fabric') as LoaderId,
   mcVersion: starter.value?.minecraft ?? '',
@@ -54,6 +91,8 @@ const form = useState(`new-server:${start.value}`, () => ({
   memoryMb: 0,
   port: 0,
   nameTouched: false,
+  /** A modpack's optional mods that are switched off, by project. */
+  optionalOff: [] as string[],
 }))
 watch(
   defaults,
@@ -82,6 +121,7 @@ watch(
       .slice(0, 31)
       .replace(/-+$/, '')
   },
+  { immediate: true },
 )
 
 const snapshots = ref(false)
@@ -131,6 +171,7 @@ watch(
 /** Why the Minecraft version isn't the newest, for a starter whose mods lag behind. */
 const mcHint = computed(() => {
   const s = starter.value
+  if (isPack) return 'Set by the pack.'
   if (s?.kept && form.value.mcVersion === s.minecraft) return 'The version it was saved with.'
   if (!s?.spec.content.length) return undefined
   if (!s.minecraft) return 'Nothing recent runs everything in this starter.'
@@ -167,8 +208,15 @@ const nameError = computed(() =>
     : undefined,
 )
 watch(nameError, (e) => e && (editingFolder.value = true))
+function toggleOptional(item: ContentItem, on: boolean) {
+  if (!('modrinth' in item)) return
+  const off = form.value.optionalOff.filter((m) => m !== item.modrinth)
+  form.value.optionalOff = on ? off : [...off, item.modrinth]
+}
+
 const ready = computed(
   () =>
+    !pack.value?.plan.problems.length &&
     !!form.value.displayName.trim() &&
     !!form.value.name &&
     !nameError.value &&
@@ -180,9 +228,12 @@ const spec = computed<ServerSpecInput>(() => {
   const f = form.value
   // A starter brings its own properties, content and settings; the form fills in the rest.
   const { loader: _loader, memory: _memory, ...rest } = starter.value?.spec ?? {}
+  const optional = (pack.value?.plan.optional ?? [])
+    .map((o) => o.item)
+    .filter((i) => !('modrinth' in i) || !f.optionalOff.includes(i.modrinth))
   return {
-    content: [],
     ...rest,
+    content: [...(starter.value?.spec.content ?? []), ...optional],
     name: f.name,
     displayName: f.displayName.trim(),
     loader: {
@@ -207,9 +258,14 @@ watch(
 const toReview = () => ready.value && router.push({ query: { step: 'review' } })
 const toDetails = () => router.back()
 
-const building = ref<{ jobId: number; name: string; hasContent: boolean } | null>(null)
+const building = ref<{
+  jobId: number
+  name: string
+  hasContent: boolean
+  hasFiles: boolean
+} | null>(null)
 const finished = ref<JobEvent | null>(null)
-function created(c: { jobId: number; name: string; hasContent: boolean }) {
+function created(c: { jobId: number; name: string; hasContent: boolean; hasFiles: boolean }) {
   building.value = c
   finished.value = null
 }
@@ -253,7 +309,7 @@ onBeforeRouteLeave(() => {
           </h2>
           <JobProgress
             :job-id="building.jobId"
-            :steps="createSteps(building.hasContent)"
+            :steps="createSteps(building.hasContent, building.hasFiles)"
             @finished="finished = $event"
           />
           <NewServerDone v-if="finished?.state === 'succeeded'" :name="building.name" />
@@ -267,7 +323,13 @@ onBeforeRouteLeave(() => {
 
         <div v-else-if="step === 'review'" class="space-y-6">
           <NewServerSteps :at="2" />
-          <NewServerReview :spec="spec" @back="toDetails" @created="created" />
+          <NewServerReview
+            :spec="spec"
+            :pack="pack?.id"
+            :pack-files="pack?.files.count"
+            @back="toDetails"
+            @created="created"
+          />
         </div>
 
         <form v-else class="space-y-6" @submit.prevent="toReview">
@@ -279,6 +341,16 @@ onBeforeRouteLeave(() => {
               <span class="block text-sm text-muted">{{ starter.description }}</span>
             </span>
           </div>
+          <template v-if="pack">
+            <UAlert
+              v-for="p in pack.plan.problems"
+              :key="p"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-circle-alert"
+              :title="p"
+            />
+          </template>
           <UFormField label="Name" required data-doc="new-server.name">
             <UInput
               v-model="form.displayName"
@@ -324,11 +396,52 @@ onBeforeRouteLeave(() => {
             <USelectMenu
               v-model="form.mcVersion"
               :items="mcItems"
+              :disabled="isPack"
               value-key="value"
               :loading="mcStatus === 'pending'"
               class="w-full sm:w-64"
             />
           </UFormField>
+
+          <UFormField
+            v-if="pack?.plan.optional.length"
+            label="Optional mods"
+            description="The pack lets you choose these."
+          >
+            <div class="space-y-2">
+              <USwitch
+                v-for="o in pack.plan.optional"
+                :key="o.title"
+                :model-value="!('modrinth' in o.item && form.optionalOff.includes(o.item.modrinth))"
+                :label="o.title"
+                size="sm"
+                @update:model-value="(on: boolean) => toggleOptional(o.item, on)"
+              />
+            </div>
+          </UFormField>
+
+          <UCollapsible
+            v-if="pack && (pack.plan.skipped.length || pack.refused.length)"
+            class="rounded-md border border-default"
+          >
+            <UButton
+              :label="`Left out (${pack.plan.skipped.length + pack.refused.length})`"
+              color="neutral"
+              variant="ghost"
+              trailing-icon="i-lucide-chevron-down"
+              block
+              class="justify-between"
+              :ui="{ trailingIcon: 'group-data-[state=open]:rotate-180 transition-transform' }"
+            />
+            <template #content>
+              <ul class="max-h-64 space-y-1 overflow-auto border-t border-default p-3 text-sm">
+                <li v-for="x in [...pack.plan.skipped, ...pack.refused]" :key="x.path">
+                  <span class="font-mono text-xs">{{ x.path }}</span>
+                  <span class="block text-muted">{{ x.reason }}</span>
+                </li>
+              </ul>
+            </template>
+          </UCollapsible>
 
           <UFormField
             label="Memory"
