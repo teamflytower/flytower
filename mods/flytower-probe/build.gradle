@@ -56,4 +56,6 @@ jar {
 
 test {
     useJUnitPlatform()
+    // The PROXY headers the router writes, which the probe must read (#424).
+    systemProperty 'fixtures', file('../../protocol/fixtures').absolutePath
 }
