@@ -513,6 +513,7 @@ function errorMessage(err: unknown) {
           >
             <UFileUpload
               v-model="screenshots"
+              :disabled="busy"
               multiple
               accept="image/png,image/jpeg"
               layout="list"
