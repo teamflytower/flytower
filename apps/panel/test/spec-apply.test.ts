@@ -212,7 +212,9 @@ function fakeLoader(id: LoaderId): LoaderProvider {
   }
 }
 
-function setup(opts: { running?: boolean; loader?: LoaderId; badHash?: string } = {}) {
+function setup(
+  opts: { running?: boolean; loader?: LoaderId; badHash?: string; propertiesFail?: boolean } = {},
+) {
   const db = openDb(':memory:')
   const base = mkdtempSync(join(tmpdir(), 'ft-spec-'))
   const servers = join(base, 'servers')
@@ -310,13 +312,15 @@ function setup(opts: { running?: boolean; loader?: LoaderId; badHash?: string } 
     >,
     fetch: fetchFiles,
     readProperties: async () => toRecord(parseProperties(readFileSync(propsPath, 'utf8'))),
-    writeProperties: async (_n, changes) =>
+    writeProperties: async (_n, changes) => {
+      if (opts.propertiesFail) throw new Error('disk full')
       writeFileSync(
         propsPath,
         stringifyProperties(
           setProperties(parseProperties(readFileSync(propsPath, 'utf8')), changes),
         ),
-      ),
+      )
+    },
     offsiteTargets: () => [
       { id: 1, name: 'B2' },
       { id: 2, name: 'R2' },
@@ -1204,6 +1208,28 @@ describe('version and loader changes', () => {
     expect(existsSync(join(dir, 'libraries'))).toBe(false)
     expect(calls.at(-1) ?? '').not.toContain('neoforge')
     expect(calls).toContain('server.configure {"name":"survival","launch":"-jar server.jar"}')
+  })
+
+  it('puts the old start line back when a loader switch fails late', async () => {
+    const { service, dir, calls } = setup({ propertiesFail: true })
+    writeFileSync(join(dir, 'server.jar'), 'old jar')
+    const plan = await service.plan(
+      'survival',
+      ServerSpec.parse({
+        name: 'survival',
+        loader: { type: 'neoforge', minecraft: '26.3' },
+        properties: { motd: 'Modded' },
+      }),
+    )
+    const final = await (await service.apply('survival', plan.id)).done
+    expect(final.state).toBe('failed')
+    // The Fabric jar is back, and so is the line that starts it.
+    expect(readFileSync(join(dir, 'server.jar'), 'utf8')).toBe('old jar')
+    expect(existsSync(join(dir, 'libraries'))).toBe(false)
+    const configures = calls.filter((c) => c.startsWith('server.configure'))
+    expect(configures.at(-1)).toBe(
+      'server.configure {"name":"survival","launch":"-jar server.jar"}',
+    )
   })
 
   it("won't move a Fabric server with mods to Paper", async () => {
