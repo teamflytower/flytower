@@ -2,10 +2,7 @@
   "version": "7",
   "dialect": "sqlite",
   "id": "18d43ffb-c6d0-4ee2-b9bf-e515702b8c6e",
-  "prevIds": [
-    "62a3d875-0e71-4927-978d-63cd8e7faca3",
-    "e1f9f08e-0f86-4ce8-8310-4b704caff5d2"
-  ],
+  "prevIds": ["62a3d875-0e71-4927-978d-63cd8e7faca3", "e1f9f08e-0f86-4ce8-8310-4b704caff5d2"],
   "ddl": [
     {
       "name": "api_keys",
@@ -2706,13 +2703,9 @@
     {
       "table": "api_keys",
       "name": "api_keys_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2721,13 +2714,9 @@
     {
       "table": "api_keys",
       "name": "api_keys_created_by_users_id_fk",
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -2736,13 +2725,9 @@
     {
       "table": "audit",
       "name": "audit_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -2751,13 +2736,9 @@
     {
       "table": "credentials",
       "name": "credentials_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2766,13 +2747,9 @@
     {
       "table": "grants",
       "name": "grants_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2781,13 +2758,9 @@
     {
       "table": "grants",
       "name": "grants_role_id_roles_id_fk",
-      "columns": [
-        "role_id"
-      ],
+      "columns": ["role_id"],
       "tableTo": "roles",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2796,13 +2769,9 @@
     {
       "table": "grants",
       "name": "grants_server_servers_name_fk",
-      "columns": [
-        "server"
-      ],
+      "columns": ["server"],
       "tableTo": "servers",
-      "columnsTo": [
-        "name"
-      ],
+      "columnsTo": ["name"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2811,13 +2780,9 @@
     {
       "table": "invites",
       "name": "invites_role_id_roles_id_fk",
-      "columns": [
-        "role_id"
-      ],
+      "columns": ["role_id"],
       "tableTo": "roles",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2826,13 +2791,9 @@
     {
       "table": "invites",
       "name": "invites_server_servers_name_fk",
-      "columns": [
-        "server"
-      ],
+      "columns": ["server"],
       "tableTo": "servers",
-      "columnsTo": [
-        "name"
-      ],
+      "columnsTo": ["name"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2841,13 +2802,9 @@
     {
       "table": "invites",
       "name": "invites_created_by_users_id_fk",
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -2856,13 +2813,9 @@
     {
       "table": "invites",
       "name": "invites_used_by_users_id_fk",
-      "columns": [
-        "used_by"
-      ],
+      "columns": ["used_by"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -2871,13 +2824,9 @@
     {
       "table": "recovery_codes",
       "name": "recovery_codes_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2886,13 +2835,9 @@
     {
       "table": "shares",
       "name": "shares_export_id_exports_id_fk",
-      "columns": [
-        "export_id"
-      ],
+      "columns": ["export_id"],
       "tableTo": "exports",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2901,13 +2846,9 @@
     {
       "table": "shares",
       "name": "shares_created_by_users_id_fk",
-      "columns": [
-        "created_by"
-      ],
+      "columns": ["created_by"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "nameExplicit": false,
@@ -2916,13 +2857,9 @@
     {
       "table": "user_notify_channels",
       "name": "user_notify_channels_user_id_users_id_fk",
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
@@ -2931,239 +2868,182 @@
     {
       "table": "metrics",
       "name": "metrics_server_at_pk",
-      "columns": [
-        "server",
-        "at"
-      ],
+      "columns": ["server", "at"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "player_names",
       "name": "player_names_server_uuid_pk",
-      "columns": [
-        "server",
-        "uuid"
-      ],
+      "columns": ["server", "uuid"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "player_stats",
       "name": "player_stats_server_uuid_day_pk",
-      "columns": [
-        "server",
-        "uuid",
-        "day"
-      ],
+      "columns": ["server", "uuid", "day"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "update_status",
       "name": "update_status_scope_subject_pk",
-      "columns": [
-        "scope",
-        "subject"
-      ],
+      "columns": ["scope", "subject"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "api_keys",
       "name": "api_keys_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "audit",
       "name": "audit_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "backup_targets",
       "name": "backup_targets_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "backups",
       "name": "backups_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "credentials",
       "name": "credentials_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "exports",
       "name": "exports_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "grants",
       "name": "grants_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "invites",
       "name": "invites_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "jobs",
       "name": "jobs_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "notify_channels",
       "name": "notify_channels_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "notify_state",
       "name": "notify_state_pk",
-      "columns": [
-        "key"
-      ],
+      "columns": ["key"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "player_sessions",
       "name": "player_sessions_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "recovery_codes",
       "name": "recovery_codes_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "roles",
       "name": "roles_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "schedules",
       "name": "schedules_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "server_events",
       "name": "server_events_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "servers",
       "name": "servers_pk",
-      "columns": [
-        "name"
-      ],
+      "columns": ["name"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "settings",
       "name": "settings_pk",
-      "columns": [
-        "key"
-      ],
+      "columns": ["key"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "setup_token",
       "name": "setup_token_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "shares",
       "name": "shares_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "user_notify_channels",
       "name": "user_notify_channels_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     },
     {
       "table": "users",
       "name": "users_pk",
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "entityType": "pks"
     }
