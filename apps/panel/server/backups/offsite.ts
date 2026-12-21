@@ -15,13 +15,19 @@ type Backup = typeof schema.backups.$inferSelect
 
 /** What Flytower needs from a bucket. */
 export interface ObjectStore {
-  put(key: string, body: ReadableStream<Uint8Array>): Promise<void>
+  /** Stores an object. `size` is its exact length, for stores that must know it up front. */
+  put(key: string, body: ReadableStream<Uint8Array>, size?: number): Promise<void>
   /** The object's bytes. */
   get(key: string): Promise<ReadableStream<Uint8Array>>
   delete(key: string): Promise<void>
   /** The object's size, or null if there is none. */
   size(key: string): Promise<number | null>
+  /** Every object under the store's own folder, if the store can list. */
+  list?(): Promise<{ key: string; size: number }[]>
 }
+
+/** The kind of target that is Flytower Connect: always encrypted, set up by linking. */
+export const CONNECT_KIND = 'connect'
 
 export interface TargetInput {
   name: string
@@ -91,6 +97,7 @@ export class OffsiteService {
       .select({
         id: schema.backupTargets.id,
         name: schema.backupTargets.name,
+        kind: schema.backupTargets.kind,
         endpoint: schema.backupTargets.endpoint,
         region: schema.backupTargets.region,
         bucket: schema.backupTargets.bucket,
@@ -177,12 +184,42 @@ export class OffsiteService {
     return { ...added, keyMade }
   }
 
+  /** Adds Flytower Connect as a target. Its copies are always encrypted. */
+  async addConnectTarget(name = 'Flytower Connect') {
+    const existing = this.deps.db
+      .select({ id: schema.backupTargets.id })
+      .from(schema.backupTargets)
+      .where(eq(schema.backupTargets.kind, CONNECT_KIND))
+      .get()
+    if (existing) throw new OffsiteError('Flytower Connect is already a target.')
+    if (this.targetByName(name)) throw new OffsiteError(`There's already a target called ${name}.`)
+    const keyMade = await this.ensureKey()
+    const added = this.deps.db
+      .insert(schema.backupTargets)
+      .values({
+        name,
+        kind: CONNECT_KIND,
+        endpoint: '',
+        bucket: '',
+        prefix: '',
+        accessKeyId: '',
+        secretSealed: await this.deps.seal(''),
+        encrypt: true,
+      })
+      .returning({ id: schema.backupTargets.id, name: schema.backupTargets.name })
+      .get()
+    return { ...added, keyMade }
+  }
+
   /**
    * Switches encryption on or off for a target. Only new copies change: copies already made
    * stay as they are, and both kinds restore.
    */
   async setEncrypt(id: number, encrypt: boolean) {
     const t = this.target(id)
+    if (!encrypt && t.kind === CONNECT_KIND) {
+      throw new OffsiteError('Copies to Flytower Connect are always encrypted.')
+    }
     const keyMade = encrypt ? await this.ensureKey() : false
     this.deps.db
       .update(schema.backupTargets)
@@ -312,7 +349,7 @@ export class OffsiteService {
         body = sealed
       }
       try {
-        await store.put(row.offsiteKey, body)
+        await store.put(row.offsiteKey, body, expected)
       } catch (err) {
         // Close the archive (and the encryptor) rather than leave them half read.
         await body.cancel().catch(() => {})

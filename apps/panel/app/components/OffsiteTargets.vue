@@ -3,6 +3,7 @@
 interface Target {
   id: number
   name: string
+  kind: string
   endpoint: string
   region: string
   bucket: string
@@ -27,6 +28,43 @@ const { data: keyData, refresh: refreshKey } = await useFetch<{ key: KeyState | 
   { default: () => ({ key: null }) },
 )
 const key = computed(() => keyData.value?.key ?? null)
+// Flytower Connect, offered once the linked plan includes backup storage.
+const { data: connect } = await useFetch<{
+  linked: boolean
+  entitlements?: { backup_gb?: number }
+}>('/api/system/connect', { default: () => ({ linked: false }) })
+const connectTarget = computed(() => targets.value?.find((t) => t.kind === 'connect'))
+const connectGb = computed(() =>
+  connect.value?.linked ? (connect.value.entitlements?.backup_gb ?? 0) : 0,
+)
+const { data: usage, refresh: refreshUsage } = await useFetch<{
+  usedBytes: number
+  limitBytes: number
+} | null>('/api/system/connect/backups', {
+  default: () => null,
+  immediate: !!connectTarget.value,
+})
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`
+const addingConnect = ref(false)
+async function useConnectTarget() {
+  addingConnect.value = true
+  try {
+    const added = await withElevation(() =>
+      $fetch<{ keyMade: boolean }>('/api/system/backup-targets/connect' as string, {
+        method: 'POST',
+      }),
+    )
+    toast.add({ title: 'Added Flytower Connect', color: 'success' })
+    await Promise.all([refresh(), refreshKey()])
+    await refreshUsage()
+    if (added?.keyMade) kitOpen.value = true
+  } catch (err) {
+    toast.add({ title: "Couldn't add it", description: errorMessage(err), color: 'error' })
+  } finally {
+    addingConnect.value = false
+  }
+}
+
 const anyEncrypted = computed(() => targets.value?.some((t) => t.encrypt) ?? false)
 
 const open = ref(false)
@@ -234,11 +272,39 @@ async function remove() {
         },
       ]"
     />
+    <div
+      v-if="connectGb && !connectTarget"
+      class="mb-4 flex flex-col gap-3 rounded-md border border-default p-3 sm:flex-row sm:items-center sm:justify-between"
+      data-e2e="connect-offer"
+    >
+      <div class="text-sm">
+        <p class="font-medium">Flytower Connect</p>
+        <p class="text-muted">{{ connectGb }} GB of encrypted storage in your plan.</p>
+      </div>
+      <UButton
+        label="Use Connect"
+        icon="i-lucide-cloud-upload"
+        class="shrink-0 self-start sm:self-center"
+        :loading="addingConnect"
+        @click="useConnectTarget"
+      />
+    </div>
     <ul v-if="targets?.length" class="divide-y divide-default">
       <li v-for="t in targets" :key="t.id" class="flex items-center justify-between gap-4 py-2">
         <div class="min-w-0">
           <p class="font-medium">{{ t.name }}</p>
-          <p class="truncate font-mono text-xs text-muted">
+          <template v-if="t.kind === 'connect'">
+            <p v-if="usage" class="text-xs text-muted" data-e2e="connect-usage">
+              {{ gb(usage.usedBytes) }} of {{ gb(usage.limitBytes) }} used
+            </p>
+            <UProgress
+              v-if="usage && usage.limitBytes"
+              :model-value="Math.min(100, (usage.usedBytes / usage.limitBytes) * 100)"
+              size="xs"
+              class="my-1 max-w-48"
+            />
+          </template>
+          <p v-else class="truncate font-mono text-xs text-muted">
             {{ t.bucket }}/{{ t.prefix }} · {{ t.endpoint }}
           </p>
           <p class="text-xs text-muted">
@@ -248,7 +314,15 @@ async function remove() {
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
+          <UBadge
+            v-if="t.kind === 'connect'"
+            icon="i-lucide-lock"
+            label="Encrypted"
+            color="neutral"
+            variant="subtle"
+          />
           <USwitch
+            v-else
             :model-value="t.encrypt"
             :loading="switching === t.id"
             label="Encrypt"
