@@ -20,13 +20,13 @@ panelRoute:
 The Details step of a new server.
 ::
 
-1. **Servers**, :ui{anchor="servers.new"}, then choose how to start. **Blank** lets you pick everything yourself.
+1. **Servers**, :ui{anchor="servers.new"}, then choose how to start: a **starter** (below), or **Blank** to pick everything yourself.
 2. Give it a :ui[name]{anchor="new-server.name"}, which is what players see. Its **folder name** is shown under it; **Change** it if you like, but it can't change later.
-3. Pick a :ui[loader]{anchor="new-server.loader"}:
+3. Pick a :ui[loader]{anchor="new-server.loader"} (Blank only; a starter brings its own):
    - **Vanilla**: Mojang's server, unchanged. Datapacks only.
    - **Fabric**: for mods (performance mods like Lithium, or gameplay mods). Datapacks work too.
    - **Paper**: for plugins (from Modrinth or Hangar), with Paper's own performance improvements. Datapacks work too.
-4. Pick the **Minecraft version**. The newest release is chosen for you.
+4. Pick the **Minecraft version**. The newest release is chosen for you; with a starter, the newest one all its mods or plugins support.
 5. Choose :ui[memory]{anchor="new-server.memory"}. The slider stops at what the machine has free (see _Memory budget_ below).
 6. **More options** has the :ui[port]{anchor="new-server.port"} (the next free one, from 25565, is filled in), the loader's own version, and **Show snapshots** for test versions of Minecraft.
 7. **Review** lists what will be downloaded: the server, its Java, and any mods, plugins or datapacks with what they need. Tick the Minecraft EULA, then :ui{anchor="new-server.create"}. **Edit as YAML** opens the same server as a [spec](spec.md) to change anything the form doesn't cover.
@@ -34,6 +34,20 @@ The Details step of a new server.
 Flytower installs the right Java, downloads the server, installs its content, and starts it. When it's up, you get the address to share and links to the whitelist, content and backups.
 
 Players connect to :value{of="server.address"} (:ui{anchor="server.copy-address" do}). That's your VPS's address, with `:port` if it isn't 25565. To give each server a name of its own instead, see [Addresses and DNS](addresses.md).
+
+## Starters
+
+A starter fills in the loader, memory, settings and content for a common kind of server. Everything can still be changed on the way, and Review shows exactly what will be installed.
+
+| Starter       | Loader  | What's in it                                                         | Memory |
+| ------------- | ------- | -------------------------------------------------------------------- | ------ |
+| Survival      | Vanilla | Normal difficulty, whitelist on                                      | 3 GB   |
+| Fast survival | Fabric  | Fabric API, Lithium, FerriteCore, C2ME, Chunky; whitelist on         | 4 GB   |
+| Creative flat | Vanilla | Creative, flat world, peaceful, no structures                        | 2 GB   |
+| Community     | Paper   | LuckPerms, EssentialsX, CoreProtect, Chunky                          | 4 GB   |
+| Small machine | Fabric  | Lithium, FerriteCore, Chunky; view distance 6, simulation distance 4 | 2 GB   |
+
+Starter mods and plugins come from Modrinth, at their newest versions for the Minecraft version you pick. With the whitelist on, add players on the server's **Players** tab before they can join.
 
 ## Other ways to start
 
