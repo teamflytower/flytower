@@ -110,6 +110,22 @@ describe('finding copies in a target', () => {
     expect(readFileSync(join(s.dir, 'survival', row!.file), 'utf8')).toBe(plain)
   })
 
+  it('adds each copy once when two searches run at the same time', async () => {
+    const s = await setup()
+    const { publicKey } = await s.keys.ensure()
+    const sealed = await encryptStream(new Blob(['world']).stream(), publicKey)
+    s.b.objects.set(
+      'flytower/survival/survival-20261221T120000Z-manual.tar.zst.age',
+      new Uint8Array(await new Response(sealed).arrayBuffer()),
+    )
+    const results = await Promise.all([
+      s.offsite.discover(s.target.id),
+      s.offsite.discover(s.target.id),
+    ])
+    expect(results.map((r) => r.added).sort()).toEqual([0, 1])
+    expect(s.backups()).toHaveLength(1)
+  })
+
   it('skips encrypted copies it has no key for', async () => {
     const s = await setup()
     const other = await setup()

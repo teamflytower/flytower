@@ -505,7 +505,8 @@ export class OffsiteService {
         continue
       }
       const createdAt = stampDate(stamp!)
-      this.deps.db
+      // A second search running at once may have added it meanwhile.
+      const inserted = this.deps.db
         .insert(schema.backups)
         .values({
           server: server!,
@@ -519,8 +520,9 @@ export class OffsiteService {
           offsiteEncrypted: encrypted,
           offsiteAt: createdAt,
         })
+        .onConflictDoNothing()
         .run()
-      added++
+      if (inserted.changes) added++
     }
     return { found, added, skipped }
   }
