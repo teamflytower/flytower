@@ -149,7 +149,8 @@ export function createInvite(
 }
 
 export type InviteCheck =
-  { ok: true; invite: typeof schema.invites.$inferSelect } | { ok: false; reason: string }
+  | { ok: true; invite: typeof schema.invites.$inferSelect }
+  | { ok: false; reason: string }
 
 /** Looks an invite up by its token. */
 export function checkInvite(db: DbOrTx, token: string, now = Date.now()): InviteCheck {

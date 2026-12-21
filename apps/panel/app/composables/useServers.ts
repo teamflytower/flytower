@@ -5,7 +5,12 @@ import type { TrimRules } from '#shared/trim-rules'
 import type { RelayView } from '#shared/discord-relay'
 
 export type ServiceState =
-  'active' | 'inactive' | 'activating' | 'deactivating' | 'failed' | 'unknown'
+  | 'active'
+  | 'inactive'
+  | 'activating'
+  | 'deactivating'
+  | 'failed'
+  | 'unknown'
 
 import { LOADERS, type LoaderId } from '@flytower/providers/loaders'
 

@@ -44,8 +44,8 @@ const daysLeft = computed(() => {
         <template v-if="data.wildcard">
           <dt class="text-muted">Wildcard</dt>
           <dd>
-            <span class="font-mono">*.{{ data.wildcard }}</span
-            >: server addresses under it share one certificate.
+            <span class="font-mono">*.{{ data.wildcard }}</span>: server addresses under it share
+            one certificate.
           </dd>
         </template>
 

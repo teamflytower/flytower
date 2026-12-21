@@ -152,8 +152,7 @@ const PLAYER_ITEMS: { label: string; value: PlayerVisibility; description: strin
         target="_blank"
         rel="noopener"
         class="font-mono text-primary hover:underline"
-        >{{ hostUrl }}</a
-      >.
+        >{{ hostUrl }}</a>.
     </p>
 
     <div class="mt-4 space-y-5">

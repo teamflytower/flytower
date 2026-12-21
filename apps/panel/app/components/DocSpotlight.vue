@@ -159,8 +159,7 @@ const pickOpen = computed({
     <p class="min-w-0 flex-1 text-sm">
       <template v-if="missing">{{ missing }}</template>
       <template v-else-if="rect"
-        >This is <span class="font-semibold">{{ spotlight.label }}</span
-        >.</template
+        >This is <span class="font-semibold">{{ spotlight.label }}</span>.</template
       >
       <template v-else>Finding {{ spotlight.label }}…</template>
     </p>

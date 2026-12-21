@@ -19,7 +19,13 @@ export function parseList(reply: string): OnlinePlayers | null {
 }
 
 export type PlayerAction =
-  'whitelist-add' | 'whitelist-remove' | 'op' | 'deop' | 'ban' | 'pardon' | 'kick'
+  | 'whitelist-add'
+  | 'whitelist-remove'
+  | 'op'
+  | 'deop'
+  | 'ban'
+  | 'pardon'
+  | 'kick'
 
 /** The console command for an action. `name` must already be validated. */
 export function commandFor(action: PlayerAction, name: string, reason?: string): string {

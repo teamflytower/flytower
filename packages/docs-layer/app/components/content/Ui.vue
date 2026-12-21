@@ -40,17 +40,13 @@ const icon = computed(() =>
     @click="showMe(anchor)"
   >
     <UIcon v-if="icon" :name="icon" class="doc-ui-icon" />
-    <span
-      ><slot>{{ control.label }}</slot></span
-    >
+    <span><slot>{{ control.label }}</slot></span>
     <UIcon name="i-lucide-locate-fixed" class="doc-ui-icon doc-ui-locate" />
     <span class="sr-only">(show me)</span>
   </button>
   <span v-else class="doc-ui" :data-doc-chip="anchor">
     <UIcon v-if="icon" :name="icon" class="doc-ui-icon" />
-    <span
-      ><slot>{{ control?.label ?? anchor }}</slot></span
-    >
+    <span><slot>{{ control?.label ?? anchor }}</slot></span>
   </span>
   <button
     v-if="showMe && control && doable"

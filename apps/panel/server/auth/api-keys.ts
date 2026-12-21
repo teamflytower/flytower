@@ -376,7 +376,8 @@ export function keyElevation(key: { destructive: boolean }) {
 }
 
 export type KeyAuth =
-  { ok: true; actor: KeyActor } | { ok: false; status: 401 | 403; reason: string }
+  | { ok: true; actor: KeyActor }
+  | { ok: false; status: 401 | 403; reason: string }
 
 /** What the auth middleware does with a request carrying a key, before rate limits. */
 export function authenticateKey(db: Db, path: string, token: string, ip: string): KeyAuth {

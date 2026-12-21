@@ -19,7 +19,9 @@ interface Notify {
 
 /** What a log line means for notifications, if anything. */
 export type LogEvent =
-  { kind: 'ready' } | { kind: 'stopping' } | { kind: 'joined' | 'left'; player: string }
+  | { kind: 'ready' }
+  | { kind: 'stopping' }
+  | { kind: 'joined' | 'left'; player: string }
 
 // Vanilla and Fabric: `[12:34:56] [Server thread/INFO]: message`; Paper: `[12:34:56 INFO]: message`.
 // The message must start straight after the prefix, so chat like `<Bob> Steve joined the game`
