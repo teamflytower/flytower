@@ -253,7 +253,11 @@ describe('create-server job', () => {
       args: ['--install-server', '.'],
       javaMajor: 25,
     })
-    expect(calls[3]![1]).toEqual({ name: 'survival', launch: '@libraries/neoforge/unix_args.txt' })
+    expect(calls[3]![1]).toEqual({
+      name: 'survival',
+      launch: '@libraries/neoforge/unix_args.txt',
+      probe: true,
+    })
     expect(await readFile(join(root, 'libraries', 'neoforge', 'unix_args.txt'), 'utf8')).toBe(
       'args',
     )

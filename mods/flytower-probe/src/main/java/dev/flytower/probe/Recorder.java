@@ -63,6 +63,8 @@ final class Recorder {
     private final LongSupplier clock;
     private final long spikeNanos;
     final long started;
+    /** When the first server tick began, or -1 before it: start-up isn't ticking time. */
+    private volatile long firstTick = -1;
     final Ring server = new Ring(SERVER_TICKS);
     /**
      * Worlds, held weakly so a world a mod unloads can go. The game's world classes don't
@@ -81,6 +83,7 @@ final class Recorder {
 
     void serverTick(long nanos) {
         long end = clock.getAsLong();
+        if (firstTick < 0) firstTick = end - nanos;
         server.add(end, nanos);
         if (nanos >= spikeNanos && spikeCount.get() < MAX_SPIKES) {
             spikeCount.incrementAndGet();
@@ -101,6 +104,12 @@ final class Recorder {
             }
         }
         ring.add(end, nanos);
+    }
+
+    /** How long the server has been ticking, for ticks per second: zero before its first tick. */
+    long ticking(long now) {
+        long first = firstTick;
+        return first < 0 ? 0 : Math.max(0, now - first);
     }
 
     /** Takes the spikes that ended by `cutoff`, oldest first. */
@@ -130,7 +139,7 @@ final class Recorder {
 
     /**
      * The window's figures from its ticks' lengths. Ticks per second counts over the window,
-     * or over the time since the probe started if that's shorter.
+     * or over the time the server has been ticking if that's shorter.
      */
     static Window window(long[] lengths, long windowNanos, long sinceStart) {
         long[] sorted = lengths.clone();
