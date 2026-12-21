@@ -20,6 +20,8 @@ on:
       - '.github/workflows/ci.yml'
       - '.github/workflows/go.yml'
       - '.github/workflows/mods.yml'
+      - '.github/workflows/e2e-loaders.yml'
+      - 'tests/e2e/loaders.ts'
       - '.github/workflows/pr-build.yml'
       - '.github/workflows/release-notes.yml'
       - '.github/workflows/review.yml'

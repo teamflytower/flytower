@@ -27,6 +27,8 @@ interface SearchResponse {
     downloads: number
     project_type: string
     server_side: string
+    /** Its loaders among its categories. */
+    categories?: string[]
   }[]
   total_hits: number
 }
@@ -239,7 +241,8 @@ export function modrinthProvider(
         // Modrinth files most plugins as mods that run on plugin platforms.
         kind === 'plugin' ? ['project_type:plugin', 'project_type:mod'] : [`project_type:${kind}`],
         [`versions:${target.minecraft}`],
-        ...(kind === 'mod' ? [[`categories:${target.loader}`]] : []),
+        // Quilt runs Fabric mods too.
+        ...(kind === 'mod' ? [LOADERS[target.loader].modrinth.map((l) => `categories:${l}`)] : []),
         ...(kind === 'plugin' ? [PLUGIN_LOADERS.map((l) => `categories:${l}`)] : []),
         // Client-only mods usually do nothing on a server, so they're left out unless asked for.
         ...(sided ? [['server_side:required', 'server_side:optional']] : []),
@@ -252,6 +255,12 @@ export function modrinthProvider(
         index: query ? 'relevance' : 'downloads',
       })
       const res = await get<SearchResponse>(`/search?${q}`)
+      // A mod listed under another of the loaders this one runs (Fabric, on Quilt) says so.
+      const madeFor = (categories: string[] = []) => {
+        if (kind !== 'mod' || categories.includes(target.loader)) return {}
+        const other = categories.find((c) => LOADERS[target.loader].modrinth.includes(c))
+        return other ? { madeFor: other } : {}
+      }
       const hits = (res?.hits ?? [])
         .filter((h) => !sided || h.server_side !== 'unsupported')
         .map((h): ContentHit => ({
@@ -264,6 +273,7 @@ export function modrinthProvider(
           iconUrl: h.icon_url || null,
           downloads: h.downloads,
           kind,
+          ...madeFor(h.categories),
           serverSide:
             h.server_side === 'required' ||
             h.server_side === 'optional' ||

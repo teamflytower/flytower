@@ -4,7 +4,15 @@
  *
  *   E2E_URL=http://localhost:3000 E2E_SETUP_TOKEN=... bun tests/e2e/smoke.ts
  */
-import { api, clickButton, fill, openBrowser, until, waitForPath, waitForText } from './browser.ts'
+import {
+  api,
+  clickButton,
+  fill,
+  firstRunSetup,
+  openBrowser,
+  until,
+  waitForText,
+} from './browser.ts'
 
 const base = process.env.E2E_URL ?? 'http://localhost:3000'
 const token = process.env.E2E_SETUP_TOKEN ?? 'dev-setup-token'
@@ -34,24 +42,7 @@ async function shot(name: string) {
 }
 
 try {
-  await waitForPath(view, '/setup')
-  await fill(view, 'input', 'not-the-token')
-  await clickButton(view, 'Continue')
-  await waitForText(view, 'That setup token is not right')
-  await fill(view, 'input', token)
-  await clickButton(view, 'Continue')
-  await waitForText(view, 'Create your passkey')
-  await fill(view, 'input', 'Smoke Test')
-  await clickButton(view, 'Create passkey')
-  await waitForText(view, 'Save your recovery codes')
-  const codes = await view.evaluate<string[]>(
-    `[...document.querySelectorAll('ol li')].map((li) => li.innerText.trim())`,
-  )
-  if (codes.length !== 10) throw new Error(`expected 10 recovery codes, got ${codes.length}`)
-  await clickButton(view, "I've saved them")
-  await fill(view, 'input', codes[0]!)
-  await clickButton(view, 'Finish setup')
-  await waitForPath(view, '/')
+  await firstRunSetup(view, token)
   await shot('1-home')
   step('setup with passkey and recovery codes')
 

@@ -3,7 +3,7 @@
 // The home page shows the panel; other pages show their title and description.
 const {
   title = 'A new kind of Minecraft panel',
-  description = 'Free and self-hosted. Run vanilla, Fabric and Paper servers on your own VPS, from the browser.',
+  description = 'Free and self-hosted. Run vanilla, modded and plugin servers on your own VPS, from the browser.',
   path = '',
   home = false,
 } = defineProps<{ title?: string; description?: string; path?: string; home?: boolean }>()
