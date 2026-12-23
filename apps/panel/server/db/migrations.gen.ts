@@ -131,5 +131,9 @@ export const migrations: { tag: string; sql: string }[] = [
   {
     "tag": "20261221142829_follow_pack",
     "sql": "ALTER TABLE `servers` ADD `pack` text;"
+  },
+  {
+    "tag": "20261223142846_sleep_when_empty",
+    "sql": "ALTER TABLE `servers` ADD `sleep_after` integer;--> statement-breakpoint\nALTER TABLE `servers` ADD `asleep_since` integer;"
   }
 ]

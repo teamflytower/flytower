@@ -133,6 +133,10 @@ export const servers = sqliteTable(
     timezone: text('timezone').notNull().default('UTC'),
     /** Load flytower-probe to time every tick, where the game and Java allow it (#421). */
     probe: integer('probe', { mode: 'boolean' }).notNull().default(true),
+    /** Stop after this many minutes with nobody on, and wake on a join (#385); null is off. */
+    sleepAfter: integer('sleep_after'),
+    /** When the panel put the server to sleep; null while it isn't asleep. */
+    asleepSince: integer('asleep_since', { mode: 'timestamp_ms' }),
     /** The public status page's settings; null until it's first set. */
     publicPage: text('public_page', { mode: 'json' }).$type<PublicPage>(),
     /** Whether player stats are kept and who is left out; null until it's first set (on). */
