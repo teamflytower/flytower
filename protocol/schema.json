@@ -1519,7 +1519,8 @@
                   "enum": [
                     "running",
                     "starting",
-                    "stopped"
+                    "stopped",
+                    "sleeping"
                   ]
                 },
                 "proxyProtocol": {
@@ -1593,6 +1594,14 @@
                 "maxLength": 512
               },
               "bannedDisconnect": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "sleepingMotd": {
+                "type": "string",
+                "maxLength": 512
+              },
+              "sleepingDisconnect": {
                 "type": "string",
                 "maxLength": 512
               }
@@ -2576,6 +2585,60 @@
         "required": [
           "n"
         ]
+      }
+    }
+  },
+  "routerSubscriptions": {
+    "wakes.follow": {
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "server": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,30}$"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "server",
+                "at"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "recent"
+        ]
+      },
+      "event": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "at"
+        ],
+        "additionalProperties": false
       }
     }
   }
