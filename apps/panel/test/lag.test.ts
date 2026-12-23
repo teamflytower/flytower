@@ -112,6 +112,15 @@ describe('lag alerts', () => {
     expect(sent[1]).toMatchObject({ how: 'resolve', e: { kind: 'server.lagging', severity: 'ok' } })
   })
 
+  it('closes a bout left open from before a restart, once per smooth run', () => {
+    // A fresh watcher knows nothing of the open bout; the notifier ignores an all-clear for none.
+    const { sent, tick, lag } = setup()
+    for (let i = 0; i < 12; i++) tick(20)
+    expect(sent.map((s) => s.how)).toEqual(['resolve'])
+    lag.clear('survival', 'Tick timing was turned off.')
+    expect(sent[1]).toMatchObject({ how: 'resolve', e: { detail: 'Tick timing was turned off.' } })
+  })
+
   it('ignores start-up, and a single bad summary', () => {
     const { sent, tick, restart } = setup()
     restart()

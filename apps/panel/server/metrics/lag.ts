@@ -95,18 +95,20 @@ export class LagWatcher {
   take(server: string, event: SubEvent<'probe.follow'>) {
     const settings = this.deps.settings(server)
     if (!settings?.on) {
-      this.clear(server)
+      if (this.states.has(server)) this.clear(server)
       return
     }
     if (event.type === 'summary') this.summary(server, event, settings)
     else this.spike(server, event, settings)
   }
 
-  /** Forgets a server, sending the all-clear if it was lagging (turned off, say). */
-  clear(server: string) {
-    const s = this.states.get(server)
+  /**
+   * Forgets a server, closing any open bout with an all-clear that says why: its alerts or its
+   * probe were turned off, say.
+   */
+  clear(server: string, why = 'Lag alerts were turned off.') {
     this.states.delete(server)
-    if (s?.lagging) this.smooth(server, null)
+    this.smooth(server, null, why)
   }
 
   private state(server: string): State {
@@ -139,7 +141,9 @@ export class LagWatcher {
     } else {
       s.under++
       s.over = 0
-      if (s.lagging && s.under >= SMOOTH_AFTER) {
+      // Once per smooth run, whatever this process remembers: a bout can still be open from
+      // before the panel restarted. The notifier sends nothing if none is.
+      if (s.under === SMOOTH_AFTER) {
         s.lagging = false
         this.smooth(server, settings)
       }
@@ -190,14 +194,14 @@ export class LagWatcher {
     })
   }
 
-  private smooth(server: string, settings: LagAlerts | null) {
+  private smooth(server: string, settings: LagAlerts | null, why = '') {
     this.deps.notify.resolve({
       kind: 'server.lagging',
       server,
       title: 'Server is running smoothly again',
       detail: settings
         ? `1 in 20 ticks now take under ${settings.tickMs} ms.`
-        : 'Lag alerts were turned off.',
+        : why,
       severity: 'ok',
       link: link(server),
     })

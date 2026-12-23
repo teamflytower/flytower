@@ -115,6 +115,6 @@ export function afterSample(sample: {
 export function forgetNotifyServer(name: string) {
   useNotify().forgetServer(name)
   useCrashes().forget(name)
-  useLagWatcher().clear(name)
+  useLagWatcher().clear(name, 'The server was deleted.')
   syncLogWatcher()
 }
