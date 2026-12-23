@@ -7,17 +7,20 @@ let watcher: ProbeWatcher | undefined
 
 /** The one flytower-probe watcher for this process. */
 export function useProbes(): ProbeWatcher {
-  watcher ??= new ProbeWatcher(async (server, h) => {
-    const hello = await agentHello()
-    if (!hello?.subscriptions.includes('probe.follow')) return null
-    return subscribeAgent(
-      'probe.follow',
-      { server },
-      { onEvent: h.onEvent, onEnd: h.onEnd },
-      { socketPath: useRuntimeConfig().agentSocket },
-    )
-  })
-  watcher.onProfile((server, event) => useProfiles().take(server, event))
+  if (!watcher) {
+    watcher = new ProbeWatcher(async (server, h) => {
+      const hello = await agentHello()
+      if (!hello?.subscriptions.includes('probe.follow')) return null
+      return subscribeAgent(
+        'probe.follow',
+        { server },
+        { onEvent: h.onEvent, onEnd: h.onEnd },
+        { socketPath: useRuntimeConfig().agentSocket },
+      )
+    })
+    // Once only: this is called on every metrics sample.
+    watcher.onProfile((server, event) => useProfiles().take(server, event))
+  }
   return watcher
 }
 
