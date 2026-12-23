@@ -57,8 +57,11 @@ final class Recorder {
         }
     }
 
-    /** A tick that took too long, and when it ended. */
-    record Spike(long end, long length) {}
+    /**
+     * A tick that took too long, when it ended, and the world whose own tick took longest within
+     * it (null if no world ticked), with how long that took.
+     */
+    record Spike(long end, long length, Object world, long worldLength) {}
 
     private final LongSupplier clock;
     private final long spikeNanos;
@@ -74,6 +77,9 @@ final class Recorder {
     private final ConcurrentLinkedQueue<Spike> spikes = new ConcurrentLinkedQueue<>();
     private final AtomicInteger spikeCount = new AtomicInteger();
     private final TickEvents events = new TickEvents();
+    /** The slowest world in the tick under way, and its time. Only the game's thread uses these. */
+    private Object slowWorld;
+    private long slowWorldNanos;
 
     Recorder(LongSupplier clock, long spikeNanos) {
         this.clock = clock;
@@ -87,13 +93,20 @@ final class Recorder {
         server.add(end, nanos);
         if (nanos >= spikeNanos && spikeCount.get() < MAX_SPIKES) {
             spikeCount.incrementAndGet();
-            spikes.add(new Spike(end, nanos));
+            spikes.add(new Spike(end, nanos, slowWorld, slowWorldNanos));
         }
+        slowWorld = null;
+        slowWorldNanos = 0;
         events.tick(nanos);
     }
 
     void worldTick(Object world, long nanos) {
         long end = clock.getAsLong();
+        // Worlds tick inside the server's tick, on the same thread.
+        if (nanos > slowWorldNanos) {
+            slowWorld = world;
+            slowWorldNanos = nanos;
+        }
         Ring ring;
         synchronized (worlds) {
             ring = worlds.get(world);

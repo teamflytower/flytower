@@ -463,6 +463,9 @@ export const ProbeSpike = z
     gcMs: Figure,
     /** How long ago it ended, in milliseconds. */
     ago: z.number().int().min(0),
+    /** The world whose own tick took longest within it, and how long that took. */
+    world: ShortText(100).optional(),
+    worldMs: Figure.optional(),
   })
   .strict()
 
