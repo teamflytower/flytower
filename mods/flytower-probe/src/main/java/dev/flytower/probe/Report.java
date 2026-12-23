@@ -62,6 +62,8 @@ final class Report {
     private final Map<Integer, String[]> pending = new HashMap<>();
     private Map<String, Source> modIds = Map.of();
     private Map<String, Source> jars = Map.of();
+    /** The ids of jars that mods carry inside them, with the mod that carries each. */
+    private Map<String, Source> nested = Map.of();
 
     Report(Instrumentation inst, Path serverDir, long slowNanos) {
         this.inst = inst;
@@ -424,9 +426,9 @@ final class Report {
 
     private static String threadName(RecordedThread t) {
         String name = t.getJavaName() != null ? t.getJavaName() : t.getOSName();
-        if (name == null) return "Thread";
         // Numbered pools (Worker-Main-3) are one row, not one each.
-        return name.replaceAll("[-#\\s]\\d+$", "");
+        String pool = name == null ? "" : name.replaceAll("[-#\\s]\\d+$", "").trim();
+        return pool.isEmpty() ? "Thread" : pool;
     }
 
     /** The frame for a method, by class and method name; its source is found later. */
@@ -435,7 +437,9 @@ final class Report {
         Integer i = frameIndex.get(key);
         if (i != null) return i;
         int n = frameNames.size();
-        frameNames.add("thread".equals(type) ? method : typeName(type) + "." + method);
+        // A lambda's class gets a new number each start: Foo$$Lambda.0x0123 reads Foo$$Lambda.
+        frameNames.add("thread".equals(type) ? method
+                : typeName(type).replaceAll("\\$\\$Lambda[./]0x[0-9a-f]+", "\\$\\$Lambda") + "." + method);
         frameSources.add(-1);
         frameIndex.put(key, n);
         pending.put(n, new String[] {type, method});
@@ -466,6 +470,10 @@ final class Report {
                 if (m.find()) {
                     mixin = modIds.get(m.group(1));
                     if (mixin == null) mixin = new Source(m.group(1), "mod", "");
+                } else {
+                    // Mods name the methods they add modid$name, like lithium$collect.
+                    int dollar = method.indexOf('$');
+                    if (dollar > 0) mixin = modIds.get(method.substring(0, dollar));
                 }
                 src = mixin != null ? source(mixin) : classSource(hostClass(type), loaded);
             }
@@ -531,6 +539,14 @@ final class Report {
         if (jar.endsWith("/")) jar = jar.substring(0, jar.length() - 1);
         String name = jar.substring(jar.lastIndexOf('/') + 1);
         if (name.isEmpty() || !name.endsWith(".jar")) return null;
+        // A jar a mod carries inside it (Fabric unpacks them to .fabric/processedMods) is that
+        // mod's, found by the id in the jar's own metadata.
+        String path = jar.replaceFirst("^[a-z]+:", "");
+        if (path.startsWith(serverDir.toString())) {
+            String id = jarMeta(Path.of(path))[0];
+            Source parent = id == null ? null : nested.get(id);
+            if (parent != null) return parent;
+        }
         return new Source(name, "library", "");
     }
 
@@ -549,6 +565,7 @@ final class Report {
     private void scanJars() {
         Map<String, Source> ids = new HashMap<>();
         Map<String, Source> files = new HashMap<>();
+        Map<String, Source> inner = new HashMap<>();
         for (String folder : new String[] {"mods", "plugins"}) {
             Path dir = serverDir.resolve(folder);
             if (!Files.isDirectory(dir)) continue;
@@ -562,6 +579,7 @@ final class Report {
                     Source s = new Source(meta[1] != null ? meta[1] : jar.getFileName().toString(), kind, file);
                     files.put(file, s);
                     if (meta[0] != null) ids.putIfAbsent(meta[0], s);
+                    for (String id : nestedIds(jar)) inner.putIfAbsent(id, s);
                 }
             } catch (IOException | RuntimeException e) {
                 // Names fall back to file names.
@@ -569,6 +587,34 @@ final class Report {
         }
         modIds = ids;
         jars = files;
+        nested = inner;
+        for (Map.Entry<String, Source> e : inner.entrySet()) ids.putIfAbsent(e.getKey(), e.getValue());
+    }
+
+    /** The mod ids of the jars inside a mod's jar (META-INF/jars for Fabric and Quilt). */
+    static List<String> nestedIds(Path jar) {
+        List<String> out = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            var entries = zip.entries();
+            int n = 0;
+            while (entries.hasMoreElements() && n < 200) {
+                ZipEntry e = entries.nextElement();
+                if (!e.getName().startsWith("META-INF/jars/") || !e.getName().endsWith(".jar")) continue;
+                n++;
+                try (var in = new java.util.zip.ZipInputStream(zip.getInputStream(e))) {
+                    for (ZipEntry inside; (inside = in.getNextEntry()) != null; ) {
+                        if (inside.getName().equals("fabric.mod.json") || inside.getName().equals("quilt.mod.json")) {
+                            String id = first(JSON_ID, new String(in.readNBytes(64 * 1024), StandardCharsets.UTF_8));
+                            if (id != null) out.add(id);
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // Not a jar we can read.
+        }
+        return out;
     }
 
     private static final Pattern JSON_ID = Pattern.compile("\"id\"\\s*:\\s*\"([^\"]{1,64})\"");
