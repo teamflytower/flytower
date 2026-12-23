@@ -56,6 +56,14 @@ export function describeError(err: unknown): string {
 
 const ring = new ErrorRing()
 
+type ServerErrorListener = (err: unknown, route?: string) => void
+const listeners: ServerErrorListener[] = []
+
+/** Hears every error `recordServerError` keeps, such as for telemetry's error reports (#412). */
+export function onServerError(fn: ServerErrorListener) {
+  listeners.push(fn)
+}
+
 /** The panel's own ring of server errors. */
 export const serverErrors = () => ring
 
@@ -66,10 +74,18 @@ export const serverErrors = () => ring
 export function recordServerError(err: unknown, route?: string) {
   const status = statusOf(err)
   if (status < 500) return
+  const path = route?.split('?')[0]
   ring.add({
     at: new Date().toISOString(),
     message: describeError(err),
-    ...(route ? { route: route.split('?')[0] } : {}),
+    ...(path ? { route: path } : {}),
     status,
   })
+  for (const fn of listeners) {
+    try {
+      fn(err, path)
+    } catch {
+      // A listener's own failure must never become another error here.
+    }
+  }
 }

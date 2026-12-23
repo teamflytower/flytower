@@ -3,6 +3,12 @@ import { fileURLToPath } from 'node:url'
 import { STARTER_ICONS } from './shared/starters'
 let builtServer = false
 
+/** `…/v1/telemetry` beside the report intake's `…/v1/feedback`; empty for any other intake. */
+function telemetryBesideFeedback(): string {
+  const feedback = process.env.FLYTOWER_FEEDBACK_URL ?? 'https://api.flytower.dev/v1/feedback'
+  return /\/feedback\/?$/.test(feedback) ? feedback.replace(/\/feedback\/?$/, '/telemetry') : ''
+}
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   ssr: false,
@@ -126,6 +132,11 @@ export default defineNuxtConfig({
      * FLYTOWER_CONNECT_API when building; NUXT_CONNECT_API changes it at run time, for testing.
      */
     connectApi: process.env.FLYTOWER_CONNECT_API ?? 'https://api.flytower.dev',
+    /**
+     * Where opt-in telemetry goes (#412): FLYTOWER_TELEMETRY_URL, or beside the report intake.
+     * Empty, as in a build with FLYTOWER_FEEDBACK_URL set but empty, hides the switches.
+     */
+    telemetryUrl: process.env.FLYTOWER_TELEMETRY_URL ?? telemetryBesideFeedback(),
     public: {
       /**
        * Where Open on GitHub files issues and similar issues are searched (#410). A fork sets
@@ -134,7 +145,7 @@ export default defineNuxtConfig({
       reportRepo: process.env.FLYTOWER_REPORT_REPO || 'teamflytower/flytower',
       /**
        * Flytower's report intake. A fork sets FLYTOWER_FEEDBACK_URL when building; set but
-       * empty hides Send to Flytower (and, later, telemetry).
+       * empty hides Send to Flytower and telemetry.
        */
       feedbackUrl: process.env.FLYTOWER_FEEDBACK_URL ?? 'https://api.flytower.dev/v1/feedback',
     },

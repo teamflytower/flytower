@@ -9,6 +9,7 @@ import type { RouterSettings } from './routing/table'
 import type { StoredBackupKey } from './backups/encryption'
 import type { PendingSwitches } from './java-switch'
 import type { StoredConnect } from './connect/service'
+import type { TelemetrySend, TelemetrySettings } from './telemetry/service'
 
 export interface Settings {
   /**
@@ -52,6 +53,10 @@ export interface Settings {
   'feedback.offered': boolean
   /** The link to Flytower Connect, with the box's private key and recovery code sealed. */
   'connect.box': StoredConnect
+  /** Opt-in telemetry's switches, id and daily counts (#412). Unset means off. */
+  telemetry: Partial<TelemetrySettings>
+  /** The last 10 telemetry sends, exactly as they went, newest first. */
+  'telemetry.log': TelemetrySend[]
   /** Starters saved from servers or uploaded, as YAML, newest last. */
   'starters.saved': SavedStarterRow[]
 }
