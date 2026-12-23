@@ -111,6 +111,9 @@ pub enum Message {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// Every two seconds while recording: what the recording has seen so far.
+    #[serde(rename = "profileLive")]
+    ProfileLive(Box<ProfileLive>),
     #[serde(rename_all = "camelCase")]
     Spike {
         /// How long the tick took.
@@ -135,6 +138,62 @@ pub struct Summary {
     pub worlds: Vec<World>,
     pub heap: Heap,
     pub gc: Gc,
+}
+
+/// Most sources in a live report.
+const MAX_LIVE_SOURCES: usize = 10;
+
+/// A recording so far: the server thread's samples and ticks, and the sources it ran.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileLive {
+    pub id: String,
+    /// Seconds since it started.
+    pub seconds: u64,
+    /// Samples of the server thread.
+    pub samples: u64,
+    pub ticks: LiveTicks,
+    pub sources: Vec<LiveSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LiveTicks {
+    pub count: u64,
+    pub mean_ms: f64,
+    pub max_ms: f64,
+    /// Ticks over 50 ms.
+    pub slow: u64,
+    /// The mean and longest tick since the last report.
+    pub recent_ms: f64,
+    pub recent_max_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveSource {
+    pub name: String,
+    pub kind: String,
+    /// Percent of samples it was anywhere on the stack.
+    pub stack: f64,
+    /// Percent of samples it was running itself.
+    #[serde(rename = "self")]
+    pub own: f64,
+}
+
+impl ProfileLive {
+    fn ok(&self) -> bool {
+        let percent = |v: f64| v.is_finite() && (0.0..=100.0).contains(&v);
+        let t = &self.ticks;
+        profile_id(&self.id).is_ok()
+            && [t.mean_ms, t.max_ms, t.recent_ms, t.recent_max_ms]
+                .into_iter()
+                .all(number)
+            && self.sources.len() <= MAX_LIVE_SOURCES
+            && self.sources.iter().all(|s| {
+                short(&s.name, 100) && short(&s.kind, 20) && percent(s.stack) && percent(s.own)
+            })
+    }
 }
 
 fn short(s: &str, max: usize) -> bool {
@@ -168,6 +227,7 @@ impl Message {
                     && number(gc.pause_ms)
             }
             Self::Spike { ms, gc_ms, .. } => number(*ms) && number(*gc_ms),
+            Self::ProfileLive(live) => live.ok(),
             Self::Profile { id, error, .. } => {
                 profile_id(id).is_ok() && error.as_deref().is_none_or(|e| short(e, 200))
             }
@@ -470,6 +530,30 @@ mod tests {
             r#"{"type":"profile","id":"abc12345","state":"failed","error":"a\nb"}"#,
         ] {
             assert!(check(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn passes_on_a_recording_so_far() {
+        let line = |sources: &str| {
+            format!(
+                r#"{{"type":"profileLive","id":"abc12345","seconds":4,"samples":380,"ticks":{{"count":80,"meanMs":12.5,"maxMs":61.2,"slow":1,"recentMs":11.1,"recentMaxMs":20.3}},"sources":[{sources}]}}"#
+            )
+        };
+        let live = check(&line(
+            r#"{"name":"Lithium","kind":"mod","stack":42.1,"self":3.5}"#,
+        ))
+        .unwrap();
+        assert_eq!(live["type"], "profileLive");
+        assert_eq!(live["sources"][0]["self"], 3.5);
+        assert_eq!(live["ticks"]["recentMaxMs"], 20.3);
+        for bad in [
+            line(r#"{"name":"Lithium","kind":"mod","stack":101,"self":3.5}"#),
+            line(r#"{"name":"a
+b","kind":"mod","stack":1,"self":1}"#),
+            line(&vec![r#"{"name":"x","kind":"mod","stack":1,"self":1}"#; 11].join(",")),
+        ] {
+            assert!(check(&bad).is_none(), "{bad}");
         }
     }
 

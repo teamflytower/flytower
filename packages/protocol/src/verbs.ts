@@ -497,6 +497,44 @@ export const ProbeProfile = z
   })
   .strict()
 
+/** Every two seconds while recording: the server thread so far, and what ran on it. */
+export const ProbeProfileLive = z
+  .object({
+    type: z.literal('profileLive'),
+    id: ProfileId,
+    /** Seconds since it started. */
+    seconds: z.number().int().min(0),
+    /** Samples of the server thread. */
+    samples: z.number().int().min(0),
+    ticks: z
+      .object({
+        count: z.number().int().min(0),
+        meanMs: Figure,
+        maxMs: Figure,
+        /** Ticks over 50 ms. */
+        slow: z.number().int().min(0),
+        /** The mean and longest tick since the last report. */
+        recentMs: Figure,
+        recentMaxMs: Figure,
+      })
+      .strict(),
+    sources: z
+      .array(
+        z
+          .object({
+            name: ShortText(100),
+            kind: ShortText(20),
+            /** Percent of samples it was anywhere on the stack. */
+            stack: z.number().min(0).max(100),
+            /** Percent of samples it was running itself. */
+            self: z.number().min(0).max(100),
+          })
+          .strict(),
+      )
+      .max(10),
+  })
+  .strict()
+
 export const subscriptions = {
   /**
    * A server's `logs/latest.log`, line by line, through inotify. First the last `seedBytes`
@@ -533,14 +571,14 @@ export const subscriptions = {
   },
   /**
    * A server's flytower-probe (#421): a summary of its tick times every ten seconds, each
-   * tick over 100 ms as it happens, and each step of a profile (`profile.start`). The agent listens on a socket only that server's user can
+   * tick over 100 ms as it happens, each step of a profile (`profile.start`), and what a recording has seen so far. The agent listens on a socket only that server's user can
    * reach; the probe connects whenever the server starts, so one subscription covers every
    * start. Reports are checked and passed on; nothing comes while the server is stopped.
    */
   'probe.follow': {
     params: z.object({ server: ServerName }).strict(),
     result: z.object({}),
-    event: z.discriminatedUnion('type', [ProbeSummary, ProbeSpike, ProbeProfile]),
+    event: z.discriminatedUnion('type', [ProbeSummary, ProbeSpike, ProbeProfile, ProbeProfileLive]),
   },
   /** Counts from 1 to `count`. Only test builds of the Rust agent offer it. */
   'testing.ticks': {

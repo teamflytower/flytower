@@ -41,3 +41,5 @@
 {"verb":"probe.follow","kind":"event","valid":true,"note":"a profile that failed","value":{"type":"profile","id":"mj4k2x9qab12","state":"failed","error":"Already recording."}}
 {"verb":"probe.follow","kind":"event","valid":false,"note":"a profile id that is a path","value":{"type":"profile","id":"../x","state":"done"}}
 {"verb":"probe.follow","kind":"event","valid":false,"note":"an unknown state","value":{"type":"profile","id":"mj4k2x9qab12","state":"lost"}}
+{"verb":"probe.follow","kind":"event","valid":true,"note":"a recording so far","value":{"type":"profileLive","id":"mj4k2x9qab12","seconds":4,"samples":380,"ticks":{"count":80,"meanMs":12.5,"maxMs":61.2,"slow":1,"recentMs":11.1,"recentMaxMs":20.3},"sources":[{"name":"Lithium","kind":"mod","stack":42.1,"self":3.5}]}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"a live share over 100%","value":{"type":"profileLive","id":"mj4k2x9qab12","seconds":4,"samples":380,"ticks":{"count":80,"meanMs":12.5,"maxMs":61.2,"slow":1,"recentMs":11.1,"recentMaxMs":20.3},"sources":[{"name":"Lithium","kind":"mod","stack":101,"self":3.5}]}}
