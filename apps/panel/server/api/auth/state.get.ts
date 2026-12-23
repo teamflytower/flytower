@@ -29,5 +29,7 @@ export default defineEventHandler(async (event) => {
     elevated: Boolean(session.elevatedUntil && session.elevatedUntil > Date.now()),
     /** Whether Report a problem offers Flytower and GitHub, or only Tell an admin (#411). */
     reportsOffered: reportsOffered(),
+    /** Whether this build can send opt-in telemetry (#412); a fork without it hides the switches. */
+    telemetry: useTelemetry().available(),
   }
 })

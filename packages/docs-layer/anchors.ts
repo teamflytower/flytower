@@ -376,6 +376,13 @@ export const docAnchors = {
     icon: 'i-lucide-message-square-warning',
     need: 'system.feedback',
   },
+  'system.telemetry': {
+    label: 'Telemetry',
+    route: '/system/telemetry',
+    kind: 'card',
+    icon: 'i-lucide-activity',
+    need: 'system.telemetry',
+  },
   'disk.measure-now': {
     label: 'Measure now',
     route: '/system',

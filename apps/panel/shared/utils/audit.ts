@@ -23,7 +23,7 @@ export function auditKind(action: string): AuditKind {
     return 'content'
   }
   if (/^(auth|passkey|recovery|setup|ssh|people|account|keys)\./.test(action)) return 'access'
-  if (/^(update|runtime|notify|branding|discord|disk|feedback|connect)\./.test(action))
+  if (/^(update|runtime|notify|branding|discord|disk|feedback|telemetry|connect)\./.test(action))
     return 'system'
   return 'servers'
 }
@@ -223,6 +223,12 @@ export function describeAudit(
       return d.offered
         ? 'Switched on reporting to Flytower and GitHub'
         : 'Switched off reporting to Flytower and GitHub; people can still tell an admin'
+    case 'telemetry.changed': {
+      const on = [d.usage && 'usage statistics', d.errors && 'error reports'].filter(Boolean)
+      return on.length ? `Telemetry on: ${on.join(' and ')}` : 'Switched telemetry off'
+    }
+    case 'telemetry.deleted':
+      return 'Deleted the telemetry sent to Flytower'
     case 'feedback.told':
       return `Told admins about ${d.kind === 'idea' ? 'an idea' : 'a problem'}: “${str(d.title)}”`
     case 'branding.update':
