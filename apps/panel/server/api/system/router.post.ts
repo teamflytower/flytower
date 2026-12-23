@@ -26,10 +26,14 @@ export default defineEventHandler(async (event) => {
       if (body.enabled) {
         const { moved } = await routing.enable(body.port, body.messages)
         audit(user.id, 'router.enable', null, { port: body.port, moved })
+        followWakes()
+        useSleeper().recheck()
         return { moved }
       }
       await routing.disable()
       audit(user.id, 'router.disable', null)
+      followWakes()
+      useSleeper().recheck()
       return { moved: [] }
     }
     const { user } = await requireUser(event)

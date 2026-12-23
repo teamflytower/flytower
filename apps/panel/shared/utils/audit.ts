@@ -34,6 +34,8 @@ const BY_FLYTOWER = [
   'server.crashed',
   'server.crash_loop',
   'server.unresponsive',
+  'server.slept',
+  'server.woke',
   'schedule.run',
   'server.java_switched',
   'connect.unlinked_elsewhere',
@@ -259,6 +261,14 @@ export function describeAudit(
         : `Set ${t} not to restart when it stops responding`
     case 'server.probe':
       return d.on ? `Turned on ${t}'s tick probe` : `Turned off ${t}'s tick probe`
+    case 'server.sleep':
+      return d.after
+        ? `Set ${t} to sleep after ${str(d.after)} minutes empty`
+        : `Turned off sleep on ${t}`
+    case 'server.slept':
+      return `${t} went to sleep with nobody on`
+    case 'server.woke':
+      return `${t} woke up for a player joining`
     case 'server.map': {
       const was = (d.was ?? {}) as { enabled?: boolean; public?: boolean; players?: boolean }
       if (d.enabled !== was.enabled) {

@@ -114,9 +114,11 @@ export class Routing {
         port: schema.servers.port,
         rconPort: schema.servers.rconPort,
         loader: schema.servers.loader,
+        asleepSince: schema.servers.asleepSince,
       })
       .from(schema.servers)
       .all()
+      .map(({ asleepSince, ...s }) => ({ ...s, asleep: !!asleepSince }))
   }
 
   /**

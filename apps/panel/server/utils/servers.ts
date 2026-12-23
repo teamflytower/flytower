@@ -10,6 +10,7 @@ import { schema } from '../db'
 import type { ServiceState } from '../jobs/status'
 import type { Health } from '../crashes/monitor'
 import { ICON_FILE } from '../icon'
+import { isRouted } from '../routing/table'
 
 type Row = typeof schema.servers.$inferSelect
 
@@ -28,6 +29,10 @@ export function publicServer(row: Row, status: ServiceState, health?: Health) {
     createdAt: row.createdAt,
     restartWhenUnresponsive: row.restartWhenUnresponsive,
     probe: row.probe,
+    sleepAfter: row.sleepAfter,
+    asleep: !!row.asleepSince,
+    /** Players reach it through the hostname router, which a sleeping server needs. */
+    routed: isRouted(useRouting().settings(), row),
     publicPage: readPublicPage(row.publicPage),
     stats: readStatsSettings(row.stats),
     map: readMapSettings(row.map),
