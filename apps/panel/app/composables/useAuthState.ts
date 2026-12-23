@@ -14,6 +14,8 @@ export interface AuthState {
   elevated: boolean
   /** Whether Report a problem offers Flytower and GitHub, or only Tell an admin. */
   reportsOffered: boolean
+  /** Whether this build can send opt-in telemetry. */
+  telemetry: boolean
 }
 
 /** Shared auth state; `refresh()` after anything that changes the session. */

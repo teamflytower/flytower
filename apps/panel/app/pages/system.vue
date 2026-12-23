@@ -5,7 +5,7 @@ import { systemUpdateCount } from '#shared/updates'
 const updates = useLiveUpdates()
 const { state } = useAuthState()
 const allowed = (p: InstallPermission) => (state.value?.access ? can(state.value.access, p) : false)
-/** System is split into sections, so health, updates, storage, alerts, integrations, branding and SSH each get a page. */
+/** System is split into sections, so health, updates, storage, alerts, integrations, branding, SSH and telemetry each get a page. */
 interface Section {
   label: string
   icon: string
@@ -72,6 +72,16 @@ const systemSections = computed<Section[]>(() => [
     to: '/system/ssh',
     permission: 'system.ssh',
   },
+  ...(state.value?.telemetry
+    ? [
+        {
+          label: 'Telemetry',
+          icon: 'i-lucide-activity',
+          to: '/system/telemetry',
+          permission: 'system.telemetry' as const,
+        },
+      ]
+    : []),
 ])
 const route = useRoute()
 const current = computed(
