@@ -134,6 +134,7 @@ async function restart() {
       <div class="space-y-6">
         <ServerRecovery />
         <ServerProbe />
+        <ServerSleep />
         <ServerDisk />
         <ServerClone />
         <ServerSaveStarter />

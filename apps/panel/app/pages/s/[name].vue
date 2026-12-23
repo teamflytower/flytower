@@ -33,6 +33,7 @@ onBeforeUnmount(() => {
 const STATES = {
   online: { label: 'Online', color: 'success', icon: 'i-lucide-circle-check' },
   starting: { label: 'Starting', color: 'warning', icon: 'i-lucide-loader-circle' },
+  sleeping: { label: 'Sleeping, join to wake', color: 'neutral', icon: 'i-lucide-moon' },
   offline: { label: 'Offline', color: 'neutral', icon: 'i-lucide-circle-stop' },
 } as const
 const state = computed(() => (data.value ? STATES[data.value.state] : null))
