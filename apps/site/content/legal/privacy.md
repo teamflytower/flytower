@@ -315,7 +315,7 @@ we leave out your email address and screenshots when we do. To stop abuse we cou
 ### When you switch on telemetry
 
 Telemetry arrives in a Flytower release after 2026.12.1, and is off by default. Only the owner of a panel can switch it on, under
-System, Settings, Telemetry, and they can switch it off at any time. There are two separate switches:
+System, Telemetry, and they can switch it off at any time. There are two separate switches:
 
 - **Usage statistics:** once a day, the Flytower version and update channel, the operating system,
   processor type and number of cores, memory rounded to the nearest gigabyte, the number of servers,
@@ -327,7 +327,7 @@ System, Settings, Telemetry, and they can switch it off at any time. There are t
 
 Telemetry is designed never to include the names of servers, people or players, domains, IP addresses, lists of mods or plugins, or anything typed into the panel. Each send reaches us from your server's IP address. We use it only to limit how often one address can send, on the basis of our legitimate interest in keeping the service free of abuse, keep it for no more than 24 hours for that, and never store it with the telemetry. Each panel sends under a random identifier that is not
 linked to any account or to the feedback identifier. The panel shows you exactly what it sends, and the
-Flytower documentation lists every field.
+[Flytower documentation](/docs/telemetry) lists every field.
 
 We use telemetry to decide what to support and fix, for example which versions are still in use and
 which errors happen most. The basis is the panel owner's consent. Usage statistics are stored only as
