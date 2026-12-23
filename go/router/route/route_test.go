@@ -102,3 +102,23 @@ func TestEmpty(t *testing.T) {
 		t.Error("Fill")
 	}
 }
+
+func TestSleepingMessages(t *testing.T) {
+	old := `{"routes":[{"name":"survival","hostnames":["mc.example.com"],"port":25566,"state":"sleeping","proxyProtocol":false,"bans":[]}],
+		"messages":{"unknownMotd":"","unknownDisconnect":"","stoppedMotd":"","stoppedDisconnect":"","startingMotd":"","startingDisconnect":"","bannedDisconnect":""}}`
+	tab, err := Parse([]byte(old))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A table from before sleeping servers takes the default texts.
+	if tab.Messages.SleepingMOTD != DefaultMessages.SleepingMOTD || tab.Messages.SleepingDisconnect != DefaultMessages.SleepingDisconnect {
+		t.Errorf("messages %+v", tab.Messages)
+	}
+	if tab.Lookup("mc.example.com").State != Sleeping {
+		t.Error("state")
+	}
+	blank := `{"routes":[],"messages":{"unknownMotd":"","unknownDisconnect":"","stoppedMotd":"","stoppedDisconnect":"","startingMotd":"","startingDisconnect":"","bannedDisconnect":"","sleepingMotd":"","sleepingDisconnect":""}}`
+	if tab, err := Parse([]byte(blank)); err != nil || tab.Messages.SleepingMOTD != "" {
+		t.Errorf("blank texts should stay blank: %v %+v", err, tab)
+	}
+}

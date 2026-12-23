@@ -241,3 +241,74 @@ func TestOversizedHandshake(t *testing.T) {
 		t.Fatal("oversized handshake wasn't refused")
 	}
 }
+
+func TestSleeping(t *testing.T) {
+	h := start(t, Config{})
+	h.routes(t, "["+routeJSON("survival", "survival.example.com", 25599, "sleeping", false, "[]")+"]")
+	f := h.r.Wakes().Follow()
+	defer f.Close()
+
+	// The server list sees it's asleep, and doesn't wake it.
+	c, r := h.dial(t)
+	_, _ = c.Write(append(hello("survival.example.com", 1), packet(0, nil)...))
+	if got := text(t, r); got != route.DefaultMessages.SleepingMOTD {
+		t.Errorf("motd %q", got)
+	}
+	select {
+	case w := <-f.C:
+		t.Fatalf("a server-list ping woke %s", w.Server)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// A join wakes it, once, however many tries.
+	for range 3 {
+		c, r = h.dial(t)
+		_, _ = c.Write(append(hello("survival.example.com", 2), packet(0, mcString("Steve"))...))
+		if got := text(t, r); got != route.DefaultMessages.SleepingDisconnect {
+			t.Errorf("disconnect %q", got)
+		}
+	}
+	select {
+	case w := <-f.C:
+		if w.Server != "survival" {
+			t.Errorf("woke %s", w.Server)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no wake")
+	}
+	select {
+	case w := <-f.C:
+		t.Errorf("woke %s twice", w.Server)
+	case <-time.After(50 * time.Millisecond):
+	}
+	if recent := h.r.Wakes().Recent(); len(recent) != 1 || recent[0].Server != "survival" {
+		t.Errorf("recent %+v", recent)
+	}
+}
+
+func TestWakesForget(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	w := newWakes(func() time.Time { return now })
+	w.Add("a")
+	now = now.Add(wakeEvery)
+	w.Add("a") // passed on again once wakeEvery has gone by
+	now = now.Add(wakeRecent + time.Second)
+	w.Add("b")
+	if r := w.Recent(); len(r) != 1 || r[0].Server != "b" {
+		t.Errorf("recent %+v", r)
+	}
+	// A follower that doesn't read loses wakes, and is told how many.
+	f := w.Follow()
+	for i := range wakeQueue + 3 {
+		now = now.Add(wakeEvery)
+		w.Add(string(rune('c' + i%20)))
+	}
+	if n := f.Skipped(); n != 3 {
+		t.Errorf("skipped %d", n)
+	}
+	f.Close()
+	w.Add("z")
+	if len(f.C) != wakeQueue {
+		t.Errorf("a closed follower still hears wakes")
+	}
+}
