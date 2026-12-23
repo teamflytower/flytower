@@ -172,6 +172,15 @@ describe('Sleeper', () => {
     h.sleeper.recheck()
     expect(servers[1]!.asleepSince).toBeNull()
   })
+
+  it('forgets sleep when the address goes while it is asleep', () => {
+    const servers: SleepServer[] = [{ name: 'a', sleepAfter: 5, asleepSince: new Date(0) }]
+    const h = harness(servers)
+    h.wakeable.delete('a')
+    h.sleeper.changed('a')
+    expect(servers[0]!.asleepSince).toBeNull()
+    expect(h.changes()).toBe(1)
+  })
 })
 
 describe('sleepMinutes', () => {

@@ -134,9 +134,9 @@ export class Sleeper {
   /** The setting or address changed: start or stop counting down. */
   changed(name: string) {
     const s = this.server(name)
-    if (!s?.sleepAfter) {
+    if (!s?.sleepAfter || !this.deps.wakeable(name)) {
       this.cancel(name)
-      // Turned off while asleep: it's just stopped now.
+      // Turned off, or its address went, while asleep: nothing can wake it, so it's stopped.
       if (s?.asleepSince) {
         this.deps.setAsleep(name, null)
         this.down.delete(name)
