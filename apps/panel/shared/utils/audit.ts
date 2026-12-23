@@ -259,6 +259,14 @@ export function describeAudit(
         : `Set ${t} not to restart when it stops responding`
     case 'server.probe':
       return d.on ? `Turned on ${t}'s tick probe` : `Turned off ${t}'s tick probe`
+    case 'profile.start': {
+      const s = Number(d.seconds) || 0
+      return `Profiled ${t} for ${s >= 60 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`}`
+    }
+    case 'profile.stop':
+      return `Stopped profiling ${t} early`
+    case 'profile.delete':
+      return `Deleted a profile of ${t}`
     case 'server.map': {
       const was = (d.was ?? {}) as { enabled?: boolean; public?: boolean; players?: boolean }
       if (d.enabled !== was.enabled) {

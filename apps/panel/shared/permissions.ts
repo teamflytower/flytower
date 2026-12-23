@@ -16,6 +16,7 @@ export const SERVER_PERMISSIONS = [
   'backups.delete',
   'backups.schedule',
   'world.manage',
+  'server.profile',
   'files.read',
   'files.write',
   'settings.edit',
@@ -147,6 +148,7 @@ export const PERMISSION_AREAS: { label: string; install: boolean; permissions: P
     ],
   },
   { label: 'World', install: false, permissions: ['world.manage'] },
+  { label: 'Performance', install: false, permissions: ['server.profile'] },
   { label: 'Files', install: false, permissions: ['files.read', 'files.write'] },
   {
     label: 'Settings',
@@ -323,6 +325,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
     help: 'Backup schedule, how many to keep and off-site copies.',
   },
   'world.manage': { label: 'Manage the world', help: 'Reset, copy, pregenerate and export.' },
+  'server.profile': { label: 'Profile the server', help: 'Record where tick time goes.' },
   'files.read': { label: 'Read files', help: 'The Files tab, read only.' },
   'files.write': { label: 'Change files', help: 'Upload, edit, rename and delete.' },
   'settings.edit': {

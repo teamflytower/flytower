@@ -134,7 +134,7 @@ final class Profiler {
             r.stop();
             Files.createDirectories(dir);
             try {
-                Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxr-x---"));
+                Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxrwx---"));
             } catch (UnsupportedOperationException | IOException e) {
                 // Not a POSIX file system: leave it.
             }

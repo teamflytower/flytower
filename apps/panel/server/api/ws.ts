@@ -9,7 +9,7 @@ import { can, NO_ACCESS, type Access, type Permission } from '../../shared/permi
 const Topic = z
   .string()
   .regex(
-    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
+    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim|profiles):[a-z][a-z0-9-]{1,30})$/,
   )
 const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), topic: Topic }),
@@ -43,6 +43,9 @@ function topicNeeds(topic: string): { permission: Permission; server: string } |
   }
   if (topic.startsWith('trim:')) {
     return { permission: 'world.manage', server: topic.slice('trim:'.length) }
+  }
+  if (topic.startsWith('profiles:')) {
+    return { permission: 'server.profile', server: topic.slice('profiles:'.length) }
   }
   return null
 }
@@ -110,6 +113,15 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
   if (topic.startsWith('trim:')) {
     const off = useJobs().bus.subscribe(topic, emit)
     emit(useWorld().trimPreviewState(topic.slice('trim:'.length)))
+    return off
+  }
+  if (topic.startsWith('profiles:')) {
+    const name = topic.slice('profiles:'.length)
+    const off = useJobs().bus.subscribe(topic, emit)
+    void useProfiles()
+      .list(name)
+      .then(emit)
+      .catch(() => {})
     return off
   }
   const off = useJobs().bus.subscribe(topic, emit)

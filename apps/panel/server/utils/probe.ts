@@ -17,6 +17,7 @@ export function useProbes(): ProbeWatcher {
       { socketPath: useRuntimeConfig().agentSocket },
     )
   })
+  watcher.onProfile((server, event) => useProfiles().take(server, event))
   return watcher
 }
 
