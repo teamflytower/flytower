@@ -26,13 +26,16 @@ export interface ProbeState {
   /** The latest summary and when it came. */
   summary: { at: number; report: ProbeSummary } | null
   /** Slow ticks, newest last, with when they ended. */
-  spikes: { at: number; ms: number; gcMs: number }[]
+  spikes: { at: number; ms: number; gcMs: number; world?: string; worldMs?: number }[]
+  /** Garbage collection pauses since the minute sampler last took them. */
+  gc: { pauses: number; ms: number }
 }
 
 export class ProbeWatcher {
   private subs = new Map<string, Promise<{ close(): void } | null>>()
   private states = new Map<string, ProbeState>()
   private listeners = new Set<(server: string) => void>()
+  private reportListeners = new Set<(server: string, event: SubEvent<'probe.follow'>) => void>()
 
   constructor(
     private open: OpenProbe,
@@ -80,12 +83,22 @@ export class ProbeWatcher {
     return () => this.listeners.delete(fn)
   }
 
+  /** Calls `fn` with each report as it comes, for lag alerts. Returns the undo. */
+  onReport(fn: (server: string, event: SubEvent<'probe.follow'>) => void): () => void {
+    this.reportListeners.add(fn)
+    return () => this.reportListeners.delete(fn)
+  }
+
   private take(server: string, event: SubEvent<'probe.follow'>) {
-    const state = this.states.get(server) ?? { summary: null, spikes: [] }
+    const state = this.states.get(server) ?? { summary: null, spikes: [], gc: { pauses: 0, ms: 0 } }
     const now = this.now()
     if (event.type === 'summary') {
       const before = this.fresh(server)
       state.summary = { at: now, report: event }
+      state.gc = {
+        pauses: state.gc.pauses + event.gc.pauses,
+        ms: state.gc.ms + event.gc.pauseMs,
+      }
       this.states.set(server, state)
       const same =
         before &&
@@ -93,11 +106,32 @@ export class ProbeWatcher {
         before.uptime <= event.uptime
       if (!same) for (const fn of this.listeners) fn(server)
     } else {
-      state.spikes.push({ at: now - event.ago, ms: event.ms, gcMs: event.gcMs })
+      state.spikes.push({
+        at: now - event.ago,
+        ms: event.ms,
+        gcMs: event.gcMs,
+        ...(event.world !== undefined && { world: event.world, worldMs: event.worldMs ?? 0 }),
+      })
       if (state.spikes.length > KEEP_SPIKES)
         state.spikes.splice(0, state.spikes.length - KEEP_SPIKES)
     }
     this.states.set(server, state)
+    for (const fn of this.reportListeners) {
+      try {
+        fn(server, event)
+      } catch (err) {
+        console.error('[flytower] probe report listener failed', err)
+      }
+    }
+  }
+
+  /** The pauses since the last call, and starts counting afresh. */
+  takeGc(server: string): { pauses: number; ms: number } {
+    const state = this.states.get(server)
+    if (!state) return { pauses: 0, ms: 0 }
+    const gc = state.gc
+    state.gc = { pauses: 0, ms: 0 }
+    return gc
   }
 
   /** What the server's probe said lately, or null if it hasn't. */

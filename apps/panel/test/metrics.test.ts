@@ -18,7 +18,12 @@ describe('metrics parsing', () => {
       parseTickQuery(
         'The game is running normally\nTarget tick rate: 20.0 per second.\nAverage time per tick: 3.2ms (Target: 50.0ms)',
       ),
-    ).toBe(3.2)
+    ).toEqual({ mspt: 3.2, p95: null, p99: null })
+    expect(
+      parseTickQuery(
+        'Average time per tick: 3.2ms (Target: 50.0ms)\nPercentiles: P50: 2.9ms P95: 4.5ms P99: 61,2ms, sample: 100',
+      ),
+    ).toEqual({ mspt: 3.2, p95: 4.5, p99: 61.2 })
     expect(parseTickQuery('Unknown or incomplete command')).toBeNull()
     expect(parseProcStat('cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4')).toEqual({
       busy: 150,
@@ -66,9 +71,12 @@ function setup() {
       asked.push(cmd)
       return cmd === 'list'
         ? 'There are 3 of a max of 20 players online: a, b, c'
-        : 'Average time per tick: 12.5ms (Target: 50.0ms)'
+        : 'Average time per tick: 12.5ms (Target: 50.0ms)\nPercentiles: P50: 10ms P95: 30ms P99: 80ms, sample: 100'
     },
-    probeMspt: () => probed,
+    probeFigures: () =>
+      probed === null
+        ? null
+        : { mspt: probed, p95: 2, p99: 9, heapMb: 900, heapMaxMb: 4096, gcPauses: 3, gcMs: 41 },
     machine,
     cores: 4,
     now: () => now,
@@ -116,6 +124,12 @@ describe('MetricsSampler', () => {
       .all()
       .filter((r) => r.server === 'survival')
     expect(rows.map((r) => r.mspt)).toEqual([0.42, 12.5])
+    expect(rows[0]).toMatchObject({ msptP95: 2, msptP99: 9, heapMb: 900, heapMaxMb: 4096 })
+    expect(rows[0]).toMatchObject({ gcPauses: 3, gcMs: 41 })
+    // Without the probe, the percentiles come from tick query, and there's no heap figure.
+    expect(rows[1]).toMatchObject({ msptP95: 30, msptP99: 80, heapMb: null, gcMs: null })
+    const hour = series(db, 'survival', 'hour', Date.parse('2026-11-09T12:01:10Z'))
+    expect(hour.points.at(-2)).toMatchObject({ msptP95: 2, heapMb: 900, gcMs: 41 })
   })
 
   it('leaves gaps while a server is stopped, and buckets by range', async () => {

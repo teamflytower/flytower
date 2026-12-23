@@ -46,7 +46,20 @@ describe('flytower-probe', () => {
     send.get('survival')!({ type: 'spike', ms: 250, gcMs: 200, ago: 500 })
     expect(probes.fresh('survival')?.windows['1m'].mean).toBe(0.42)
     expect(probes.state('survival')?.spikes).toEqual([{ at: now - 500, ms: 250, gcMs: 200 }])
+    send.get('survival')!({
+      type: 'spike',
+      ms: 900,
+      gcMs: 0,
+      ago: 0,
+      world: 'minecraft:the_nether',
+      worldMs: 850,
+    })
+    expect(probes.state('survival')?.spikes.at(-1)).toMatchObject({ world: 'minecraft:the_nether' })
     expect(probes.fresh('lobby')).toBeNull()
+    // Pauses add up between samples, then start again.
+    send.get('survival')!(summary)
+    expect(probes.takeGc('survival')).toEqual({ pauses: 2, ms: 24 })
+    expect(probes.takeGc('survival')).toEqual({ pauses: 0, ms: 0 })
 
     now += 31_000
     expect(probes.fresh('survival')).toBeNull()
