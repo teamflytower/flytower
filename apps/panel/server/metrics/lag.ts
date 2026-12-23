@@ -199,9 +199,7 @@ export class LagWatcher {
       kind: 'server.lagging',
       server,
       title: 'Server is running smoothly again',
-      detail: settings
-        ? `1 in 20 ticks now take under ${settings.tickMs} ms.`
-        : why,
+      detail: settings ? `1 in 20 ticks now take under ${settings.tickMs} ms.` : why,
       severity: 'ok',
       link: link(server),
     })
