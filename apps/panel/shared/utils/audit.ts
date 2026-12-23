@@ -34,6 +34,8 @@ const BY_FLYTOWER = [
   'server.crashed',
   'server.crash_loop',
   'server.unresponsive',
+  'server.lagging',
+  'server.lag_spike',
   'schedule.run',
   'server.java_switched',
   'connect.unlinked_elsewhere',
@@ -257,6 +259,16 @@ export function describeAudit(
       return d.restartWhenUnresponsive
         ? `Set ${t} to restart when it stops responding`
         : `Set ${t} not to restart when it stops responding`
+    case 'server.lagging':
+      return `${t} was lagging${typeof d.p95 === 'number' ? `: 1 in 20 ticks took ${d.p95} ms` : ''}`
+    case 'server.lag_spike':
+      return `${t} froze${typeof d.ms === 'number' ? ` for ${Math.round(d.ms)} ms` : ''}${
+        typeof d.world === 'string' ? ` (slowest world: ${str(d.world)})` : ''
+      }`
+    case 'server.lag_alerts':
+      return d.on === false
+        ? `Turned off lag alerts for ${t}`
+        : `Set lag alerts for ${t}: lagging over ${str(d.tickMs)} ms, frozen over ${str(d.spikeMs)} ms`
     case 'server.probe':
       return d.on ? `Turned on ${t}'s tick probe` : `Turned off ${t}'s tick probe`
     case 'server.map': {

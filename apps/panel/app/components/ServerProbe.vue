@@ -30,6 +30,35 @@ async function set(on: boolean) {
   }
 }
 
+// Lag alerts (#422): the form keeps its own copy until saved.
+const lag = reactive({ on: true, tickMs: 50, spikeMs: 1000 })
+watch(
+  () => server.value?.lagAlerts,
+  (v) => v && Object.assign(lag, v),
+  { immediate: true },
+)
+const lagChanged = computed(() => {
+  const v = server.value?.lagAlerts
+  return !!v && (v.on !== lag.on || v.tickMs !== lag.tickMs || v.spikeMs !== lag.spikeMs)
+})
+const savingLag = ref(false)
+async function saveLag(on = lag.on) {
+  if (!server.value) return
+  savingLag.value = true
+  try {
+    await $fetch(`/api/servers/${server.value.name}/lag-alerts` as string, {
+      method: 'PATCH',
+      body: { ...lag, on },
+    })
+    await refresh()
+    toast.add({ title: 'Saved', color: 'success' })
+  } catch (err) {
+    toast.add({ title: "Couldn't save that", description: errorMessage(err), color: 'error' })
+  } finally {
+    savingLag.value = false
+  }
+}
+
 const status = computed(() => {
   const p = probe.value
   if (!p) return ''
@@ -56,5 +85,31 @@ const status = computed(() => {
       @update:model-value="(v: boolean) => set(v)"
     />
     <p v-if="status" class="mt-3 text-sm text-muted" data-e2e="tick-probe-status">{{ status }}</p>
+
+    <div v-if="server.probe" class="mt-5 border-t border-default pt-4" data-e2e="lag-alerts">
+      <USwitch
+        :model-value="lag.on"
+        :loading="savingLag"
+        :disabled="savingLag"
+        label="Lag alerts"
+        description="Sent to channels that pick lag."
+        @update:model-value="(v: boolean) => saveLag(v)"
+      />
+      <form v-if="lag.on" class="mt-3 flex flex-wrap items-end gap-3" @submit.prevent="saveLag()">
+        <UFormField label="Lagging over" hint="ms" description="Slowest 1 in 20 ticks">
+          <UInputNumber v-model="lag.tickMs" :min="20" :max="1000" :step="10" class="w-32" />
+        </UFormField>
+        <UFormField label="Frozen over" hint="ms" description="One tick">
+          <UInputNumber v-model="lag.spikeMs" :min="100" :max="60000" :step="100" class="w-32" />
+        </UFormField>
+        <UButton
+          v-if="lagChanged"
+          type="submit"
+          label="Save"
+          :loading="savingLag"
+          data-e2e="lag-alerts-save"
+        />
+      </form>
+    </div>
   </section>
 </template>
