@@ -8,7 +8,6 @@ import { z } from 'zod'
 
 /** Folder in each server's folder; backups skip it. */
 export const PROFILES_DIR = '.flytower-profiles'
-/** Recordings kept per server; the oldest go first. */
 /** The first flytower-probe that can record a profile. */
 export const PROFILER_PROBE = '1.1.1'
 
@@ -24,6 +23,7 @@ export function probeCanProfile(version: string): boolean {
   return true
 }
 
+/** Recordings kept per server; the oldest go first. */
 export const KEEP_PROFILES = 10
 /** The largest summary the panel will read. */
 export const MAX_SUMMARY_BYTES = 16 * 1024 * 1024
