@@ -8,7 +8,7 @@ order: 15.5
 
 When a server lags, the profiler shows you why: which mod, plugin or part of the game is using the time. Press **Record**, wait, and open the recording as a flame graph. It's built into Flytower, so you don't need to install spark or anything else, and recordings stay on your machine.
 
-It needs **Time every tick** on (under **Settings**), which loads flytower-probe into the server. That works on vanilla, Fabric, Quilt and NeoForge servers on Minecraft 26.1 and later. The server must be running.
+It needs **Time every tick** on (under **Settings**), which loads flytower-probe into the server. That works on vanilla, Fabric, Quilt and NeoForge servers on Minecraft 26.1 and later. The server must be running. After Flytower updates, restart the server before your first recording, so it loads the new probe.
 
 ## Recording
 

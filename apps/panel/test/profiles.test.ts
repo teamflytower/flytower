@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentError } from '@flytower/protocol'
 import { Profiles } from '../server/profiles'
-import { KEEP_PROFILES, newProfileId, PROFILES_DIR, type ProfileEntry } from '../shared/profiles'
+import {
+  KEEP_PROFILES,
+  newProfileId,
+  probeCanProfile,
+  PROFILES_DIR,
+  type ProfileEntry,
+} from '../shared/profiles'
 
 /** A summary as the probe writes it, small. */
 function sampleReport(id: string) {
@@ -58,7 +64,7 @@ describe('profiles', () => {
   let root: string
   let calls: { verb: string; params: unknown }[]
   let published: ProfileEntry[][]
-  let live: boolean
+  let live: string | null
   let refuse: boolean
   let profiles: Profiles
   let now: number
@@ -68,7 +74,7 @@ describe('profiles', () => {
     await mkdir(join(root, 'survival'))
     calls = []
     published = []
-    live = true
+    live = '1.1.0'
     refuse = false
     now = 1_766_000_000_000
     profiles = new Profiles({
@@ -78,7 +84,7 @@ describe('profiles', () => {
         if (refuse) throw new AgentError('not_found', "survival's probe isn't running")
         return {}
       },
-      probeLive: () => live,
+      probeVersion: () => live,
       publish: (_server, entries) => published.push(entries),
       now: () => now,
     })
@@ -90,6 +96,13 @@ describe('profiles', () => {
     await writeFile(join(root, 'survival', PROFILES_DIR, `${id}.json`), JSON.stringify(report))
     await writeFile(join(root, 'survival', PROFILES_DIR, `${id}.jfr`), 'FLR\0')
   }
+
+  it('knows which probes can record', () => {
+    for (const v of ['dev', '1.1.0', '1.1.3', '1.2.0', '2.0.0', '1.1.0-beta.1']) {
+      expect(probeCanProfile(v)).toBe(true)
+    }
+    for (const v of ['1.0.0', '1.0.9', '0.9.0', 'odd']) expect(probeCanProfile(v)).toBe(false)
+  })
 
   it('makes ids that sort by time and suit a file name', () => {
     const a = newProfileId(1_766_000_000_000)
@@ -124,9 +137,12 @@ describe('profiles', () => {
   })
 
   it("refuses when the probe isn't running, and keeps the failure to show", async () => {
-    live = false
+    live = null
     await expect(profiles.start('survival', 60)).rejects.toThrow("Tick timing isn't running")
-    live = true
+    live = '1.0.0'
+    await expect(profiles.start('survival', 60)).rejects.toThrow('Restart the server to record.')
+    expect(calls).toEqual([])
+    live = '1.1.0'
     refuse = true
     await expect(profiles.start('survival', 60)).rejects.toThrow("Couldn't reach")
     const [failed] = await profiles.list('survival')

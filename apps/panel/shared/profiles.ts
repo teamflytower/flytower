@@ -9,6 +9,21 @@ import { z } from 'zod'
 /** Folder in each server's folder; backups skip it. */
 export const PROFILES_DIR = '.flytower-profiles'
 /** Recordings kept per server; the oldest go first. */
+/** The first flytower-probe that can record a profile. */
+export const PROFILER_PROBE = '1.1.0'
+
+/** Whether a probe of this version can record: "dev" is a local build, so yes. */
+export function probeCanProfile(version: string): boolean {
+  if (version === 'dev') return true
+  const have = version.split(/[.-]/).slice(0, 3).map(Number)
+  const need = PROFILER_PROBE.split('.').map(Number)
+  if (have.some(Number.isNaN)) return false
+  for (let i = 0; i < 3; i++) {
+    if ((have[i] ?? 0) !== need[i]) return (have[i] ?? 0) > need[i]!
+  }
+  return true
+}
+
 export const KEEP_PROFILES = 10
 /** The largest summary the panel will read. */
 export const MAX_SUMMARY_BYTES = 16 * 1024 * 1024

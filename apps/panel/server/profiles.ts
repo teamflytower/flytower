@@ -13,6 +13,7 @@ import {
   ProfileIdPattern,
   ProfileReport,
   newProfileId,
+  probeCanProfile,
   type ProfileEntry,
 } from '../shared/profiles'
 
@@ -39,8 +40,8 @@ export interface ProfileDeps {
     verb: V,
     params: Params<V>,
   ) => Promise<unknown>
-  /** Whether the server's probe is reporting now. */
-  probeLive: (server: string) => boolean
+  /** The version of the server's probe if it's reporting now, or null. */
+  probeVersion: (server: string) => string | null
   /** Tells anyone watching the server's recordings that the list changed. */
   publish: (server: string, entries: ProfileEntry[]) => void
   now?: () => number
@@ -61,9 +62,12 @@ export class Profiles {
 
   /** Starts a recording. One at a time on each server. */
   async start(server: string, seconds: number): Promise<ProfileEntry> {
-    if (!this.deps.probeLive(server)) {
+    const probe = this.deps.probeVersion(server)
+    if (probe === null) {
       throw new ProfileError(409, "Tick timing isn't running. Turn it on and restart the server.")
     }
+    // The server loaded its probe when it started, so an update needs a restart.
+    if (!probeCanProfile(probe)) throw new ProfileError(409, 'Restart the server to record.')
     const running = [...(this.live.get(server)?.values() ?? [])].find((l) =>
       ['starting', 'recording', 'saving'].includes(l.entry.state),
     )

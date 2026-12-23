@@ -8,7 +8,7 @@ export function useProfiles(): Profiles {
   service ??= new Profiles({
     serverDir,
     agent: (verb, params) => agent(verb, params),
-    probeLive: (server) => !!useProbes().fresh(server),
+    probeVersion: (server) => useProbes().fresh(server)?.probe ?? null,
     publish: (server, entries) => useJobs().bus.publish(`profiles:${server}`, entries),
   })
   return service
