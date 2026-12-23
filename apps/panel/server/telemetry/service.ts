@@ -230,7 +230,7 @@ export class TelemetryService {
 
   /**
    * "Delete what was sent": asks Flytower to delete the error reports under this id, then
-   * starts a new one. Usage statistics never carry the id, so there's nothing of them to find.
+   * starts a new one. Usage statistics are sent with the id, but Flytower doesn't store it with them.
    */
   async deleteSent(): Promise<{ ok: boolean; status: number | null }> {
     const s = this.settings()

@@ -111,11 +111,11 @@ Flytower keeps error reports for 90 days after an error was last seen, grouped w
 
 ## The telemetry id
 
-The first time either switch goes on, the panel makes a random id. It's sent with each send and nothing else: it isn't linked to your accounts, to Flytower Connect, or to the id that limits bug reports. Flytower uses it to count an error once per panel and to find your error reports when you ask to delete them.
+The first time either switch goes on, the panel makes a random id. It's sent with each send and nothing else: it isn't linked to your accounts, to Flytower Connect, or to the id that limits bug reports. Flytower uses it to limit how often one panel can send, to count an error once per panel and to find your error reports when you ask to delete them.
 
 ## Deleting what was sent
 
-**Delete what was sent** asks Flytower to delete every error report under this panel's id, then starts a new id. Switching both off offers it too. Usage statistics never carry the id, so there's nothing of them to delete.
+**Delete what was sent** asks Flytower to delete every error report under this panel's id, then starts a new id. Switching both off offers it too. Usage statistics are sent with the id, but Flytower doesn't store it with them, so there's nothing of them to delete.
 
 ## Blocking it
 

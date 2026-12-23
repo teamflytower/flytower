@@ -197,7 +197,7 @@ const open = ref<number | null>(null)
     <UModal
       v-model:open="confirmDelete"
       title="Delete what was sent?"
-      description="Flytower deletes the error reports from this panel. Usage statistics are never linked to it."
+      description="Flytower deletes the error reports from this panel. Usage statistics aren't stored with its id."
     >
       <template #footer>
         <UButton color="neutral" variant="ghost" label="Keep" @click="confirmDelete = false" />
