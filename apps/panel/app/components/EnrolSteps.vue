@@ -9,6 +9,8 @@ const props = defineProps<{
   /** Joining needs a name; at setup it's optional. */
   nameRequired?: boolean
   finishLabel: string
+  /** First-time setup asks once about usage statistics (#412), unticked. */
+  offerTelemetry?: boolean
 }>()
 const emit = defineEmits<{ done: [] }>()
 
@@ -21,6 +23,8 @@ const error = ref('')
 const name = ref('')
 const codes = ref<string[]>([])
 const confirmCode = ref('')
+const helpImprove = ref(false)
+const toast = useToast()
 
 async function run(fn: () => Promise<void>) {
   busy.value = true
@@ -59,6 +63,17 @@ const confirm = () =>
   run(async () => {
     await $fetch('/api/setup/confirm', { method: 'POST', body: { code: confirmCode.value } })
     await refresh()
+    if (props.offerTelemetry && helpImprove.value) {
+      // Setup is done either way; the switch is under System, Telemetry too.
+      await $fetch('/api/system/telemetry', { method: 'PUT', body: { usage: true } }).catch(
+        (err: unknown) =>
+          toast.add({
+            title: "Couldn't switch on usage statistics",
+            description: errorMessage(err),
+            color: 'warning',
+          }),
+      )
+    }
     emit('done')
   })
 </script>
@@ -116,6 +131,13 @@ const confirm = () =>
         <UFormField label="Recovery code" name="confirmCode">
           <UInput v-model="confirmCode" autocomplete="off" autofocus class="w-full font-mono" />
         </UFormField>
+        <UCheckbox
+          v-if="props.offerTelemetry"
+          v-model="helpImprove"
+          label="Help improve Flytower"
+          description="Send anonymous usage statistics daily."
+          data-e2e="setup-telemetry"
+        />
         <UButton
           type="submit"
           block
