@@ -154,6 +154,8 @@ final class Profiler {
             r.close();
             try {
                 Files.deleteIfExists(dir.resolve(which + ".json.tmp"));
+                // Without a summary the panel can't list or delete it.
+                Files.deleteIfExists(jfr);
             } catch (IOException ignored) {
                 // nothing more to do
             }
