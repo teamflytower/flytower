@@ -37,3 +37,7 @@
 {"verb":"probe.follow","kind":"event","valid":false,"note":"a negative time","value":{"type":"spike","ms":-1,"gcMs":0,"ago":0}}
 {"verb":"probe.follow","kind":"event","valid":false,"note":"unknown fields","value":{"type":"spike","ms":1,"gcMs":0,"ago":0,"command":"op me"}}
 {"verb":"probe.follow","kind":"event","valid":false,"note":"an unknown type","value":{"type":"hello"}}
+{"verb":"probe.follow","kind":"event","valid":true,"note":"a profile being recorded","value":{"type":"profile","id":"mj4k2x9qab12","state":"recording"}}
+{"verb":"probe.follow","kind":"event","valid":true,"note":"a profile that failed","value":{"type":"profile","id":"mj4k2x9qab12","state":"failed","error":"Already recording."}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"a profile id that is a path","value":{"type":"profile","id":"../x","state":"done"}}
+{"verb":"probe.follow","kind":"event","valid":false,"note":"an unknown state","value":{"type":"profile","id":"mj4k2x9qab12","state":"lost"}}

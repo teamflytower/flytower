@@ -472,6 +472,62 @@
         ]
       }
     },
+    "profile.start": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{8,32}$"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 600
+          }
+        },
+        "required": [
+          "server",
+          "id",
+          "seconds"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "profile.stop": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{8,32}$"
+          }
+        },
+        "required": [
+          "server",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
     "router.disable": {
       "params": {
         "type": "object",
@@ -2345,6 +2401,39 @@
               "ms",
               "gcMs",
               "ago"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "profile"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{8,32}$"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "saving",
+                  "done",
+                  "failed"
+                ]
+              },
+              "error": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "state"
             ],
             "additionalProperties": false
           }
