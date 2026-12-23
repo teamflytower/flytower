@@ -8,7 +8,7 @@ import type { SubEvent } from '@flytower/protocol'
 
 export type ProbeSummary = Extract<SubEvent<'probe.follow'>, { type: 'summary' }>
 export type ProbeSpike = Extract<SubEvent<'probe.follow'>, { type: 'spike' }>
-export type ProbeProfile = Extract<SubEvent<'probe.follow'>, { type: 'profile' }>
+export type ProbeProfile = Extract<SubEvent<'probe.follow'>, { type: 'profile' | 'profileLive' }>
 
 /** How long a summary counts as current: the probe sends one every ten seconds. */
 export const FRESH_MS = 30_000
@@ -35,6 +35,7 @@ export class ProbeWatcher {
   private states = new Map<string, ProbeState>()
   private listeners = new Set<(server: string) => void>()
   private profileListeners = new Set<(server: string, event: ProbeProfile) => void>()
+  private reportListeners = new Set<(server: string) => void>()
 
   constructor(
     private open: OpenProbe,
@@ -82,14 +83,20 @@ export class ProbeWatcher {
     return () => this.listeners.delete(fn)
   }
 
-  /** Calls `fn` with each step of a profile the server's probe records (#423). */
+  /** Calls `fn` with a server's name after each summary or slow tick its probe sends. */
+  onReport(fn: (server: string) => void): () => void {
+    this.reportListeners.add(fn)
+    return () => this.reportListeners.delete(fn)
+  }
+
+  /** Calls `fn` with each step of a profile the server's probe records (#423), and its live view. */
   onProfile(fn: (server: string, event: ProbeProfile) => void): () => void {
     this.profileListeners.add(fn)
     return () => this.profileListeners.delete(fn)
   }
 
   private take(server: string, event: SubEvent<'probe.follow'>) {
-    if (event.type === 'profile') {
+    if (event.type === 'profile' || event.type === 'profileLive') {
       for (const fn of this.profileListeners) fn(server, event)
       return
     }
@@ -110,6 +117,7 @@ export class ProbeWatcher {
         state.spikes.splice(0, state.spikes.length - KEEP_SPIKES)
     }
     this.states.set(server, state)
+    for (const fn of this.reportListeners) fn(server)
   }
 
   /** What the server's probe said lately, or null if it hasn't. */

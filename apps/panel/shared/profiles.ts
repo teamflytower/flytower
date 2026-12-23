@@ -119,6 +119,23 @@ export interface ProfileEntry {
   error: string | null
   /** The size of the .jfr, once saved. */
   bytes: number | null
+  /** What it has seen so far, while recording. */
+  live?: ProfileLive | null
+}
+
+/** A recording so far, as the probe sends it every two seconds. */
+export interface ProfileLive {
+  seconds: number
+  samples: number
+  ticks: {
+    count: number
+    meanMs: number
+    maxMs: number
+    slow: number
+    recentMs: number
+    recentMaxMs: number
+  }
+  sources: { name: string; kind: string; stack: number; self: number }[]
 }
 
 /** A new profile's id: time first, so they sort oldest to newest, then random. */

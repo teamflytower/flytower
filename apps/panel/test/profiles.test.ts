@@ -152,6 +152,25 @@ describe('profiles', () => {
     expect(await profiles.list('survival')).toEqual([])
   })
 
+  it('passes on what a recording has seen so far, only while it records', async () => {
+    const entry = await profiles.start('survival', 60)
+    const so = {
+      seconds: 4,
+      samples: 380,
+      ticks: { count: 80, meanMs: 12.5, maxMs: 61.2, slow: 1, recentMs: 11.1, recentMaxMs: 20.3 },
+      sources: [{ name: 'Lithium', kind: 'mod', stack: 42.1, self: 3.5 }],
+    }
+    profiles.take('survival', { type: 'profileLive', id: entry.id, ...so })
+    expect((await profiles.list('survival'))[0]!.live).toBeUndefined()
+    profiles.take('survival', { type: 'profile', id: entry.id, state: 'recording' })
+    profiles.take('survival', { type: 'profileLive', id: entry.id, ...so })
+    expect((await profiles.list('survival'))[0]!.live).toEqual(so)
+    await Bun.sleep(20)
+    expect(published.at(-1)?.[0]?.live).toEqual(so)
+    profiles.take('survival', { type: 'profile', id: entry.id, state: 'saving' })
+    expect((await profiles.list('survival'))[0]!.live).toBeNull()
+  })
+
   it('shows what the probe says went wrong', async () => {
     const entry = await profiles.start('survival', 60)
     profiles.take('survival', {

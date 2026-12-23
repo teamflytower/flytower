@@ -165,6 +165,7 @@ function status(e: ProfileEntry) {
             @click="act(e, 'delete')"
           />
         </div>
+        <ProfileLive v-if="e.state === 'recording' && e.live" :live="e.live" />
       </li>
     </ul>
   </div>

@@ -17,7 +17,7 @@ import {
   type ProfileEntry,
 } from '../shared/profiles'
 
-export type ProfileEvent = Extract<SubEvent<'probe.follow'>, { type: 'profile' }>
+export type ProfileEvent = Extract<SubEvent<'probe.follow'>, { type: 'profile' | 'profileLive' }>
 
 /** How long the probe has to answer a start. */
 const START_GRACE_MS = 15_000
@@ -106,6 +106,13 @@ export class Profiles {
   /** A step the probe reported. */
   take(server: string, event: ProfileEvent) {
     const live = this.live.get(server)?.get(event.id)
+    if (event.type === 'profileLive') {
+      if (live?.entry.state !== 'recording') return
+      const { type: _type, id: _id, ...so } = event
+      live.entry.live = so
+      void this.publish(server)
+      return
+    }
     // A recording the panel didn't start (from before a restart, say) shows once it's saved.
     if (!live) {
       if (event.state === 'done') void this.finished(server)
@@ -118,6 +125,7 @@ export class Profiles {
       this.expect(server, live, seconds * 1000 + SAVE_GRACE_MS, 'The recording never came back.')
     } else if (event.state === 'saving') {
       live.entry.state = 'saving'
+      live.entry.live = null
       this.expect(server, live, SAVE_GRACE_MS, 'Saving the recording took too long.')
     } else if (event.state === 'failed') {
       this.fail(server, live, event.error ?? "Couldn't record.")
@@ -133,8 +141,9 @@ export class Profiles {
 
   /** Recordings in progress or failed, then the saved ones, newest first. */
   async list(server: string): Promise<ProfileEntry[]> {
-    const pending = [...(this.live.get(server)?.values() ?? [])].map((l) => ({ ...l.entry }))
     const saved = await this.saved(server)
+    // Read after the folder, so a list that took a while still has the latest live view.
+    const pending = [...(this.live.get(server)?.values() ?? [])].map((l) => ({ ...l.entry }))
     return [...pending, ...saved].sort((a, b) => b.id.localeCompare(a.id))
   }
 
