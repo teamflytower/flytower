@@ -61,6 +61,26 @@ class ReporterTest {
     }
 
     @Test
+    void passesOnWhatTheAgentSends(@TempDir Path dir) throws Exception {
+        Path socket = dir.resolve("probe.sock");
+        AtomicLong clock = new AtomicLong(1_000 * Recorder.SECOND);
+        Recorder recorder = new Recorder(clock::get, 100 * MS);
+        Reporter reporter = new Reporter(socket, recorder, new GcWatch(clock::get), Map::of, clock::get, "1.1.0");
+        java.util.concurrent.BlockingQueue<String> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        reporter.onCommand(got::add);
+        try (ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+            server.bind(UnixDomainSocketAddress.of(socket));
+            reporter.step();
+            try (SocketChannel conn = server.accept()) {
+                conn.write(java.nio.ByteBuffer.wrap("{\"type\":\"stop\",\"id\":\"a1\"}\n{\"x\"".getBytes(StandardCharsets.UTF_8)));
+                assertEquals("{\"type\":\"stop\",\"id\":\"a1\"}", got.poll(5, java.util.concurrent.TimeUnit.SECONDS));
+                conn.write(java.nio.ByteBuffer.wrap(":1}\n".getBytes(StandardCharsets.UTF_8)));
+                assertEquals("{\"x\":1}", got.poll(5, java.util.concurrent.TimeUnit.SECONDS), "a line split across reads");
+            }
+        }
+    }
+
+    @Test
     void namesWorldsByTheirDimension() {
         Reporter reporter = new Reporter(Path.of("/nowhere"), new Recorder(() -> 0, 1), new GcWatch(() -> 0),
                 Map::of, () -> 0, "dev");
