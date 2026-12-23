@@ -2,9 +2,14 @@ package dev.flytower.probe;
 
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.GroupPrincipal;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -132,12 +137,8 @@ final class Profiler {
         Path json = dir.resolve(which + ".json");
         try {
             r.stop();
+            // No chmod: that would clear the setgid bit the folder takes from the server's.
             Files.createDirectories(dir);
-            try {
-                Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxrwx---"));
-            } catch (UnsupportedOperationException | IOException e) {
-                // Not a POSIX file system: leave it.
-            }
             r.dump(jfr);
             r.close();
             shareWithPanel(jfr);
@@ -149,6 +150,7 @@ final class Profiler {
             Files.writeString(tmp, summary);
             shareWithPanel(tmp);
             Files.move(tmp, json, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            shareOlder();
             send(which, "done", null);
         } catch (Exception | OutOfMemoryError e) {
             r.close();
@@ -163,12 +165,35 @@ final class Profiler {
         }
     }
 
-    /** Java writes recordings readable by their owner only; the panel reads them as the group. */
-    private static void shareWithPanel(Path file) {
+    /**
+     * Java writes recordings readable by their owner only; the panel reads them as the group.
+     * The group is the server folder's (the panel's), set outright so a file is readable even
+     * where the folder lost its setgid bit, as an earlier probe's chmod did.
+     */
+    private void shareWithPanel(Path file) {
+        try {
+            GroupPrincipal group = Files.readAttributes(dir.getParent(), PosixFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS).group();
+            Files.getFileAttributeView(file, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)
+                    .setGroup(group);
+        } catch (UnsupportedOperationException | IOException | NullPointerException e) {
+            // Not a POSIX file system, or not a group we're in: leave it.
+        }
         try {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r-----"));
         } catch (UnsupportedOperationException | IOException e) {
             // Not a POSIX file system: leave it.
+        }
+    }
+
+    /** Puts right recordings an earlier probe left unreadable to the panel. */
+    private void shareOlder() {
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.{json,jfr}")) {
+            for (Path f : files) {
+                if (Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) shareWithPanel(f);
+            }
+        } catch (IOException e) {
+            // Nothing to put right.
         }
     }
 

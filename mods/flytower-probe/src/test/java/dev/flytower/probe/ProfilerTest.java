@@ -28,6 +28,12 @@ class ProfilerTest {
 
     @Test
     void recordsThenWritesTheRecordingAndItsSummary(@TempDir Path dir) throws Exception {
+        // The agent makes server folders setgid so files take the panel's group.
+        assertEquals(0, new ProcessBuilder("chmod", "2770", dir.toString()).start().waitFor());
+        // A recording an earlier probe left readable to its owner only.
+        Path older = Files.createDirectories(dir.resolve(Profiler.FOLDER)).resolve("old12345.json");
+        Files.writeString(older, "{}");
+        Files.setPosixFilePermissions(older, PosixFilePermissions.fromString("rw-------"));
         List<String> sent = new CopyOnWriteArrayList<>();
         Profiler profiler = new Profiler(dir.resolve(Profiler.FOLDER), null, sent::add);
         profiler.command("{\"type\":\"profile\",\"id\":\"abc12345\",\"seconds\":60}");
@@ -59,6 +65,9 @@ class ProfilerTest {
         assertTrue(Files.size(jfr) > 0);
         assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(jfr)));
         assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(json)));
+        assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(older)));
+        int mode = (Integer) Files.getAttribute(dir.resolve(Profiler.FOLDER), "unix:mode");
+        assertEquals(02000, mode & 02000, "the folder keeps setgid");
         String summary = Files.readString(json);
         assertTrue(summary.startsWith("{\"version\":1,\"id\":\"abc12345\","), summary.substring(0, 80));
         assertTrue(summary.contains("dev.flytower.probe.ProfilerTest.busyTick"), "the busy method is in the tree");

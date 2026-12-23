@@ -74,7 +74,7 @@ describe('profiles', () => {
     await mkdir(join(root, 'survival'))
     calls = []
     published = []
-    live = '1.1.0'
+    live = '1.1.1'
     refuse = false
     now = 1_766_000_000_000
     profiles = new Profiles({
@@ -98,10 +98,11 @@ describe('profiles', () => {
   }
 
   it('knows which probes can record', () => {
-    for (const v of ['dev', '1.1.0', '1.1.3', '1.2.0', '2.0.0', '1.1.0-beta.1']) {
+    for (const v of ['dev', '1.1.1', '1.1.3', '1.2.0', '2.0.0', '1.1.1-beta.1']) {
       expect(probeCanProfile(v)).toBe(true)
     }
-    for (const v of ['1.0.0', '1.0.9', '0.9.0', 'odd']) expect(probeCanProfile(v)).toBe(false)
+    for (const v of ['1.0.0', '1.1.0', '1.0.9', '0.9.0', 'odd'])
+      expect(probeCanProfile(v)).toBe(false)
   })
 
   it('makes ids that sort by time and suit a file name', () => {
@@ -142,7 +143,7 @@ describe('profiles', () => {
     live = '1.0.0'
     await expect(profiles.start('survival', 60)).rejects.toThrow('Restart the server to record.')
     expect(calls).toEqual([])
-    live = '1.1.0'
+    live = '1.1.1'
     refuse = true
     await expect(profiles.start('survival', 60)).rejects.toThrow("Couldn't reach")
     const [failed] = await profiles.list('survival')

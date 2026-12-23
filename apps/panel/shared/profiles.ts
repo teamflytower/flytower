@@ -10,7 +10,7 @@ import { z } from 'zod'
 export const PROFILES_DIR = '.flytower-profiles'
 /** Recordings kept per server; the oldest go first. */
 /** The first flytower-probe that can record a profile. */
-export const PROFILER_PROBE = '1.1.0'
+export const PROFILER_PROBE = '1.1.1'
 
 /** Whether a probe of this version can record: "dev" is a local build, so yes. */
 export function probeCanProfile(version: string): boolean {
