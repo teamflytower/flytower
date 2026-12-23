@@ -535,12 +535,12 @@ mod tests {
 
     #[test]
     fn passes_on_a_recording_so_far() {
-        let line = |sources: &str| {
+        let report = |sources: &str| {
             format!(
                 r#"{{"type":"profileLive","id":"abc12345","seconds":4,"samples":380,"ticks":{{"count":80,"meanMs":12.5,"maxMs":61.2,"slow":1,"recentMs":11.1,"recentMaxMs":20.3}},"sources":[{sources}]}}"#
             )
         };
-        let live = check(&line(
+        let live = check(&report(
             r#"{"name":"Lithium","kind":"mod","stack":42.1,"self":3.5}"#,
         ))
         .unwrap();
@@ -548,10 +548,12 @@ mod tests {
         assert_eq!(live["sources"][0]["self"], 3.5);
         assert_eq!(live["ticks"]["recentMaxMs"], 20.3);
         for bad in [
-            line(r#"{"name":"Lithium","kind":"mod","stack":101,"self":3.5}"#),
-            line(r#"{"name":"a
-b","kind":"mod","stack":1,"self":1}"#),
-            line(&vec![r#"{"name":"x","kind":"mod","stack":1,"self":1}"#; 11].join(",")),
+            report(r#"{"name":"Lithium","kind":"mod","stack":101,"self":3.5}"#),
+            report(
+                r#"{"name":"a
+b","kind":"mod","stack":1,"self":1}"#,
+            ),
+            report(&[r#"{"name":"x","kind":"mod","stack":1,"self":1}"#; 11].join(",")),
         ] {
             assert!(check(&bad).is_none(), "{bad}");
         }
