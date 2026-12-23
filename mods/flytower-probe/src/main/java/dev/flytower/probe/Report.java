@@ -464,17 +464,7 @@ final class Report {
             if ("thread".equals(type)) {
                 src = source(new Source("Threads", "thread", ""));
             } else {
-                // A mixin's code is its mod's, whichever class it was added to.
-                Matcher m = MIXIN.matcher(method);
-                Source mixin = null;
-                if (m.find()) {
-                    mixin = modIds.get(m.group(1));
-                    if (mixin == null) mixin = new Source(m.group(1), "mod", "");
-                } else {
-                    // Mods name the methods they add modid$name, like lithium$collect.
-                    int dollar = method.indexOf('$');
-                    if (dollar > 0) mixin = modIds.get(method.substring(0, dollar));
-                }
+                Source mixin = mixinSource(method);
                 src = mixin != null ? source(mixin) : classSource(hostClass(type), loaded);
             }
             frameSources.set(e.getKey(), src);
@@ -482,19 +472,75 @@ final class Report {
         pending.clear();
     }
 
+    /** A mixin's code is its mod's, whichever class it was added to; null if it isn't one. */
+    private Source mixinSource(String method) {
+        Matcher m = MIXIN.matcher(method);
+        if (m.find()) {
+            Source s = modIds.get(m.group(1));
+            return s != null ? s : new Source(m.group(1), "mod", "");
+        }
+        // Mods name the methods they add modid$name, like lithium$collect.
+        int dollar = method.indexOf('$');
+        return dollar > 0 ? modIds.get(method.substring(0, dollar)) : null;
+    }
+
     private int classSource(String type, Map<String, Class<?>> loaded) {
         Integer cached = classSource.get(type);
         if (cached != null) return cached;
+        int i = source(sourceOfClass(type, loaded.get(type)));
+        classSource.put(type, i);
+        return i;
+    }
+
+    private Source sourceOfClass(String type, Class<?> c) {
         Source s = byPackage(type);
-        Class<?> c = loaded.get(type);
         if (s == null && c != null) {
             CodeSource cs = codeSource(c);
             if (cs != null && cs.getLocation() != null) s = byLocation(cs.getLocation().toString(), type);
         }
         if (s == null) s = new Source(type.startsWith("net.minecraft.") || type.startsWith("com.mojang.") ? "Minecraft" : "Other", "game", "");
-        int i = source(s);
-        classSource.put(type, i);
-        return i;
+        return s;
+    }
+
+    /** Reads the server's mods and plugins, for {@link #sourceOf}. */
+    void prepare() {
+        scanJars();
+    }
+
+    /**
+     * A method's source, for the live view. `c` is its class if known; without it a class
+     * outside the known packages counts as Minecraft or Other.
+     */
+    Source sourceOf(String type, String method, Class<?> c) {
+        Source mixin = mixinSource(method);
+        return mixin != null ? mixin : sourceOfClass(hostClass(type), c);
+    }
+
+    /** The loaded classes with these names, the first of each with a code source. */
+    Map<String, Class<?>> loaded(Set<String> wanted) {
+        Map<String, Class<?>> out = new HashMap<>();
+        if (inst == null || wanted.isEmpty()) return out;
+        for (Class<?> c : inst.getAllLoadedClasses()) {
+            String name = c.getName();
+            if (wanted.contains(name)) out.merge(name, c, (a, b) -> codeSource(a) != null ? a : b);
+        }
+        return out;
+    }
+
+    /** Every loaded class a package alone doesn't place: mods', plugins' and libraries'. */
+    Map<String, Class<?>> loadedOutsideKnownPackages() {
+        Map<String, Class<?>> out = new HashMap<>();
+        if (inst == null) return out;
+        for (Class<?> c : inst.getAllLoadedClasses()) {
+            String name = c.getName();
+            if (name.startsWith("[") || byPackage(name) != null) continue;
+            out.merge(name, c, (a, b) -> codeSource(a) != null ? a : b);
+        }
+        return out;
+    }
+
+    static String host(String type) {
+        return hostClass(type);
     }
 
     private static CodeSource codeSource(Class<?> c) {

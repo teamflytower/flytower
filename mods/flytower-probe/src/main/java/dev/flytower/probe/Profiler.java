@@ -46,6 +46,7 @@ final class Profiler {
     });
 
     private Recording recording;
+    private Live live;
     private String id;
     private long startedAt;
     private ScheduledFuture<?> timer;
@@ -107,10 +108,24 @@ final class Profiler {
             recording = r;
             id = newId;
             startedAt = System.currentTimeMillis();
+            live = startLive(newId, startedAt);
             timer = worker.schedule(() -> finish(newId), seconds, TimeUnit.SECONDS);
             send(newId, "recording", null);
         } catch (Exception | LinkageError e) {
             failed(newId, "Couldn't start: " + e.getMessage());
+        }
+    }
+
+    /** The live view; the recording goes on without it if it can't start. */
+    private Live startLive(String which, long started) {
+        try {
+            Live l = new Live(new Report(inst, Path.of("").toAbsolutePath(), Probe.SPIKE_NANOS / 2),
+                    out, which, started, Probe.SPIKE_NANOS / 2, System::currentTimeMillis);
+            l.start();
+            return l;
+        } catch (Exception | LinkageError e) {
+            System.err.println("[flytower-probe] no live view: " + e);
+            return null;
         }
     }
 
@@ -128,6 +143,8 @@ final class Profiler {
             if (recording == null || !which.equals(id)) return;
             r = recording;
             started = startedAt;
+            if (live != null) live.close();
+            live = null;
             recording = null;
             id = null;
             timer = null;

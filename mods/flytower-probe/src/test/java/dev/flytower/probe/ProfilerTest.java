@@ -50,14 +50,25 @@ class ProfilerTest {
             busyTick(i % 10 == 0 ? 80_000_000L : 5_000_000L);
             ticks.tick(System.nanoTime() - start);
         }
+        // The live view: what the recording has seen so far, every two seconds.
+        long liveBy = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (sent.stream().noneMatch(s -> s.contains("\"profileLive\"") && s.contains("\"count\":40,"))) {
+            assertTrue(System.nanoTime() < liveBy, sent.toString());
+            Thread.sleep(50);
+        }
+        String live = sent.stream().filter(s -> s.contains("\"count\":40,")).findFirst().orElseThrow();
+        assertTrue(live.startsWith("{\"type\":\"profileLive\",\"id\":\"abc12345\","), live);
+        assertTrue(live.contains("\"slow\":4,"), live);
+        assertTrue(live.contains("{\"name\":\"Flytower probe\",\"kind\":\"flytower\""), live);
         profiler.command("{\"type\":\"stop\",\"id\":\"abc12345\"}");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
         while (sent.stream().noneMatch(s -> s.contains("\"done\"") || s.contains("\"failed\",\"error\":\"Couldn't"))) {
             assertTrue(System.nanoTime() < deadline, sent.toString());
             Thread.sleep(50);
         }
-        assertEquals("{\"type\":\"profile\",\"id\":\"abc12345\",\"state\":\"saving\"}", sent.get(2));
-        assertEquals("{\"type\":\"profile\",\"id\":\"abc12345\",\"state\":\"done\"}", sent.get(3));
+        List<String> steps = sent.stream().filter(s -> !s.contains("\"profileLive\"")).toList();
+        assertEquals("{\"type\":\"profile\",\"id\":\"abc12345\",\"state\":\"saving\"}", steps.get(2));
+        assertEquals("{\"type\":\"profile\",\"id\":\"abc12345\",\"state\":\"done\"}", steps.get(3));
         assertFalse(profiler.recording());
 
         Path jfr = dir.resolve(Profiler.FOLDER).resolve("abc12345.jfr");
