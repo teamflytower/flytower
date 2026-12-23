@@ -27,6 +27,7 @@ These pages are also in the panel itself, for the version you have installed: **
 - [Public status page](status-page.md): a page anyone can open, with the address, whether it's up and who's on.
 - [Scheduled tasks](schedules.md): restarts with an in-game countdown, console commands and announcements.
 - [Crashes](crashes.md): crash reports, crash loops, and servers that stop responding.
+- [Profiler](profiler.md): record a server, then see where its tick time goes as a flame graph and by mod.
 - [Player stats](stats.md): leaderboards for playtime, deaths, kills, distance and blocks mined, and leaving players out.
 - [Notifications](notifications.md): Discord, ntfy and JSON webhooks for crashes, failed backups, a filling disk, updates and players.
 - [Discord app](discord.md): slash commands like `/status` and `/players` in your Discord server.
