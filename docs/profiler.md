@@ -14,6 +14,8 @@ It needs **Time every tick** on (under **Settings**), which loads flytower-probe
 
 Open it from **Settings**, **Open the profiler**, or from a server's charts on the servers page. Pick how long to record for, from 30 seconds to 10 minutes, and press **Record**. Record while the lag is happening: a recording of a quiet server shows a quiet server. **Stop now** ends it early and keeps what it has.
 
+While it records, the recording shows what it has seen so far, every two seconds: the ticks, the longest tick, and which mods and parts of the game the server thread is busy with. The full picture comes when it's saved.
+
 The probe records with Java Flight Recorder, which is part of Java: it samples what every thread is running 100 times a second, and notes collections, memory use, waits on locks and the time of every tick. It costs a few percent of CPU while it runs and nothing otherwise. Afterwards it works out the summary on the server, at low priority, which takes a few seconds.
 
 ## Reading a recording
@@ -31,3 +33,7 @@ The recording itself can be downloaded as a `.jfr` file, to open in JDK Mission 
 In the server's folder, under `.flytower-profiles`. Flytower keeps the ten newest of each server, and backups leave them out. Delete one with the bin button.
 
 Profiling needs its own permission, **Profile the server**, which Owners and Admins have. Each recording is in **Activity**.
+
+## Right now
+
+A server's **performance** window (from its charts on the servers page) shows what the probe says right now: ticks per second, tick time, Java's heap, garbage collection, each world's tick time and the latest slow ticks. It updates every ten seconds, without recording anything.

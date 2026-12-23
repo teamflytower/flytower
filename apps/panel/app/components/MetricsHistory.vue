@@ -76,6 +76,7 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
       size="sm"
       :to="{ path: `/servers/${server}`, query: { profiler: '' } }"
     />
+    <ProbeNow v-if="server" :server="server" />
     <div class="grid gap-4 sm:grid-cols-2">
       <MetricChart label="CPU" :points="pick('cpu')" :format="pct" :max="100" />
       <MetricChart

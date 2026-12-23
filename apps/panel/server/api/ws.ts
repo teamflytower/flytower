@@ -9,7 +9,7 @@ import { can, NO_ACCESS, type Access, type Permission } from '../../shared/permi
 const Topic = z
   .string()
   .regex(
-    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim|profiles):[a-z][a-z0-9-]{1,30})$/,
+    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim|profiles|probe):[a-z][a-z0-9-]{1,30})$/,
   )
 const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), topic: Topic }),
@@ -46,6 +46,9 @@ function topicNeeds(topic: string): { permission: Permission; server: string } |
   }
   if (topic.startsWith('profiles:')) {
     return { permission: 'server.profile', server: topic.slice('profiles:'.length) }
+  }
+  if (topic.startsWith('probe:')) {
+    return { permission: 'server.view', server: topic.slice('probe:'.length) }
   }
   return null
 }
@@ -124,6 +127,14 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
       .catch(() => {})
     return off
   }
+  if (topic.startsWith('probe:')) {
+    const name = topic.slice('probe:'.length)
+    const found = useDb().select().from(schema.servers).where(eq(schema.servers.name, name)).get()
+    if (!found) return () => {}
+    const off = useJobs().bus.subscribe(topic, emit)
+    emit(probeView(found))
+    return off
+  }
   const off = useJobs().bus.subscribe(topic, emit)
   emit(useJobs().get(Number(topic.slice('job:'.length))))
   return off
@@ -131,7 +142,7 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
 
 /**
  * One authenticated socket per tab. The browser subscribes to topics (`job:<id>`,
- * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
+ * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`, `profiles:<name>`, `probe:<name>`) and gets `{ topic, data }`
  * messages back.
  */
 export default defineWebSocketHandler({
