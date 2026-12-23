@@ -35,7 +35,10 @@ export class ProfileError extends Error {
 
 export interface ProfileDeps {
   serverDir: (name: string) => string
-  agent: <V extends 'profile.start' | 'profile.stop'>(verb: V, params: Params<V>) => Promise<unknown>
+  agent: <V extends 'profile.start' | 'profile.stop'>(
+    verb: V,
+    params: Params<V>,
+  ) => Promise<unknown>
   /** Whether the server's probe is reporting now. */
   probeLive: (server: string) => boolean
   /** Tells anyone watching the server's recordings that the list changed. */

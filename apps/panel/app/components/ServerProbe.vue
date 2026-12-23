@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { server, refresh } = useServerContext()
+const can = useCan()
 const toast = useToast()
 const saving = ref(false)
 
@@ -56,5 +57,16 @@ const status = computed(() => {
       @update:model-value="(v: boolean) => set(v)"
     />
     <p v-if="status" class="mt-3 text-sm text-muted" data-e2e="tick-probe-status">{{ status }}</p>
+    <UButton
+      v-if="server.probe && can('server.profile', server.name)"
+      class="mt-3"
+      label="Open the profiler"
+      icon="i-lucide-flame"
+      color="neutral"
+      variant="outline"
+      size="sm"
+      :to="{ query: { profiler: '' } }"
+      data-e2e="open-profiler"
+    />
   </section>
 </template>

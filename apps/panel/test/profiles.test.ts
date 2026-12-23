@@ -43,7 +43,12 @@ function sampleReport(id: string) {
       max: 80,
       perSecond: [{ count: 20, mean: 4.2, max: 80 }],
     },
-    gc: { count: 1, pauseMs: 12, longestMs: 12, collectors: [{ name: 'G1New', count: 1, pauseMs: 12 }] },
+    gc: {
+      count: 1,
+      pauseMs: 12,
+      longestMs: 12,
+      collectors: [{ name: 'G1New', count: 1, pauseMs: 12 }],
+    },
     allocation: [{ class: 'byte[]', mb: 120 }],
     locks: [],
   }

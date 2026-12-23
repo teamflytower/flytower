@@ -59,9 +59,7 @@ export const ProfileReport = z
       .max(200),
     frames: z.array(z.object({ name: Name, source: z.number().int().min(0) }).nullable()).max(1e6),
     sources: z
-      .array(
-        z.object({ name: Name, kind: Kind, file: Name, self: Count, total: Count }).strict(),
-      )
+      .array(z.object({ name: Name, kind: Kind, file: Name, self: Count, total: Count }).strict())
       .max(5000),
     threads: z.array(z.object({ name: Name, samples: Count })).max(100),
     ticks: z.object({

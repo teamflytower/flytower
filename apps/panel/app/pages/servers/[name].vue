@@ -143,6 +143,25 @@ function closeLogs() {
   router.replace({ query })
 }
 
+/**
+ * The profiler pop-up, open while the address has `?profiler`: empty for the list of
+ * recordings, or a recording's id to look at it.
+ */
+const profilerOpen = computed(
+  () => route.query.profiler !== undefined && can('server.profile', name.value),
+)
+const profile = computed({
+  get: () => String(route.query.profiler ?? ''),
+  set: (profiler) => {
+    if (route.query.profiler !== undefined) router.push({ query: { ...route.query, profiler } })
+  },
+})
+function closeProfiler() {
+  const query = { ...route.query }
+  delete query.profiler
+  router.replace({ query })
+}
+
 /** The tab being shown, for the phone-sized tab menu. */
 const currentTab = computed(
   () =>
@@ -320,6 +339,33 @@ const powerMenu = computed(() => [
       >
         <template #body>
           <ServerLogs v-model="logFile" />
+        </template>
+      </UModal>
+      <UModal
+        v-if="server"
+        :open="profilerOpen"
+        title="Profiler"
+        :description="server.displayName"
+        :ui="{
+          content:
+            'h-dvh max-h-dvh max-w-none rounded-none sm:h-[92dvh] sm:max-h-[92dvh] sm:max-w-[min(96vw,90rem)] sm:rounded-lg',
+          body: 'min-h-0 flex-1 overflow-y-auto sm:p-4',
+        }"
+        @update:open="(v) => !v && closeProfiler()"
+      >
+        <template v-if="profile" #title>
+          <UButton
+            icon="i-lucide-arrow-left"
+            label="Recordings"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="-ml-2"
+            @click="profile = ''"
+          />
+        </template>
+        <template #body>
+          <ServerProfiler v-model="profile" :server="server.name" />
         </template>
       </UModal>
       <UModal
