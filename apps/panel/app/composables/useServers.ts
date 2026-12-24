@@ -65,6 +65,7 @@ export interface Server {
   hostname: string | null
   createdAt: string
   restartWhenUnresponsive: boolean
+  lagAlerts: { on: boolean; tickMs: number; spikeMs: number }
   /** Whether flytower-probe times every tick (from the next start). */
   probe: boolean
   /** Minutes with nobody on before it sleeps; null when sleep is off. */

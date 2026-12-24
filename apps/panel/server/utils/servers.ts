@@ -5,6 +5,7 @@ import { readStatsSettings } from '../../shared/stats-settings'
 import { readMapSettings } from '../../shared/map-settings'
 import { readTrimRules } from '../../shared/trim-rules'
 import { relayView } from '../../shared/discord-relay'
+import { lagAlertsOf } from '../../shared/lag-alerts'
 import { eq } from 'drizzle-orm'
 import { schema } from '../db'
 import type { ServiceState } from '../jobs/status'
@@ -29,6 +30,7 @@ export function publicServer(row: Row, status: ServiceState, health?: Health) {
     createdAt: row.createdAt,
     restartWhenUnresponsive: row.restartWhenUnresponsive,
     probe: row.probe,
+    lagAlerts: lagAlertsOf(row.lagAlerts),
     publicPage: readPublicPage(row.publicPage),
     stats: readStatsSettings(row.stats),
     map: readMapSettings(row.map),

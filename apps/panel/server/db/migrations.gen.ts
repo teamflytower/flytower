@@ -133,6 +133,10 @@ export const migrations: { tag: string; sql: string }[] = [
     "sql": "ALTER TABLE `servers` ADD `pack` text;"
   },
   {
+    "tag": "20261223142743_lag_alerts",
+    "sql": "ALTER TABLE `metrics` ADD `mspt_p95` real;--> statement-breakpoint\nALTER TABLE `metrics` ADD `mspt_p99` real;--> statement-breakpoint\nALTER TABLE `metrics` ADD `heap_mb` integer;--> statement-breakpoint\nALTER TABLE `metrics` ADD `heap_max_mb` integer;--> statement-breakpoint\nALTER TABLE `metrics` ADD `gc_pauses` integer;--> statement-breakpoint\nALTER TABLE `metrics` ADD `gc_ms` real;--> statement-breakpoint\nALTER TABLE `servers` ADD `lag_alerts` text;--> statement-breakpoint\n-- Channels that already hear when a server stops responding hear about lag too, as new ones do.\nUPDATE `notify_channels` SET `events` = (\n\tSELECT json_group_array(`value`) FROM (\n\t\tSELECT `value` FROM json_each(`notify_channels`.`events`)\n\t\tUNION SELECT 'server.lagging'\n\t\tUNION SELECT 'server.lag_spike'\n\t)\n) WHERE EXISTS (\n\tSELECT 1 FROM json_each(`notify_channels`.`events`) WHERE `value` = 'server.unresponsive'\n);--> statement-breakpoint\nUPDATE `user_notify_channels` SET `events` = (\n\tSELECT json_group_array(`value`) FROM (\n\t\tSELECT `value` FROM json_each(`user_notify_channels`.`events`)\n\t\tUNION SELECT 'server.lagging'\n\t\tUNION SELECT 'server.lag_spike'\n\t)\n) WHERE EXISTS (\n\tSELECT 1 FROM json_each(`user_notify_channels`.`events`) WHERE `value` = 'server.unresponsive'\n);\n"
+  },
+  {
     "tag": "20261223142846_sleep_when_empty",
     "sql": "ALTER TABLE `servers` ADD `sleep_after` integer;--> statement-breakpoint\nALTER TABLE `servers` ADD `asleep_since` integer;"
   }
