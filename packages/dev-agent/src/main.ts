@@ -10,7 +10,7 @@
 import type { Result } from '@flytower/protocol'
 import { mkdir, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { unitName, userName } from '@flytower/protocol'
+import { AgentError, unitName, userName } from '@flytower/protocol'
 import { protocolInfo, type AgentContext, type Handlers } from './dispatch.ts'
 import { serverUsage } from './disk.ts'
 import { UnitEvents } from './events.ts'
@@ -306,6 +306,13 @@ const handlers: Handlers = {
     fakeFree.aptCache = 0
     fakeSystem.temp -= freed
     return { freedBytes: freed }
+  },
+  // The dev agent runs no probe, so there's nothing to profile.
+  'profile.start': async ({ server }) => {
+    throw new AgentError('not_found', `${server}'s probe isn't running`)
+  },
+  'profile.stop': async ({ server }) => {
+    throw new AgentError('not_found', `${server}'s probe isn't running`)
   },
   // There's no journal to read in development, so say what a real agent would show.
   'journal.tail': async ({ lines }) => ({

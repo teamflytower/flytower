@@ -100,6 +100,22 @@ describe('flytower-probe', () => {
     expect(changed).toHaveLength(4)
   })
 
+  it('says after each report, for the live figures, but not for a profile step', async () => {
+    let send: (e: SubEvent<'probe.follow'>) => void = () => {}
+    const probes = new ProbeWatcher(async (_server, h) => {
+      send = h.onEvent
+      return { close() {} }
+    })
+    const reports: string[] = []
+    probes.onUpdate((server) => reports.push(server))
+    probes.watch(['survival'])
+    await Promise.resolve()
+    send(summary)
+    send({ type: 'spike', ms: 140, gcMs: 0, ago: 5 })
+    send({ type: 'profile', id: 'abc12345', state: 'recording' })
+    expect(reports).toEqual(['survival', 'survival'])
+  })
+
   it("an old stream's end doesn't forget a newer one", async () => {
     const ends: (() => void)[] = []
     let opened = 0

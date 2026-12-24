@@ -15,6 +15,8 @@ export const EXCLUDE = [
   './.flytower-restore',
   // spark's profiler scratch space: Java makes these files readable by their owner only.
   './config/spark/tmp',
+  // Flytower's own profiler recordings (#423): big, and only about that moment.
+  './.flytower-profiles',
 ]
 
 /** File names that are never worth backing up, wherever they are: half-written temp files. */

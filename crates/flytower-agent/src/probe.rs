@@ -1,9 +1,10 @@
 //! flytower-probe's reports (#421). The probe runs inside a server, with the server's rights,
 //! so everything it says is untrusted: each line is parsed into these types, checked, and only
-//! the checked copy is passed on, the way console output is.
+//! the checked copy is passed on, the way console output is. The agent also sends the probe
+//! one kind of line back, to start or stop its profiler (#423).
 
-use std::collections::BTreeSet;
-use std::io::{self, Read};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -88,11 +89,31 @@ pub struct Gc {
     pub pause_ms: f64,
 }
 
-/// What the probe sends: a summary every ten seconds, and each slow tick.
+/// Where a recording is: the profiler sends each step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProfileState {
+    Recording,
+    Saving,
+    Done,
+    Failed,
+}
+
+/// What the probe sends: a summary every ten seconds, each slow tick, and the profiler's steps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Message {
     Summary(Box<Summary>),
+    Profile {
+        id: String,
+        state: ProfileState,
+        /// Why it failed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// Every two seconds while recording: what the recording has seen so far.
+    #[serde(rename = "profileLive")]
+    ProfileLive(Box<ProfileLive>),
     #[serde(rename_all = "camelCase")]
     Spike {
         /// How long the tick took.
@@ -125,6 +146,62 @@ pub struct Summary {
     pub gc: Gc,
 }
 
+/// Most sources in a live report.
+const MAX_LIVE_SOURCES: usize = 10;
+
+/// A recording so far: the server thread's samples and ticks, and the sources it ran.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileLive {
+    pub id: String,
+    /// Seconds since it started.
+    pub seconds: u64,
+    /// Samples of the server thread.
+    pub samples: u64,
+    pub ticks: LiveTicks,
+    pub sources: Vec<LiveSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LiveTicks {
+    pub count: u64,
+    pub mean_ms: f64,
+    pub max_ms: f64,
+    /// Ticks over 50 ms.
+    pub slow: u64,
+    /// The mean and longest tick since the last report.
+    pub recent_ms: f64,
+    pub recent_max_ms: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LiveSource {
+    pub name: String,
+    pub kind: String,
+    /// Percent of samples it was anywhere on the stack.
+    pub stack: f64,
+    /// Percent of samples it was running itself.
+    #[serde(rename = "self")]
+    pub own: f64,
+}
+
+impl ProfileLive {
+    fn ok(&self) -> bool {
+        let percent = |v: f64| v.is_finite() && (0.0..=100.0).contains(&v);
+        let t = &self.ticks;
+        profile_id(&self.id).is_ok()
+            && [t.mean_ms, t.max_ms, t.recent_ms, t.recent_max_ms]
+                .into_iter()
+                .all(number)
+            && self.sources.len() <= MAX_LIVE_SOURCES
+            && self.sources.iter().all(|s| {
+                short(&s.name, 100) && short(&s.kind, 20) && percent(s.stack) && percent(s.own)
+            })
+    }
+}
+
 fn short(s: &str, max: usize) -> bool {
     s.chars().count() <= max && !s.chars().any(char::is_control)
 }
@@ -136,6 +213,10 @@ fn number(v: f64) -> bool {
 impl Message {
     fn ok(&self) -> bool {
         match self {
+            Self::ProfileLive(live) => live.ok(),
+            Self::Profile { id, error, .. } => {
+                profile_id(id).is_ok() && error.as_deref().is_none_or(|e| short(e, 200))
+            }
             Self::Summary(summary) => {
                 let Summary {
                     probe,
@@ -197,8 +278,66 @@ pub fn check_event(event: &Value) -> Result<(), String> {
     }
 }
 
+/// Checks a profile's id, which becomes a file name in the server's folder.
+///
+/// # Errors
+/// What's wrong with it.
+pub fn profile_id(id: &str) -> Result<(), String> {
+    if (8..=32).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    {
+        Ok(())
+    } else {
+        Err("id must be 8 to 32 lowercase letters and digits".into())
+    }
+}
+
 /// Servers whose probe socket is being listened on, so a second follower can't take it over.
 static FOLLOWED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Each server's probe while it's connected, to send it lines, with the connection's number.
+static CONNECTED: Mutex<BTreeMap<String, (u64, UnixStream)>> = Mutex::new(BTreeMap::new());
+
+fn connected() -> std::sync::MutexGuard<'static, BTreeMap<String, (u64, UnixStream)>> {
+    CONNECTED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// `profile.start` (`seconds` from 10 to 600) or, with `seconds` 0, `profile.stop`: asks the
+/// server's probe to record a profile, or to finish one early. The probe answers through
+/// `probe.follow`, so this only says the line was sent.
+///
+/// # Errors
+/// `not_found` when the probe isn't connected (the server is stopped, the probe is off, or
+/// nobody follows it), `failed` if the line can't be sent.
+pub fn profile(server: &str, id: &str, seconds: i64) -> Result<Value, AgentError> {
+    let line = if seconds > 0 {
+        json!({ "type": "profile", "id": id, "seconds": seconds })
+    } else {
+        json!({ "type": "stop", "id": id })
+    };
+    let conn = connected()
+        .get(server)
+        .and_then(|(_, c)| c.try_clone().ok());
+    let Some(mut conn) = conn else {
+        return Err(AgentError::new(
+            ErrorCode::NotFound,
+            format!("{server}'s probe isn't running"),
+        ));
+    };
+    conn.set_write_timeout(Some(Duration::from_secs(2)))
+        .and_then(|()| conn.write_all(format!("{line}\n").as_bytes()))
+        .map_err(|e| {
+            AgentError::new(
+                ErrorCode::Failed,
+                format!("can't reach {server}'s probe: {e}"),
+            )
+        })?;
+    Ok(json!({}))
+}
 
 /// Lets go of a server's socket when its stream ends, however it ends.
 struct Followed {
@@ -209,6 +348,7 @@ struct Followed {
 impl Drop for Followed {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.socket);
+        connected().remove(&self.server);
         FOLLOWED
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -250,12 +390,25 @@ pub fn follow(server: &str, ctx: &Arc<Context>) -> Result<(Value, Stream), Agent
         socket: socket.clone(),
     };
     let listener = listen(server, &socket, ctx)?;
+    let name = server.to_string();
     let stream: Stream = Box::new(move |sink| {
         let _followed = followed;
+        let mut count = 0u64;
         loop {
             match listener.accept() {
                 Ok((conn, _)) => {
-                    if !read_reports(conn, sink) {
+                    // The newest connection is the probe that's running now.
+                    count += 1;
+                    if let Ok(writer) = conn.try_clone() {
+                        connected().insert(name.clone(), (count, writer));
+                    }
+                    let more = read_reports(conn, sink);
+                    let mut conns = connected();
+                    if conns.get(&name).is_some_and(|(n, _)| *n == count) {
+                        conns.remove(&name);
+                    }
+                    drop(conns);
+                    if !more {
                         break;
                     }
                 }
@@ -409,6 +562,51 @@ mod tests {
     }
 
     #[test]
+    fn passes_on_the_profilers_steps() {
+        let done = check(r#"{"type":"profile","id":"abc12345","state":"done"}"#).unwrap();
+        assert_eq!(done["state"], "done");
+        assert!(done.get("error").is_none());
+        let failed = check(
+            r#"{"type":"profile","id":"abc12345","state":"failed","error":"Already recording."}"#,
+        )
+        .unwrap();
+        assert_eq!(failed["error"], "Already recording.");
+        for bad in [
+            r#"{"type":"profile","id":"../etc/x","state":"done"}"#,
+            r#"{"type":"profile","id":"abc12345","state":"lost"}"#,
+            r#"{"type":"profile","id":"abc12345","state":"failed","error":"a\nb"}"#,
+        ] {
+            assert!(check(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn passes_on_a_recording_so_far() {
+        let report = |sources: &str| {
+            format!(
+                r#"{{"type":"profileLive","id":"abc12345","seconds":4,"samples":380,"ticks":{{"count":80,"meanMs":12.5,"maxMs":61.2,"slow":1,"recentMs":11.1,"recentMaxMs":20.3}},"sources":[{sources}]}}"#
+            )
+        };
+        let live = check(&report(
+            r#"{"name":"Lithium","kind":"mod","stack":42.1,"self":3.5}"#,
+        ))
+        .unwrap();
+        assert_eq!(live["type"], "profileLive");
+        assert_eq!(live["sources"][0]["self"], 3.5);
+        assert_eq!(live["ticks"]["recentMaxMs"], 20.3);
+        for bad in [
+            report(r#"{"name":"Lithium","kind":"mod","stack":101,"self":3.5}"#),
+            report(
+                r#"{"name":"a
+b","kind":"mod","stack":1,"self":1}"#,
+            ),
+            report(&[r#"{"name":"x","kind":"mod","stack":1,"self":1}"#; 11].join(",")),
+        ] {
+            assert!(check(&bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
     fn follows_the_probe_across_restarts_and_cleans_up() {
         use crate::handlers::testing::{Fake, TempRoot};
         use crate::stream::Outbox;
@@ -467,8 +665,33 @@ mod tests {
         assert_eq!(got[0]["event"]["type"], "spike");
         assert_eq!(got[1]["event"]["gcMs"], 200.0);
 
+        // The agent can talk back to the probe that's connected now.
+        assert_eq!(
+            profile("creative", "abc12345", 60).err().unwrap().code,
+            ErrorCode::NotFound
+        );
+        let conn = UnixStream::connect(&socket).unwrap();
+        let mut reader = io::BufReader::new(conn.try_clone().unwrap());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while profile("survival", "abc12345", 60).is_err() {
+            assert!(Instant::now() < deadline, "never connected");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        profile("survival", "abc12345", 0).unwrap();
+        let mut line = String::new();
+        io::BufRead::read_line(&mut reader, &mut line).unwrap();
+        // The first send may have raced the accept: skip repeats of it.
+        while line.contains("profile") {
+            line.clear();
+            io::BufRead::read_line(&mut reader, &mut line).unwrap();
+        }
+        assert_eq!(line, "{\"type\":\"stop\",\"id\":\"abc12345\"}\n");
+        drop(conn);
+        drop(reader);
+
         out.cancel("p");
         assert_eq!(handle.join().unwrap().reason, EndReason::Cancelled);
+        assert!(profile("survival", "abc12345", 0).is_err());
         assert!(!socket.exists());
         // Free to follow again.
         drop(follow("survival", &ctx).unwrap());

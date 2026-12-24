@@ -4,10 +4,17 @@
  * probe connects to the agent whenever the server starts. The minute sampler reads tick times
  * from here, and asks the console (`tick query`) only when there's no fresh summary.
  */
-import type { SubEvent } from '@flytower/protocol'
+import type { SubEvent as ProtocolEvent } from '@flytower/protocol'
 
-export type ProbeSummary = Extract<SubEvent<'probe.follow'>, { type: 'summary' }>
-export type ProbeSpike = Extract<SubEvent<'probe.follow'>, { type: 'spike' }>
+export type ProbeSummary = Extract<ProtocolEvent<'probe.follow'>, { type: 'summary' }>
+export type ProbeSpike = Extract<ProtocolEvent<'probe.follow'>, { type: 'spike' }>
+export type ProbeProfile = Extract<
+  ProtocolEvent<'probe.follow'>,
+  { type: 'profile' | 'profileLive' }
+>
+/** What the probe reports, less the profiler's events, which go to `onProfile` first. */
+export type ProbeReport = Exclude<ProtocolEvent<'probe.follow'>, ProbeProfile>
+type SubEvent<V extends 'probe.follow'> = V extends 'probe.follow' ? ProbeReport : never
 
 /** How long a summary counts as current: the probe sends one every ten seconds. */
 export const FRESH_MS = 30_000
@@ -17,7 +24,7 @@ const KEEP_SPIKES = 50
 export type OpenProbe = (
   server: string,
   handlers: {
-    onEvent: (event: SubEvent<'probe.follow'>) => void
+    onEvent: (event: ProtocolEvent<'probe.follow'>) => void
     onEnd: () => void
   },
 ) => Promise<{ close(): void } | null>
@@ -32,6 +39,8 @@ export interface ProbeState {
 }
 
 export class ProbeWatcher {
+  private profileListeners = new Set<(server: string, event: ProbeProfile) => void>()
+  private updateListeners = new Set<(server: string) => void>()
   private subs = new Map<string, Promise<{ close(): void } | null>>()
   private states = new Map<string, ProbeState>()
   private listeners = new Set<(server: string) => void>()
@@ -56,7 +65,7 @@ export class ProbeWatcher {
       // A stream's end only forgets that stream, not a newer one. (It ends asynchronously,
       // so `sub` is set by then.)
       const sub: Promise<{ close(): void } | null> = this.open(server, {
-        onEvent: (event) => this.take(server, event),
+        onEvent: (event) => this.heard(server, event),
         // Ended for good (the server went, say): try again on the next watch.
         onEnd: () => {
           if (this.subs.get(server) === sub) this.subs.delete(server)
@@ -72,6 +81,28 @@ export class ProbeWatcher {
 
   stop() {
     this.watch([])
+  }
+
+  /** Calls `fn` with a server's name after each summary or slow tick its probe sends. */
+  onUpdate(fn: (server: string) => void): () => void {
+    this.updateListeners.add(fn)
+    return () => this.updateListeners.delete(fn)
+  }
+
+  /** Calls `fn` with each step of a profile the server's probe records (#423), and its live view. */
+  onProfile(fn: (server: string, event: ProbeProfile) => void): () => void {
+    this.profileListeners.add(fn)
+    return () => this.profileListeners.delete(fn)
+  }
+
+  /** Sends the profiler's events on, and keeps the rest. */
+  private heard(server: string, event: ProtocolEvent<'probe.follow'>) {
+    if (event.type === 'profile' || event.type === 'profileLive') {
+      for (const fn of this.profileListeners) fn(server, event)
+      return
+    }
+    this.take(server, event)
+    for (const fn of this.updateListeners) fn(server)
   }
 
   /**

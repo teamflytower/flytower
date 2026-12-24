@@ -53,6 +53,9 @@ public final class Probe {
             state.put("gc", gcOk ? "ok" : "not announced by this JVM");
             return state;
         }, System::nanoTime, version == null ? "dev" : version);
+        // The profiler (#423) writes into the server's folder, which is where the server runs.
+        Profiler profiler = new Profiler(Path.of("").toAbsolutePath().resolve(Profiler.FOLDER), inst, reporter::send);
+        reporter.onCommand(profiler::command);
         Thread thread = new Thread(reporter, "flytower-probe");
         thread.setDaemon(true);
         thread.setPriority(Thread.MIN_PRIORITY);

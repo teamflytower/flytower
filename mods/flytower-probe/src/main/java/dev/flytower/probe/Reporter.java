@@ -10,13 +10,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
  * Sends the figures to Flytower's agent over the Unix socket it listens on: a summary every
  * ten seconds and each slow tick within a second or so, one JSON object a line. Runs on its own
- * thread; if the agent isn't there, it tries again later and drops what it couldn't send.
+ * thread; if the agent isn't there, it tries again later and drops what it couldn't send. The
+ * agent can send lines back (to start the profiler, #423): a second thread waits for them.
  */
 final class Reporter implements Runnable {
     static final int MAX_LINE = 16 * 1024;
@@ -32,7 +34,9 @@ final class Reporter implements Runnable {
     private final LongSupplier clock;
     private final String version;
     private final Map<Object, String> names = new WeakHashMap<>();
-    private SocketChannel channel;
+    private volatile SocketChannel channel;
+    /** What to do with each line the agent sends. */
+    private volatile Consumer<String> commands = line -> {};
     private long lastTry = Long.MIN_VALUE / 2;
     private long lastSummary;
 
@@ -45,6 +49,11 @@ final class Reporter implements Runnable {
         this.clock = clock;
         this.version = version;
         this.lastSummary = clock.getAsLong();
+    }
+
+    /** Hands each line the agent sends to `fn`, on the thread that reads them. */
+    void onCommand(Consumer<String> fn) {
+        commands = fn;
     }
 
     @Override
@@ -166,27 +175,72 @@ final class Reporter implements Runnable {
                 throw e;
             }
             channel = c;
+            Thread reader = new Thread(() -> read(c), "flytower-probe-commands");
+            reader.setDaemon(true);
+            reader.setPriority(Thread.MIN_PRIORITY);
+            reader.start();
         } catch (IOException | RuntimeException e) {
             channel = null;
         }
     }
 
-    void send(String line) {
-        if (channel == null) return;
+    /**
+     * Waits for the agent's lines on one connection, until it closes. A line too long to be the
+     * agent's ends the connection: the reporter connects again.
+     */
+    void read(SocketChannel c) {
+        ByteBuffer buf = ByteBuffer.allocate(MAX_LINE);
+        try {
+            while (c.read(buf) >= 0) {
+                int end;
+                while ((end = newline(buf)) >= 0) {
+                    byte[] line = new byte[end];
+                    buf.flip();
+                    buf.get(line);
+                    buf.get(); // the newline
+                    buf.compact();
+                    try {
+                        commands.accept(new String(line, StandardCharsets.UTF_8));
+                    } catch (RuntimeException e) {
+                        // A bad command mustn't stop the next one.
+                    }
+                }
+                if (!buf.hasRemaining()) break;
+            }
+        } catch (IOException e) {
+            // Closed; the reporter notices on its next send.
+        }
+        try {
+            c.close();
+        } catch (IOException ignored) {
+            // already gone
+        }
+    }
+
+    private static int newline(ByteBuffer buf) {
+        for (int i = 0; i < buf.position(); i++) if (buf.get(i) == '\n') return i;
+        return -1;
+    }
+
+    /** Sends one line, from any thread. */
+    synchronized void send(String line) {
+        SocketChannel c = channel;
+        if (c == null) return;
         byte[] bytes = (line + "\n").getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_LINE) return;
         try {
             ByteBuffer buf = ByteBuffer.wrap(bytes);
-            while (buf.hasRemaining()) channel.write(buf);
+            while (buf.hasRemaining()) c.write(buf);
         } catch (IOException e) {
             disconnect();
         }
     }
 
-    private void disconnect() {
-        if (channel != null) {
+    private synchronized void disconnect() {
+        SocketChannel c = channel;
+        if (c != null) {
             try {
-                channel.close();
+                c.close();
             } catch (IOException ignored) {
                 // already gone
             }

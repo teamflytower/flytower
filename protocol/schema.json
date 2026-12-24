@@ -472,6 +472,62 @@
         ]
       }
     },
+    "profile.start": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{8,32}$"
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 600
+          }
+        },
+        "required": [
+          "server",
+          "id",
+          "seconds"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "profile.stop": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,30}$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{8,32}$"
+          }
+        },
+        "required": [
+          "server",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "result": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
     "router.disable": {
       "params": {
         "type": "object",
@@ -2364,6 +2420,151 @@
               "ms",
               "gcMs",
               "ago"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "profile"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{8,32}$"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "recording",
+                  "saving",
+                  "done",
+                  "failed"
+                ]
+              },
+              "error": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "state"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "profileLive"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]{8,32}$"
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "samples": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ticks": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "meanMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1000000000
+                  },
+                  "maxMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1000000000
+                  },
+                  "slow": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "recentMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1000000000
+                  },
+                  "recentMaxMs": {
+                    "type": "number",
+                    "minimum": 0,
+                    "exclusiveMaximum": 1000000000
+                  }
+                },
+                "required": [
+                  "count",
+                  "meanMs",
+                  "maxMs",
+                  "slow",
+                  "recentMs",
+                  "recentMaxMs"
+                ],
+                "additionalProperties": false
+              },
+              "sources": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "maxLength": 100,
+                      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "maxLength": 20,
+                      "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+                    },
+                    "stack": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "self": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind",
+                    "stack",
+                    "self"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "type",
+              "id",
+              "seconds",
+              "samples",
+              "ticks",
+              "sources"
             ],
             "additionalProperties": false
           }

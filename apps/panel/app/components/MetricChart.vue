@@ -12,6 +12,8 @@ const props = defineProps<{
   /** A dashed reference line, such as the 50 ms tick budget. */
   target?: { value: number; label: string }
   /** What the latest value is called, e.g. "now" or "peak". */
+  /** What the left end of the axis says, in place of how long ago the first point was. */
+  since?: string
   emptyText?: string
   /** A second measure on the same scale, drawn as a plain line, like the slowest ticks. */
   extra?: { label: string; points: { at: number; value: number | null }[] }
@@ -85,6 +87,7 @@ const shownExtra = computed(() =>
 
 const when = (at: number) => formatWeekdayTime(at * 1000)
 const spanLabel = computed(() => {
+  if (props.since) return props.since
   const first = props.points[0]
   const last = props.points.at(-1)
   if (!first || !last) return ''

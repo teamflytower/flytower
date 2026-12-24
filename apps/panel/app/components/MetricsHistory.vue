@@ -4,6 +4,7 @@
  * memory, players, tick time and disk. Sampled once a minute and kept for a week.
  */
 const props = defineProps<{ server?: string }>()
+const can = useCan()
 
 interface Point {
   at: number
@@ -70,6 +71,16 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
       </div>
     </div>
     <p v-if="empty && server" class="text-sm text-muted">Nothing yet.</p>
+    <UButton
+      v-if="server && can('server.profile', server)"
+      label="Open the profiler"
+      icon="i-lucide-flame"
+      color="neutral"
+      variant="outline"
+      size="sm"
+      :to="{ path: `/servers/${server}`, query: { profiler: '' } }"
+    />
+    <ProbeNow v-if="server" :server="server" />
     <div class="grid gap-4 sm:grid-cols-2">
       <MetricChart label="CPU" :points="pick('cpu')" :format="pct" :max="100" />
       <MetricChart

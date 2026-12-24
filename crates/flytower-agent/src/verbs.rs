@@ -225,6 +225,16 @@ pub struct JournalParams {
     pub lines: i64,
 }
 
+/// A profile the panel names: `id` becomes the recording's file name.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileParams {
+    pub server: String,
+    pub id: String,
+    #[serde(default)]
+    pub seconds: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VersionParam {
@@ -285,10 +295,12 @@ pub enum Params {
     RouterDisable,
     JournalTail(JournalParams),
     ServerInstall(InstallParams),
+    ProfileStart(ProfileParams),
+    ProfileStop(ProfileParams),
 }
 
 /// Every verb, in the same order as `verbs.ts`.
-pub const VERBS: [&str; 31] = [
+pub const VERBS: [&str; 33] = [
     "ping",
     "agent.hello",
     "service.status",
@@ -320,6 +332,8 @@ pub const VERBS: [&str; 31] = [
     "router.disable",
     "journal.tail",
     "server.install",
+    "profile.start",
+    "profile.stop",
 ];
 
 fn de<T: DeserializeOwned>(value: &Value) -> Result<T, String> {
@@ -486,6 +500,23 @@ impl Params {
                 let p: JournalParams = de(params)?;
                 check((1..=500).contains(&p.lines), "lines must be from 1 to 500")?;
                 Self::JournalTail(p)
+            }
+            "profile.start" => {
+                let p: ProfileParams = de(params)?;
+                server(&p.server)?;
+                crate::probe::profile_id(&p.id)?;
+                check(
+                    p.seconds.is_some_and(|s| (10..=600).contains(&s)),
+                    "seconds must be from 10 to 600",
+                )?;
+                Self::ProfileStart(p)
+            }
+            "profile.stop" => {
+                let p: ProfileParams = de(params)?;
+                server(&p.server)?;
+                crate::probe::profile_id(&p.id)?;
+                check(p.seconds.is_none(), "profile.stop takes no seconds")?;
+                Self::ProfileStop(p)
             }
             "server.install" => {
                 let p: InstallParams = de(params)?;
@@ -800,6 +831,10 @@ pub fn check_result(verb: &str, result: &Value) -> Result<(), String> {
         "journal.tail" => check(
             de::<JournalResult>(result)?.lines.len() <= 500,
             "at most 500 lines",
+        ),
+        "profile.start" | "profile.stop" => check(
+            result.as_object().is_some_and(serde_json::Map::is_empty),
+            "an empty object",
         ),
         "server.install" => check(
             de::<InstallResult>(result)?.output.chars().count() <= 8000,
