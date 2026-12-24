@@ -36,8 +36,11 @@ export const Route = z
     hostnames: z.array(RouteHostname).min(1).max(16),
     /** The server's port on 127.0.0.1. */
     port: z.number().int().min(1).max(65535),
-    /** Stopped and starting servers get a message instead of a refused connection. */
-    state: z.enum(['running', 'starting', 'stopped']),
+    /**
+     * Stopped and starting servers get a message instead of a refused connection. A sleeping
+     * server (stopped because nobody was on, #385) is woken by a player trying to join.
+     */
+    state: z.enum(['running', 'starting', 'stopped', 'sleeping']),
     /** Send a PROXY protocol v2 header first, so the server sees players' real addresses. */
     proxyProtocol: z.boolean(),
     bans: z.array(RouteBan).max(10_000),
@@ -54,6 +57,9 @@ export const RouterMessages = z
     startingMotd: RouterText,
     startingDisconnect: RouterText,
     bannedDisconnect: RouterText,
+    /** Left out (by panels before sleeping servers), the router uses its own. */
+    sleepingMotd: RouterText.optional(),
+    sleepingDisconnect: RouterText.optional(),
   })
   .strict()
 export type RouterMessages = z.infer<typeof RouterMessages>
@@ -110,4 +116,28 @@ export const routerVerbs = {
 } as const
 
 export type RouterVerb = keyof typeof routerVerbs
+
+const WakeEvent = z
+  .object({
+    server: ServerName,
+    /** When the player tried to join, as an ISO time. */
+    at: z.string(),
+  })
+  .strict()
+
+/** The router's subscriptions, in the agent's protocol 2 shape (see `Subscribe`). */
+export const routerSubscriptions = {
+  /**
+   * Players trying to join a sleeping server, so the panel can start it. One server's wakes
+   * come at most every five seconds. The answer lists the wakes of the last two minutes, for
+   * a panel that wasn't listening when they came.
+   */
+  'wakes.follow': {
+    params: z.object({}).strict(),
+    result: z.object({ recent: z.array(WakeEvent) }),
+    event: WakeEvent,
+  },
+} as const
+
+export type RouterSubscription = keyof typeof routerSubscriptions
 export const routerVerbNames = Object.keys(routerVerbs) as RouterVerb[]

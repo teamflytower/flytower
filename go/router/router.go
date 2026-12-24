@@ -38,6 +38,8 @@ type Config struct {
 	// Backend is the address servers listen on. Default 127.0.0.1.
 	Backend netip.Addr
 	Logger  *slog.Logger
+	// Now is the clock, for tests. Default time.Now.
+	Now func() time.Time
 }
 
 func (c *Config) defaults() {
@@ -65,6 +67,9 @@ func (c *Config) defaults() {
 	if c.Logger == nil {
 		c.Logger = slog.New(slog.DiscardHandler)
 	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
 }
 
 // Router routes connections by hostname. Create it with New.
@@ -83,6 +88,8 @@ type Router struct {
 
 	listen    atomic.Pointer[string]
 	listening atomic.Bool
+
+	wakes *Wakes
 }
 
 type counter struct {
@@ -93,13 +100,19 @@ type counter struct {
 // New returns a router with an empty table.
 func New(cfg Config) *Router {
 	cfg.defaults()
-	r := &Router{cfg: cfg, since: time.Now(), perIP: map[netip.Addr]int{}, counts: map[string]*counter{}}
+	r := &Router{
+		cfg: cfg, since: cfg.Now(), perIP: map[netip.Addr]int{}, counts: map[string]*counter{},
+		wakes: newWakes(cfg.Now),
+	}
 	r.table.Store(route.Empty())
 	return r
 }
 
 // SetTable replaces the route table. Connections already forwarded carry on.
 func (r *Router) SetTable(t *route.Table) { r.table.Store(t) }
+
+// Wakes are the join attempts on sleeping servers.
+func (r *Router) Wakes() *Wakes { return r.wakes }
 
 // Table returns the current route table.
 func (r *Router) Table() *route.Table { return r.table.Load() }
@@ -275,6 +288,14 @@ func (r *Router) handle(c net.Conn, addr netip.AddrPort) {
 		return
 	case route.Starting:
 		r.answer(c, h, t.Messages.StartingMOTD, t.Messages.StartingDisconnect)
+		return
+	case route.Sleeping:
+		// Only a join wakes it: the server list asks every few seconds while it's open.
+		if h.Intent == handshake.Login {
+			log.Info("waking", "route", rt.Name)
+			r.wakes.Add(rt.Name)
+		}
+		r.answer(c, h, t.Messages.SleepingMOTD, t.Messages.SleepingDisconnect)
 		return
 	}
 

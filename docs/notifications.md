@@ -22,21 +22,22 @@ The notification channels, on System, Notifications.
 
 ## What you can hear about
 
-| Group    | Event                                               | When                                                                                                                                |
-| -------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Problems | A server crashed                                    | As it happens (Flytower follows systemd), with the cause. "Back up" follows once it's running.                                      |
-| Problems | A server kept crashing and was left stopped         | After three crashes in ten minutes. See [Crashes](crashes.md#crash-loops).                                                          |
-| Problems | A server stopped responding                         | Its console hasn't answered for five minutes. "Responding again" follows when it does.                                              |
-| Problems | A backup failed                                     | A manual or scheduled backup fails. A "working again" message follows the next good backup.                                         |
-| Problems | Copying a backup off-site failed                    | An off-site copy fails twice in a row (one blip that the retry fixes stays quiet), and when it works again.                         |
-| Problems | A scheduled restart, command or announcement failed | It failed, or was skipped because a backup or change ran for ten minutes. See [Scheduled tasks](schedules.md#when-a-task-cant-run). |
-| Problems | The disk is nearly full                             | Once at 85%, once more at 95%, and "back to normal" when it drops below 80%.                                                        |
-| Updates  | A new version of Flytower is out                    | Once per new version (nightlies only on Nightly). Flytower checks every six hours.                                                  |
-| Updates  | Updates for installed mods, plugins or datapacks    | Once per server per new set of updates, from the same check as the Content tab.                                                     |
-| Activity | A server started or stopped                         | The moment players can join, and the moment it starts shutting down, however it happened.                                           |
-| Activity | A server restarted from the panel                   | "Restarting" when you press **Restart**, then "Restarted" once players can join again.                                              |
-| Activity | A player joined or left                             | The moment it happens.                                                                                                              |
-| Activity | Unused chunks were trimmed                          | When a trim finishes, with how many chunks went and the space it freed. See [Trim unused chunks](trim.md).                          |
+| Group    | Event                                               | When                                                                                                                                                                                                                                 |
+| -------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Problems | A server crashed                                    | As it happens (Flytower follows systemd), with the cause. "Back up" follows once it's running.                                                                                                                                       |
+| Problems | A server kept crashing and was left stopped         | After three crashes in ten minutes. See [Crashes](crashes.md#crash-loops).                                                                                                                                                           |
+| Problems | A server stopped responding                         | Its console hasn't answered for five minutes. "Responding again" follows when it does.                                                                                                                                               |
+| Problems | A server is lagging, or froze                       | Its slowest ticks stay over a threshold for half a minute, or one tick takes a second or longer, with the likely cause. An all-clear follows lag. Set the thresholds under **Settings**, **Tick timing**; needs **Time every tick**. |
+| Problems | A backup failed                                     | A manual or scheduled backup fails. A "working again" message follows the next good backup.                                                                                                                                          |
+| Problems | Copying a backup off-site failed                    | An off-site copy fails twice in a row (one blip that the retry fixes stays quiet), and when it works again.                                                                                                                          |
+| Problems | A scheduled restart, command or announcement failed | It failed, or was skipped because a backup or change ran for ten minutes. See [Scheduled tasks](schedules.md#when-a-task-cant-run).                                                                                                  |
+| Problems | The disk is nearly full                             | Once at 85%, once more at 95%, and "back to normal" when it drops below 80%.                                                                                                                                                         |
+| Updates  | A new version of Flytower is out                    | Once per new version (nightlies only on Nightly). Flytower checks every six hours.                                                                                                                                                   |
+| Updates  | Updates for installed mods, plugins or datapacks    | Once per server per new set of updates, from the same check as the Content tab.                                                                                                                                                      |
+| Activity | A server started or stopped                         | The moment players can join, and the moment it starts shutting down, however it happened.                                                                                                                                            |
+| Activity | A server restarted from the panel                   | "Restarting" when you press **Restart**, then "Restarted" once players can join again.                                                                                                                                               |
+| Activity | A player joined or left                             | The moment it happens.                                                                                                                                                                                                               |
+| Activity | Unused chunks were trimmed                          | When a trim finishes, with how many chunks went and the space it freed. See [Trim unused chunks](trim.md).                                                                                                                           |
 
 New channels start with the problems and updates ticked, and the activity left off. Channels made before crash alerts and scheduled-task alerts existed get them ticked if they already had any problem ticked.
 
@@ -96,7 +97,7 @@ For anything else (Slack through a workflow, Home Assistant, your own script), F
 }
 ```
 
-`kind` is one of `backup.failed`, `offsite.failed`, `disk.full`, `update.flytower`, `update.content`, `server.started`, `server.stopped`, `server.restarted`, `player.joined`, `player.left`, `world.trimmed` or `test`. `severity` is `critical`, `warning`, `info` or `ok` ("back to normal"). `server` is `null` for machine-wide events.
+`kind` is one of `backup.failed`, `offsite.failed`, `disk.full`, `update.flytower`, `update.content`, `server.started`, `server.stopped`, `server.restarted`, `server.lagging`, `server.lag_spike`, `player.joined`, `player.left`, `world.trimmed` or `test`. `severity` is `critical`, `warning`, `info` or `ok` ("back to normal"). `server` is `null` for machine-wide events.
 
 Headers: `X-Flytower-Event` (the kind), `X-Flytower-Delivery` (the id, the same across retries) and, if you set a signing secret, `X-Flytower-Signature`.
 

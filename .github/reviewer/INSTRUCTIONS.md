@@ -42,7 +42,7 @@ Flag what a careful senior reviewer on this project would want fixed before merg
     Flytower, with the right type and area. Whether one is present is checked by CI, not
     by you.
 
-Don't flag formatting or lint (Prettier and ESLint run in CI), personal taste, or
+Don't flag formatting or lint (oxfmt and oxlint run in CI), personal taste, or
 speculative "consider" ideas with no concrete problem behind them. Fewer, solid findings
 beat many weak ones. If the pull request is fine, say so briefly and return no findings.
 

@@ -2,6 +2,7 @@
  * Works out what applying a spec would change, without changing anything. The result is
  * shown to the person first and then handed to apply unchanged.
  */
+import { sleepAfterText, sleepMinutes } from '../../shared/sleep'
 import {
   ACCEPTS,
   LOADERS,
@@ -83,6 +84,8 @@ export interface SettingsChange {
   pack?: PackRef | null
   /** Whether flytower-probe times every tick. */
   probe?: boolean
+  /** Minutes with nobody on before the server sleeps; null turns it off. */
+  sleepAfter?: number | null
   /** The whole list of scheduled tasks, in order, when it changes. */
   schedules?: TaskSpec[]
   /** The time zone schedules are read in. */
@@ -161,6 +164,8 @@ export interface PlanInput {
   loaders?: Record<LoaderId, LoaderProvider>
   /** Whether a datapack on disk changes world generation, so switching it needs a restart. */
   isWorldgen?: (path: string) => Promise<boolean>
+  /** Whether hostname routing is on, which sleeping servers need to be woken. */
+  routing?: boolean
   now?: () => Date
 }
 
@@ -206,9 +211,11 @@ export async function makePlan(input: PlanInput): Promise<Plan> {
   planBackups(input, settings, changes, problems)
   planFeatures(input, settings, changes)
   planSchedules(input, settings, changes)
+  const sleepWarnings = planSleep(input, settings, changes)
   const content = await planContent(input, changes, problems)
 
-  const { downloads, removals, renames, nextLock, warnings } = content
+  const { downloads, removals, renames, nextLock } = content
+  const warnings = [...content.warnings, ...sleepWarnings]
   const contentChanged = downloads.length > 0 || removals.length > 0
   const renamesNeedRestart = renames.some((r) => r.kind !== 'datapack') || content.worldgenSwitched
   const restart =
@@ -352,6 +359,28 @@ function planBasics(
       note: 'From the next restart',
     })
   }
+}
+
+/** Sleep when empty (#385). Returns warnings: a sleeping server needs the router to wake it. */
+function planSleep(input: PlanInput, settings: SettingsChange, changes: Change[]): string[] {
+  const { row, spec } = input
+  if (spec.sleep === undefined) return []
+  const next = spec.sleep ? sleepMinutes(spec.sleep.after) : null
+  const hostname = spec.hostname === undefined ? row.hostname : spec.hostname
+  const warnings =
+    next && (!hostname || input.routing === false)
+      ? ["Players can't wake it yet: it needs an address, with One address for every server on."]
+      : []
+  if (next === (row.sleepAfter ?? null)) return warnings
+  settings.sleepAfter = next
+  changes.push({
+    area: 'settings',
+    action: next ? (row.sleepAfter ? 'set' : 'add') : 'remove',
+    label: 'Sleep when empty',
+    from: row.sleepAfter ? `After ${sleepAfterText(row.sleepAfter)}` : 'Off',
+    to: next ? `After ${sleepAfterText(next)}` : 'Off',
+  })
+  return warnings
 }
 
 /** The backup schedule, how many are kept, and where off-site copies go. */

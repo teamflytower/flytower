@@ -208,12 +208,17 @@ pub fn probe_socket(paths: &Paths, server: &str) -> std::path::PathBuf {
     Path::new(&paths.probe).join(server).join("probe.sock")
 }
 
-/// The `PROBE` value that loads flytower-probe and points it at the server's socket. Built by
-/// the agent from its own paths and the server's checked name, never from the panel's words.
+/// How many frames the profiler (#423) keeps of each stack. Java keeps 64, which cuts the
+/// game's deep stacks short; this only costs anything while a recording runs.
+pub const STACK_DEPTH: u32 = 256;
+
+/// The `PROBE` value that loads flytower-probe and points it at the server's socket, with
+/// deeper stacks for its profiler. Built by the agent from its own paths and the server's
+/// checked name, never from the panel's words.
 #[must_use]
 pub fn probe_flag(paths: &Paths, server: &str) -> String {
     format!(
-        "-javaagent:{}={}",
+        "-javaagent:{}={} -XX:FlightRecorderOptions:stackdepth={STACK_DEPTH}",
         probe_jar(paths).display(),
         probe_socket(paths, server).display()
     )
@@ -326,11 +331,11 @@ mod tests {
         let paths = Paths::from_env();
         assert_eq!(
             probe_flag(&paths, "survival"),
-            "-javaagent:/opt/flytower/current/mods/flytower-probe.jar=/run/flytower-probe/survival/probe.sock"
+            "-javaagent:/opt/flytower/current/mods/flytower-probe.jar=/run/flytower-probe/survival/probe.sock -XX:FlightRecorderOptions:stackdepth=256"
         );
         assert!(
             env_file("/j", 1024, None, Some(&probe_flag(&paths, "survival")))
-                .ends_with("PROBE=-javaagent:/opt/flytower/current/mods/flytower-probe.jar=/run/flytower-probe/survival/probe.sock\n")
+                .ends_with("PROBE=-javaagent:/opt/flytower/current/mods/flytower-probe.jar=/run/flytower-probe/survival/probe.sock -XX:FlightRecorderOptions:stackdepth=256\n")
         );
     }
 

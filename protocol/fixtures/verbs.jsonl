@@ -176,3 +176,14 @@
 {"verb":"server.install","kind":"params","valid":false,"note":"no arguments","value":{"name":"survival","args":[]}}
 {"verb":"server.install","kind":"result","valid":true,"value":{"output":"The server installed successfully"}}
 {"verb":"server.install","kind":"result","valid":false,"note":"no output","value":{}}
+{"verb":"profile.start","kind":"params","valid":true,"value":{"server":"survival","id":"mj4k2x9qab12","seconds":60}}
+{"verb":"profile.start","kind":"params","valid":false,"note":"too short","value":{"server":"survival","id":"mj4k2x9qab12","seconds":5}}
+{"verb":"profile.start","kind":"params","valid":false,"note":"too long","value":{"server":"survival","id":"mj4k2x9qab12","seconds":601}}
+{"verb":"profile.start","kind":"params","valid":false,"note":"an id that is a path","value":{"server":"survival","id":"../../etc/x","seconds":60}}
+{"verb":"profile.start","kind":"params","valid":false,"note":"never takes a path","value":{"server":"survival","id":"mj4k2x9qab12","seconds":60,"path":"/tmp/x.jfr"}}
+{"verb":"profile.start","kind":"result","valid":true,"value":{}}
+{"verb":"profile.start","kind":"result","valid":false,"note":"unknown fields","value":{"started":true}}
+{"verb":"profile.stop","kind":"params","valid":true,"value":{"server":"survival","id":"mj4k2x9qab12"}}
+{"verb":"profile.stop","kind":"params","valid":false,"note":"capital letters","value":{"server":"survival","id":"MJ4K2X9QAB12"}}
+{"verb":"profile.stop","kind":"result","valid":true,"value":{}}
+{"verb":"profile.stop","kind":"result","valid":false,"note":"unknown fields","value":{"stopped":1}}

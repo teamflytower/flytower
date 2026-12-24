@@ -6,13 +6,16 @@ import { ON_OPEN_AFTER_MS } from '../update-checks'
 import { loadAccess } from '../auth/access'
 import { can, NO_ACCESS, type Access, type Permission } from '../../shared/permissions'
 
+/** The profiler's topics (#423), `profiles:<name>` and `probe:<name>`, next to the rest. */
+const ProfilerTopic = z.string().regex(/^(profiles|probe):[a-z][a-z0-9-]{1,30}$/)
+
 const Topic = z
   .string()
   .regex(
-    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
+    /^(job:\d+|servers|health|sleep|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
   )
 const ClientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('subscribe'), topic: Topic }),
+  z.object({ type: z.literal('subscribe'), topic: Topic.or(ProfilerTopic) }),
   z.object({ type: z.literal('unsubscribe'), topic: z.string().max(64) }),
 ])
 
@@ -44,6 +47,12 @@ function topicNeeds(topic: string): { permission: Permission; server: string } |
   if (topic.startsWith('trim:')) {
     return { permission: 'world.manage', server: topic.slice('trim:'.length) }
   }
+  if (topic.startsWith('profiles:')) {
+    return { permission: 'server.profile', server: topic.slice('profiles:'.length) }
+  }
+  if (topic.startsWith('probe:')) {
+    return { permission: 'server.view', server: topic.slice('probe:'.length) }
+  }
   return null
 }
 
@@ -65,6 +74,11 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
           .map((r) => r.name)
           .filter((name) => can(access(), 'server.view', name)),
     )
+  }
+  if (topic === 'sleep') {
+    const off = useJobs().bus.subscribe(topic, (data) => emit(visibleOnly(data, access())))
+    emit(visibleOnly(sleepView(), access()))
+    return off
   }
   if (topic === 'metrics') {
     const off = useJobs().bus.subscribe(topic, (data) => emit(visibleOnly(data, access())))
@@ -112,6 +126,23 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
     emit(useWorld().trimPreviewState(topic.slice('trim:'.length)))
     return off
   }
+  if (topic.startsWith('profiles:')) {
+    const name = topic.slice('profiles:'.length)
+    const off = useJobs().bus.subscribe(topic, emit)
+    void useProfiles()
+      .list(name)
+      .then(emit)
+      .catch(() => {})
+    return off
+  }
+  if (topic.startsWith('probe:')) {
+    const name = topic.slice('probe:'.length)
+    const found = useDb().select().from(schema.servers).where(eq(schema.servers.name, name)).get()
+    if (!found) return () => {}
+    const off = useJobs().bus.subscribe(topic, emit)
+    emit(probeView(found))
+    return off
+  }
   const off = useJobs().bus.subscribe(topic, emit)
   emit(useJobs().get(Number(topic.slice('job:'.length))))
   return off
@@ -119,7 +150,7 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
 
 /**
  * One authenticated socket per tab. The browser subscribes to topics (`job:<id>`,
- * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
+ * `servers`, `health`, `sleep`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
  * messages back.
  */
 export default defineWebSocketHandler({

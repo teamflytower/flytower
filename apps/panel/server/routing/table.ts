@@ -29,6 +29,8 @@ export function defaultMessages(brand: string): RouterMessages {
     startingMotd: `${brand}\n§eStarting up, try again in a moment`,
     startingDisconnect: 'The server is starting.\nTry again in a moment.',
     bannedDisconnect: "You can't join this server.",
+    sleepingMotd: `${brand}\n§7Sleeping, join to wake it`,
+    sleepingDisconnect: 'Waking the server up.\nTry again in about 30 seconds.',
   }
 }
 
@@ -40,6 +42,8 @@ export interface RoutedServer {
   name: string
   hostname: string | null
   port: number
+  /** Put to sleep by the panel because nobody was on (#385). */
+  asleep?: boolean
 }
 
 /** True when players reach this server through the router rather than its own port. */
@@ -53,18 +57,20 @@ export function isRouted(
 /**
  * What the router should say about a server in this systemd state. A server that's coming up
  * says so; anything we can't tell is treated as running, and the router answers "starting"
- * by itself if nothing accepts the connection.
+ * by itself if nothing accepts the connection. A stopped server the panel put to sleep is
+ * "sleeping", so a player who joins wakes it.
  */
 export function routeState(
   active: StatusMap[string] | undefined,
-): 'running' | 'starting' | 'stopped' {
+  asleep = false,
+): 'running' | 'starting' | 'stopped' | 'sleeping' {
   switch (active) {
     case 'activating':
       return 'starting'
     case 'inactive':
     case 'failed':
     case 'deactivating':
-      return 'stopped'
+      return asleep ? 'sleeping' : 'stopped'
     default:
       return 'running'
   }
@@ -93,7 +99,7 @@ export function routeTable(
         name: s.name,
         hostnames: [s.hostname.toLowerCase()],
         port: s.port,
-        state: routeState(statuses[s.name]),
+        state: routeState(statuses[s.name], s.asleep),
         proxyProtocol: extras[s.name]?.proxyProtocol ?? false,
         bans: extras[s.name]?.bans ?? [],
       })),

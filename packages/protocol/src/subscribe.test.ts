@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import type { Socket, Subprocess, UnixSocketListener } from 'bun'
 import { callAgent } from './client.ts'
 import { encode, lineSplitter } from './framing.ts'
-import { AgentStreams, type SubscriptionEnd } from './subscribe.ts'
+import { routerSubscriptions } from './router.ts'
+import { AgentStreams, Streams, type SubscriptionEnd } from './subscribe.ts'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((c) => c()))
@@ -361,5 +362,32 @@ describe.skipIf(!binary)('against the real Rust agent', () => {
     )
     await until(() => ends.length === 1)
     expect(ends[0]).toMatchObject({ reason: 'refused', code: 'not_found' })
+  })
+})
+
+describe('router subscriptions', () => {
+  it('follows wakes, checking them against routerSubscriptions', async () => {
+    const path = socketPath()
+    fakeAgent(path, (m, reply) => {
+      if (m.subscribe !== 'wakes.follow') return
+      reply({ id: m.id, ok: true, result: { recent: [{ server: 'creative', at: 'x' }] } })
+      reply({ id: m.id, event: { server: 'Not A Name', at: 'x' } })
+      reply({ id: m.id, event: { server: 'survival', at: '2026-12-23T12:00:00Z' } })
+    })
+    const streams = new Streams(routerSubscriptions, { socketPath: path })
+    cleanups.push(() => streams.close())
+    const woken: string[] = []
+    let skipped = 0
+    streams.subscribe(
+      'wakes.follow',
+      {},
+      {
+        onStart: (r) => woken.push(...r.recent.map((w) => w.server)),
+        onEvent: (e) => woken.push(e.server),
+        onSkipped: (n) => (skipped += n),
+      },
+    )
+    await until(() => woken.length === 2)
+    expect({ woken, skipped }).toEqual({ woken: ['creative', 'survival'], skipped: 1 })
   })
 })

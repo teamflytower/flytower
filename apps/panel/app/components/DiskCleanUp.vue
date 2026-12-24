@@ -72,8 +72,7 @@ async function run() {
         </UFormField>
         <p data-e2e="clean-up-frees">
           <template v-if="frees > 0">
-            This should free about <strong>{{ humanBytes(frees) }}</strong
-            >.
+            This should free about <strong>{{ humanBytes(frees) }}</strong>.
           </template>
           <template v-else>There's nothing to free right now.</template>
         </p>

@@ -16,6 +16,7 @@ export const SERVER_PERMISSIONS = [
   'backups.delete',
   'backups.schedule',
   'world.manage',
+  'server.profile',
   'files.read',
   'files.write',
   'settings.edit',
@@ -41,6 +42,7 @@ export const INSTALL_PERMISSIONS = [
   'system.network',
   'activity.all',
   'system.feedback',
+  'system.telemetry',
 ] as const
 
 export type ServerPermission = (typeof SERVER_PERMISSIONS)[number]
@@ -147,6 +149,7 @@ export const PERMISSION_AREAS: { label: string; install: boolean; permissions: P
     ],
   },
   { label: 'World', install: false, permissions: ['world.manage'] },
+  { label: 'Performance', install: false, permissions: ['server.profile'] },
   { label: 'Files', install: false, permissions: ['files.read', 'files.write'] },
   {
     label: 'Settings',
@@ -178,6 +181,7 @@ export const PERMISSION_AREAS: { label: string; install: boolean; permissions: P
       'system.ssh',
       'system.network',
       'system.feedback',
+      'system.telemetry',
     ],
   },
 ]
@@ -224,7 +228,7 @@ export type BuiltInRole = 'owner' | 'admin' | 'operator' | 'viewer'
 export const BUILT_IN_ROLES: Record<BuiltInRole, { name: string; permissions: Permission[] }> = {
   owner: { name: 'Owner', permissions: [...ALL_PERMISSIONS] },
   // Everything on their servers except bringing people in, which Admins never had, and
-  // sending reports to Flytower (#409).
+  // sending reports to Flytower (#409). Telemetry is the Owner's alone (#412).
   admin: {
     name: 'Admin',
     permissions: [
@@ -323,6 +327,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
     help: 'Backup schedule, how many to keep and off-site copies.',
   },
   'world.manage': { label: 'Manage the world', help: 'Reset, copy, pregenerate and export.' },
+  'server.profile': { label: 'Profile the server', help: 'Record where tick time goes.' },
   'files.read': { label: 'Read files', help: 'The Files tab, read only.' },
   'files.write': { label: 'Change files', help: 'Upload, edit, rename and delete.' },
   'settings.edit': {
@@ -367,5 +372,9 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'system.feedback': {
     label: 'Send reports',
     help: 'Bug reports and ideas, with diagnostics from this install.',
+  },
+  'system.telemetry': {
+    label: 'Manage telemetry',
+    help: 'Usage statistics and error reports sent to Flytower.',
   },
 }

@@ -8,8 +8,8 @@
     "bun": ">=1.4"
   },
   "scripts": {
-    "lint": "eslint . && prettier --check .",
-    "format": "prettier --write .",
+    "lint": "oxlint && oxfmt --check",
+    "format": "oxfmt",
     "typecheck": "bun run --filter '*' typecheck && tsc -p tsconfig.scripts.json",
     "test": "bun test",
     "build": "bun run --filter '*' --filter '!@flytower/site' build",
@@ -20,13 +20,10 @@
     "docs:screens": "bun scripts/docs-screens.ts"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "@types/bun": "^1.4.4",
-    "eslint": "^10.14.0",
-    "globals": "^17.14.0",
-    "prettier": "^3.9.10",
-    "typescript": "6.0.3",
-    "typescript-eslint": "^8.72.1"
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "typescript": "6.0.3"
   },
   "workspaces": [
     "apps/*",

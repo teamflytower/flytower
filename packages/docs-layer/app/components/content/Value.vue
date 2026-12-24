@@ -16,9 +16,7 @@ const live = computed(() => (known.value && read ? read(props.of) : null))
 
 <template>
   <code v-if="live" class="doc-value" :data-doc-value="of">{{ live }}</code>
-  <span v-else :data-doc-value="of"
-    ><slot>{{ known?.fallback ?? of }}</slot></span
-  >
+  <span v-else :data-doc-value="of"><slot>{{ known?.fallback ?? of }}</slot></span>
 </template>
 
 <style scoped>

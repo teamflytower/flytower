@@ -11,14 +11,20 @@ interface Seen {
 }
 
 // Players to choose from: everyone who has played here, and everyone on the whitelist.
-const { data: seen } = useFetch(() => `/api/servers/${server.value?.name}/stats/players`, {
-  immediate: !!server.value,
-  default: () => ({ players: [] as Seen[] }),
-})
-const { data: lists } = useFetch(() => `/api/servers/${server.value?.name}/players`, {
-  immediate: !!server.value,
-  default: () => ({ whitelist: [] as Seen[] }),
-})
+const { data: seen } = useFetch<{ players: Seen[] }>(
+  () => `/api/servers/${server.value?.name}/stats/players`,
+  {
+    immediate: !!server.value,
+    default: () => ({ players: [] as Seen[] }),
+  },
+)
+const { data: lists } = useFetch<{ whitelist: Seen[] }>(
+  () => `/api/servers/${server.value?.name}/players`,
+  {
+    immediate: !!server.value,
+    default: () => ({ whitelist: [] as Seen[] }),
+  },
+)
 
 const leftOut = computed(() => server.value?.stats.leaveOut ?? [])
 const choices = computed(() => {

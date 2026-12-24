@@ -49,6 +49,7 @@ onMounted(() => {
       v-else
       heading="Create your passkey"
       finish-label="Finish setup"
+      :offer-telemetry="state?.telemetry"
       @done="navigateTo('/')"
     />
   </UCard>

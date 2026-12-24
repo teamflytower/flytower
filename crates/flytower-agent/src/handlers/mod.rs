@@ -120,6 +120,10 @@ pub fn handle(params: &Params, ctx: &Context) -> Result<Value, AgentError> {
         Params::RouterEnable(p) => router::enable(p.port, ctx),
         Params::RouterDisable => router::disable(ctx),
         Params::JournalTail(p) => journal::tail(p.lines, ctx),
+        Params::ProfileStart(p) => {
+            crate::probe::profile(&p.server, &p.id, p.seconds.unwrap_or_default())
+        }
+        Params::ProfileStop(p) => crate::probe::profile(&p.server, &p.id, 0),
     }
 }
 

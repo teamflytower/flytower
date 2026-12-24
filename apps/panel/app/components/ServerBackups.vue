@@ -252,8 +252,7 @@ function menu(b: BackupRow) {
 
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-muted">
-        {{ count }}<template v-if="total"> · {{ size(total) }}</template
-        >. Logs aren't included.
+        {{ count }}<template v-if="total"> · {{ size(total) }}</template>. Logs aren't included.
       </p>
       <UButton
         label="Back up now"
@@ -388,8 +387,7 @@ function menu(b: BackupRow) {
         <div v-if="restoring" class="space-y-3 text-sm">
           <p>
             {{ server?.displayName }} goes back to how it was on
-            <strong>{{ when(restoring.createdAt) }}</strong
-            >.
+            <strong>{{ when(restoring.createdAt) }}</strong>.
           </p>
           <ul class="list-disc space-y-1 pl-5 text-muted">
             <li>The server stops first, so anyone playing is disconnected.</li>

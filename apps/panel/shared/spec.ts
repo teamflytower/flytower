@@ -5,6 +5,7 @@
  */
 import { LOADER_IDS } from '@flytower/providers/loaders'
 import { z } from 'zod'
+import { SleepSettings } from './sleep'
 import { Schedules, toItem, toTask } from './schedules'
 import { PublicPage, compactPublicPage } from './public-page'
 import { StatsSettings, isDefaultStats } from './stats-settings'
@@ -368,6 +369,11 @@ export const ServerSpec = z
       .describe(
         'Time every tick with flytower-probe (Minecraft 26.1 and later). On unless set to false; left out, it stays.',
       ),
+    sleep: SleepSettings.nullable()
+      .optional()
+      .describe(
+        'Stop when nobody is on, and start again when a player joins. Needs an address and hostname routing. null for off; left out, it stays.',
+      ),
     public: PublicPage.optional().describe(
       'The public status page. Left out, the current settings stay.',
     ),
@@ -418,6 +424,7 @@ export function compactSpec(spec: ServerSpec): ServerSpecInput {
   if (spec.pack) out.pack = spec.pack
   if (spec.recovery?.restartWhenUnresponsive) out.recovery = { restartWhenUnresponsive: true }
   if (spec.probe === false) out.probe = false
+  if (spec.sleep) out.sleep = { after: spec.sleep.after }
   if (spec.timezone && spec.timezone !== 'UTC') out.timezone = spec.timezone
   if (spec.schedules?.length) out.schedules = spec.schedules.map((s) => toItem(toTask(s)))
   const publicPage = spec.public && compactPublicPage(spec.public)

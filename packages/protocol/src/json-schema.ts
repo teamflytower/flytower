@@ -18,7 +18,7 @@ import {
   Response,
   Subscribe,
 } from './envelope.ts'
-import { routerVerbNames, routerVerbs } from './router.ts'
+import { routerSubscriptions, routerVerbNames, routerVerbs } from './router.ts'
 import { subscriptionNames, subscriptions, verbNames, verbs } from './verbs.ts'
 
 const toSchema = (schema: z.ZodType) => {
@@ -69,6 +69,19 @@ export function protocolJsonSchema() {
           },
         ]
       }),
+    ),
+    /** The hostname router's subscriptions. */
+    routerSubscriptions: Object.fromEntries(
+      Object.entries(routerSubscriptions)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([s, spec]) => [
+          s,
+          {
+            params: toSchema(spec.params),
+            result: toSchema(spec.result),
+            event: toSchema(spec.event),
+          },
+        ]),
     ),
   }
 }

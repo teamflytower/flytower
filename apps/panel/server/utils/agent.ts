@@ -13,7 +13,21 @@ export function agent<V extends Verb>(
   opts: Omit<CallOptions, 'socketPath'> = {},
 ): Promise<Result<V>> {
   const { agentSocket } = useRuntimeConfig()
-  const call = callAgent(verb, params, { socketPath: agentSocket, ...opts })
+  const call = callAgent(verb, params, { socketPath: agentSocket, ...opts }).catch(
+    (err: unknown) => {
+      // The agent's own failures (not refusals or a failed operation) count as its errors (#412).
+      if (err instanceof AgentError && err.code === 'internal') {
+        useTelemetry().record({
+          source: 'agent',
+          type: 'internal',
+          message: err.message || 'internal error',
+          stack: '',
+          route: verb,
+        })
+      }
+      throw err
+    },
+  )
   if (!SERVICE_ACTIONS.includes(verb)) return call
   const done = useCrashes().expect((params as { server: string }).server)
   return call.finally(done)

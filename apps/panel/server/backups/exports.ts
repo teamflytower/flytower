@@ -36,7 +36,7 @@ export function worldFolderName(displayName: string, fallback: string) {
   const clean = displayName
     .normalize('NFKC')
     .replace(/\s+/g, ' ')
-    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, '')
     .trim()
     .replace(/^\.+/, '')
@@ -47,7 +47,7 @@ export function worldFolderName(displayName: string, fallback: string) {
 /** A past world's name, tidied; refuses an empty or overlong one. */
 export function cleanName(name: string) {
   const clean = name
-    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+    // oxlint-disable-next-line no-control-regex -- stripping control characters is the point
     .replace(/[\x00-\x1f\x7f]/g, '')
     .replace(/\s+/g, ' ')
     .trim()

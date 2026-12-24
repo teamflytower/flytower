@@ -193,8 +193,7 @@ async function trim() {
       <UIcon name="i-lucide-calendar-clock" class="size-4 shrink-0" />
       <span>
         Trimmed on a schedule: {{ scheduledTrims.map((t) => describeCron(t.cron)).join(', ')
-        }}<template v-if="nextTrim">, next {{ when(nextTrim) }}</template
-        >.
+        }}<template v-if="nextTrim">, next {{ when(nextTrim) }}</template>.
       </span>
       <ULink :to="schedulesLink" class="text-primary">Change</ULink>
     </p>
@@ -257,8 +256,7 @@ async function trim() {
               <template v-if="totals.removed > 0">
                 Trimming would remove
                 <strong>{{ plural(totals.removed, 'chunk', 'chunks') }}</strong> of
-                {{ count(totals.chunks) }} and free <strong>{{ humanBytes(totals.saved) }}</strong
-                >.
+                {{ count(totals.chunks) }} and free <strong>{{ humanBytes(totals.saved) }}</strong>.
               </template>
               <template v-else> Nothing to trim: every chunk is kept by the rules below. </template>
             </p>

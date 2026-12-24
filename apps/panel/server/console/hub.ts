@@ -2,7 +2,8 @@ import { Rcon, RconError, stripFormatting } from '@flytower/rcon'
 import { LogStreams, localSource } from '../logs/streams'
 
 export type ConsoleMessage =
-  { type: 'snapshot'; lines: string[] } | { type: 'lines'; lines: string[] }
+  | { type: 'snapshot'; lines: string[] }
+  | { type: 'lines'; lines: string[] }
 
 export interface RconTarget {
   port: number
