@@ -34,11 +34,11 @@ const BY_FLYTOWER = [
   'server.crashed',
   'server.crash_loop',
   'server.unresponsive',
-  'server.slept',
-  'server.woke',
   'schedule.run',
   'server.java_switched',
   'connect.unlinked_elsewhere',
+  'server.slept',
+  'server.woke',
 ]
 
 /**
