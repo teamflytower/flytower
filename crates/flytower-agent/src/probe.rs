@@ -101,6 +101,12 @@ pub enum Message {
         gc_ms: f64,
         /// How long ago it ended, in milliseconds.
         ago: u64,
+        /// The world whose own tick took longest within it, if any ticked.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        world: Option<String>,
+        /// How long that world's tick took.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        world_ms: Option<f64>,
     },
 }
 
@@ -149,7 +155,18 @@ impl Message {
                     && worlds.iter().all(|w| short(&w.name, 100) && w.m1.ok())
                     && number(gc.pause_ms)
             }
-            Self::Spike { ms, gc_ms, .. } => number(*ms) && number(*gc_ms),
+            Self::Spike {
+                ms,
+                gc_ms,
+                world,
+                world_ms,
+                ..
+            } => {
+                number(*ms)
+                    && number(*gc_ms)
+                    && world.as_deref().is_none_or(|w| short(w, 100))
+                    && world_ms.is_none_or(number)
+            }
         }
     }
 }
@@ -359,6 +376,13 @@ mod tests {
         assert_eq!(event["worlds"][0]["name"], "minecraft:overworld");
         let spike = check(r#"{"type":"spike","ms":250,"gcMs":200,"ago":4950}"#).unwrap();
         assert_eq!(spike["gcMs"], 200.0);
+        assert!(spike.get("world").is_none());
+        let spike = check(
+            r#"{"type":"spike","ms":900,"gcMs":0,"ago":10,"world":"minecraft:the_nether","worldMs":850}"#,
+        )
+        .unwrap();
+        assert_eq!(spike["world"], "minecraft:the_nether");
+        assert_eq!(spike["worldMs"], 850.0);
     }
 
     #[test]
@@ -369,6 +393,8 @@ mod tests {
             r#"{"type":"hello"}"#.into(),
             r#"{"type":"spike","ms":-1,"gcMs":0,"ago":0}"#.into(),
             r#"{"type":"spike","ms":1,"gcMs":0,"ago":0,"extra":1}"#.into(),
+            r#"{"type":"spike","ms":1,"gcMs":0,"ago":0,"world":"a\nb","worldMs":1}"#.into(),
+            r#"{"type":"spike","ms":1,"gcMs":0,"ago":0,"world":"w","worldMs":-1}"#.into(),
             summary(&format!(r#"[{{"name":"{}","1m":{W}}}]"#, "x".repeat(101))),
             summary(&format!(r#"[{{"name":"a\nb","1m":{W}}}]"#)),
             summary(&format!(

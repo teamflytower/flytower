@@ -42,6 +42,9 @@ export const QUIET_MS: Partial<Record<EventKind, number>> = {
   'server.crashed': 10 * 60_000,
   'server.crash_loop': 30 * 60_000,
   'server.unresponsive': 30 * 60_000,
+  // Quiet only while it's still lagging: once smooth again, the next bout is sent.
+  'server.lagging': 30 * 60_000,
+  'server.lag_spike': 30 * 60_000,
   'schedule.failed': 30 * 60_000,
 }
 

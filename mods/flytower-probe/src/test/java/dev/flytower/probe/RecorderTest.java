@@ -64,4 +64,25 @@ class RecorderTest {
         assertEquals(1, r.takeSpikes(now).size());
         assertEquals(0, r.takeSpikes(now).size());
     }
+
+    @Test
+    void aSpikeNamesItsSlowestWorld() {
+        AtomicLong clock = new AtomicLong(0);
+        Recorder r = new Recorder(clock::get, 100 * MS);
+        Object overworld = new Object();
+        Object nether = new Object();
+        r.worldTick(overworld, 30 * MS);
+        r.worldTick(nether, 90 * MS);
+        clock.addAndGet(150 * MS);
+        r.serverTick(150 * MS);
+        r.worldTick(overworld, 1 * MS);
+        clock.addAndGet(120 * MS);
+        r.serverTick(120 * MS); // a slow tick outside any world
+        var spikes = r.takeSpikes(clock.get());
+        assertEquals(2, spikes.size());
+        assertEquals(nether, spikes.get(0).world());
+        assertEquals(90 * MS, spikes.get(0).worldLength());
+        assertEquals(overworld, spikes.get(1).world(), "only this tick's worlds count");
+        assertEquals(1 * MS, spikes.get(1).worldLength());
+    }
 }

@@ -47,6 +47,16 @@ export const EVENT_KINDS = {
     label: 'A server stopped responding',
     perServer: true,
   },
+  'server.lagging': {
+    group: 'problems',
+    label: 'A server is lagging (and when it is smooth again)',
+    perServer: true,
+  },
+  'server.lag_spike': {
+    group: 'problems',
+    label: 'A server froze for a moment',
+    perServer: true,
+  },
   'schedule.failed': {
     group: 'problems',
     label: 'A scheduled restart, command or announcement failed',
