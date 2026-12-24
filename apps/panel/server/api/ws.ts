@@ -6,13 +6,16 @@ import { ON_OPEN_AFTER_MS } from '../update-checks'
 import { loadAccess } from '../auth/access'
 import { can, NO_ACCESS, type Access, type Permission } from '../../shared/permissions'
 
+/** The profiler's topics (#423), `profiles:<name>` and `probe:<name>`, next to the rest. */
+const ProfilerTopic = z.string().regex(/^(profiles|probe):[a-z][a-z0-9-]{1,30}$/)
+
 const Topic = z
   .string()
   .regex(
-    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim|profiles|probe):[a-z][a-z0-9-]{1,30})$/,
+    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
   )
 const ClientMessage = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('subscribe'), topic: Topic }),
+  z.object({ type: z.literal('subscribe'), topic: Topic.or(ProfilerTopic) }),
   z.object({ type: z.literal('unsubscribe'), topic: z.string().max(64) }),
 ])
 
@@ -142,7 +145,7 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
 
 /**
  * One authenticated socket per tab. The browser subscribes to topics (`job:<id>`,
- * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`, `profiles:<name>`, `probe:<name>`) and gets `{ topic, data }`
+ * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
  * messages back.
  */
 export default defineWebSocketHandler({

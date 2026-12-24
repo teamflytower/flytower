@@ -94,7 +94,7 @@ describe('flytower-probe', () => {
       return { close() {} }
     })
     const reports: string[] = []
-    probes.onReport((server) => reports.push(server))
+    probes.onUpdate((server) => reports.push(server))
     probes.watch(['survival'])
     await Promise.resolve()
     send(summary)

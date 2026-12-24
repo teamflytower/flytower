@@ -44,7 +44,19 @@ const status = computed(() => {
 
 <template>
   <section v-if="server" class="rounded-lg border border-default p-5">
-    <h2 class="font-display text-lg tracking-wide uppercase">Tick timing</h2>
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="font-display text-lg tracking-wide uppercase">Tick timing</h2>
+      <UButton
+        v-if="server.probe && can('server.profile', server.name)"
+        label="Open the profiler"
+        icon="i-lucide-flame"
+        color="neutral"
+        variant="outline"
+        size="sm"
+        :to="{ query: { profiler: '' } }"
+        data-e2e="open-profiler"
+      />
+    </div>
     <p class="mt-1 text-sm text-muted">Times every tick, not one a minute.</p>
     <USwitch
       class="mt-4"
@@ -57,16 +69,5 @@ const status = computed(() => {
       @update:model-value="(v: boolean) => set(v)"
     />
     <p v-if="status" class="mt-3 text-sm text-muted" data-e2e="tick-probe-status">{{ status }}</p>
-    <UButton
-      v-if="server.probe && can('server.profile', server.name)"
-      class="mt-3"
-      label="Open the profiler"
-      icon="i-lucide-flame"
-      color="neutral"
-      variant="outline"
-      size="sm"
-      :to="{ query: { profiler: '' } }"
-      data-e2e="open-profiler"
-    />
   </section>
 </template>

@@ -22,7 +22,7 @@ export function useProbes(): ProbeWatcher {
     // Once only: this is called on every metrics sample.
     watcher.onProfile((server, event) => useProfiles().take(server, event))
     // For the performance page's live figures.
-    watcher.onReport((server) => {
+    watcher.onUpdate((server) => {
       const found = useDb()
         .select()
         .from(schema.servers)

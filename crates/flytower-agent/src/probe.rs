@@ -207,6 +207,10 @@ fn number(v: f64) -> bool {
 impl Message {
     fn ok(&self) -> bool {
         match self {
+            Self::ProfileLive(live) => live.ok(),
+            Self::Profile { id, error, .. } => {
+                profile_id(id).is_ok() && error.as_deref().is_none_or(|e| short(e, 200))
+            }
             Self::Summary(summary) => {
                 let Summary {
                     probe,
@@ -227,10 +231,6 @@ impl Message {
                     && number(gc.pause_ms)
             }
             Self::Spike { ms, gc_ms, .. } => number(*ms) && number(*gc_ms),
-            Self::ProfileLive(live) => live.ok(),
-            Self::Profile { id, error, .. } => {
-                profile_id(id).is_ok() && error.as_deref().is_none_or(|e| short(e, 200))
-            }
         }
     }
 }
@@ -515,6 +515,27 @@ mod tests {
     }
 
     #[test]
+    fn refuses_anything_else() {
+        for bad in [
+            String::new(),
+            "not json".into(),
+            r#"{"type":"hello"}"#.into(),
+            r#"{"type":"spike","ms":-1,"gcMs":0,"ago":0}"#.into(),
+            r#"{"type":"spike","ms":1,"gcMs":0,"ago":0,"extra":1}"#.into(),
+            summary(&format!(r#"[{{"name":"{}","1m":{W}}}]"#, "x".repeat(101))),
+            summary(&format!(r#"[{{"name":"a\nb","1m":{W}}}]"#)),
+            summary(&format!(
+                "[{}]",
+                vec![format!(r#"{{"name":"w","1m":{W}}}"#); 65].join(",")
+            )),
+            summary("[]").replace(r#""tps":20"#, r#""tps":1e300"#),
+            format!("{}{}", summary("[]"), " ".repeat(MAX_LINE)),
+        ] {
+            assert!(check(&bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
     fn passes_on_the_profilers_steps() {
         let done = check(r#"{"type":"profile","id":"abc12345","state":"done"}"#).unwrap();
         assert_eq!(done["state"], "done");
@@ -554,27 +575,6 @@ mod tests {
 b","kind":"mod","stack":1,"self":1}"#,
             ),
             report(&[r#"{"name":"x","kind":"mod","stack":1,"self":1}"#; 11].join(",")),
-        ] {
-            assert!(check(&bad).is_none(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn refuses_anything_else() {
-        for bad in [
-            String::new(),
-            "not json".into(),
-            r#"{"type":"hello"}"#.into(),
-            r#"{"type":"spike","ms":-1,"gcMs":0,"ago":0}"#.into(),
-            r#"{"type":"spike","ms":1,"gcMs":0,"ago":0,"extra":1}"#.into(),
-            summary(&format!(r#"[{{"name":"{}","1m":{W}}}]"#, "x".repeat(101))),
-            summary(&format!(r#"[{{"name":"a\nb","1m":{W}}}]"#)),
-            summary(&format!(
-                "[{}]",
-                vec![format!(r#"{{"name":"w","1m":{W}}}"#); 65].join(",")
-            )),
-            summary("[]").replace(r#""tps":20"#, r#""tps":1e300"#),
-            format!("{}{}", summary("[]"), " ".repeat(MAX_LINE)),
         ] {
             assert!(check(&bad).is_none(), "{bad}");
         }

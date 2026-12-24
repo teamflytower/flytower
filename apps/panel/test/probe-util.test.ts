@@ -23,7 +23,7 @@ test('hands each profile step on once, however often the watcher is asked for', 
   const watcher = probe.useProbes()
   expect(probe.useProbes()).toBe(watcher)
   probe.useProbes()
-  const take = (watcher as unknown as { take: (server: string, event: unknown) => void }).take
+  const take = (watcher as unknown as { heard: (server: string, event: unknown) => void }).heard
   take.call(watcher, 'survival', { type: 'profile', id: 'abc12345', state: 'done' })
   expect(taken).toEqual(['abc12345'])
 })
