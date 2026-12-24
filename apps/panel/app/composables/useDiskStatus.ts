@@ -3,7 +3,7 @@
  * the backup dialog, so they all show the same figures from one request.
  */
 export function useDiskStatus() {
-  return useFetch('/api/system/disk', { key: 'disk-status', dedupe: 'defer' })
+  return useFetch<DiskStatus>('/api/system/disk', { key: 'disk-status', dedupe: 'defer' })
 }
 
 /** Space the way people read it, from megabytes: 812 MB, 12.4 GB. */

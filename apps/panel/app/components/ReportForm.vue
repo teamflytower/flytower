@@ -35,7 +35,10 @@ const heading = computed(() =>
     : 'Report a problem or an idea for Flytower',
 )
 
-const { data: health } = useFetch('/api/health', { key: 'palette-health', server: false })
+const { data: health } = useFetch<PanelHealth>('/api/health', {
+  key: 'palette-health',
+  server: false,
+})
 const version = computed(() => health.value?.version ?? 'unknown')
 
 const kind = ref<FeedbackKind>('bug')
