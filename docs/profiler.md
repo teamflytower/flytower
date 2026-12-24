@@ -2,6 +2,7 @@
 description: "Flytower's built-in profiler: record a Minecraft server for a while, then see where its tick time goes as a flame graph and by mod, without spark or uploading anything."
 section: Running servers
 order: 15.5
+since: '2026.12.4'
 ---
 
 # Profiler

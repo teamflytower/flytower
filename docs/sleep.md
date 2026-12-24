@@ -9,8 +9,6 @@ since: '2026.12.4'
 
 A server with sleep on stops once nobody has been on it for a while, and starts again when a player tries to join. A machine can then hold more servers than it could run at once, as long as they're rarely all busy.
 
-This is an experiment for now: try its test build from [Experiments](updating.md#experiments-and-nightly).
-
 ## What it needs
 
 Sleep works through Flytower's hostname router, which answers for the server while it's stopped:
