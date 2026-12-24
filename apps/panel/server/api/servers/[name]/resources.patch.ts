@@ -97,6 +97,7 @@ export default defineEventHandler(async (event) => {
   if (port !== undefined || hostname !== undefined) {
     try {
       await useRouting().serverChanged(name)
+      if (hostname !== undefined) useSleeper().changed(name)
     } catch (err) {
       throw createError({ statusCode: 502, statusMessage: (err as Error).message })
     }

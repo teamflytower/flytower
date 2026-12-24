@@ -12,6 +12,8 @@ const {
 } = await useFetch<Server[]>('/api/servers', { default: () => [] })
 const live = useLiveStatuses()
 const statusOf = (s: Server) => live.value[s.name] ?? s.status
+const liveSleep = useLiveSleep()
+const asleepOf = (s: Server) => (liveSleep.value ? !!liveSleep.value[s.name] : s.asleep)
 const liveHealth = useLiveHealth()
 const healthOf = (s: Server) => liveHealth.value[s.name] ?? s.health
 const updates = useLiveUpdates()
@@ -174,7 +176,11 @@ function closeCharts() {
                     data-e2e="update-badge"
                   />
                 </UTooltip>
-                <StatusBadge :status="statusOf(s)" :condition="healthOf(s).condition" />
+                <StatusBadge
+                  :status="statusOf(s)"
+                  :condition="healthOf(s).condition"
+                  :asleep="asleepOf(s)"
+                />
                 <ActionMenuButton :items="actionsFor(s)" :label="s.displayName" />
               </div>
             </div>

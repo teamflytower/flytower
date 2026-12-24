@@ -142,8 +142,11 @@ export interface PublicStatus {
   icon: string | null
   /** The address players join with. */
   address: string
-  /** online: players can join; starting: on its way up; offline: stopped or crashed. */
-  state: 'online' | 'starting' | 'offline'
+  /**
+   * online: players can join; starting: on its way up; sleeping: stopped with nobody on, and
+   * joining wakes it; offline: stopped or crashed.
+   */
+  state: 'online' | 'starting' | 'sleeping' | 'offline'
   /** null when the page doesn't show players. */
   players: {
     count: number

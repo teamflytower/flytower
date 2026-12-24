@@ -455,6 +455,39 @@ describe('plan', () => {
     expect((await service.plan('survival', spec())).changes).toEqual([])
   })
 
+  it('turns sleep on and off without a restart, and warns when nobody could wake it', async () => {
+    const { service, spec, db } = setup()
+    const plan = await service.plan('survival', spec({ sleep: { after: '15m' } }))
+    expect(plan.changes).toEqual([
+      { area: 'settings', action: 'add', label: 'Sleep when empty', from: 'Off', to: 'After 15m' },
+    ])
+    expect(plan.restart).toBe(false)
+    // No address, so the router can't wake it.
+    expect(plan.warnings).toEqual([
+      "Players can't wake it yet: it needs an address, with One address for every server on.",
+    ])
+    await (
+      await service.apply('survival', plan.id)
+    ).done
+    expect(
+      db.select().from(schema.servers).where(eq(schema.servers.name, 'survival')).get(),
+    ).toMatchObject({ sleepAfter: 15 })
+    expect((await service.currentSpec('survival')).sleep).toEqual({ after: '15m' })
+    expect((await service.plan('survival', spec())).changes).toEqual([])
+    expect((await service.plan('survival', spec({ sleep: { after: '1h' } }))).changes).toEqual([
+      {
+        area: 'settings',
+        action: 'set',
+        label: 'Sleep when empty',
+        from: 'After 15m',
+        to: 'After 1h',
+      },
+    ])
+    expect((await service.plan('survival', spec({ sleep: null }))).changes).toMatchObject([
+      { action: 'remove', to: 'Off' },
+    ])
+  })
+
   it('changes player stats settings and says what was there before', async () => {
     const { service, spec, db, statsChanges } = setup()
     const leaveOut = [{ uuid: '069a79f4-44e9-4726-a5be-fca90e38aaf5', name: 'Steve' }]

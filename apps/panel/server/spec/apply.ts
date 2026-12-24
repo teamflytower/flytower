@@ -83,6 +83,10 @@ export interface SpecDeps {
     tasks(name: string): TaskSpec[]
     replace(name: string, tasks: TaskSpec[], timezone?: string): void
   }
+  /** Whether hostname routing is on, for the sleep warning. */
+  routing?: () => boolean
+  /** Called after a server's sleep setting or address changed (#385). */
+  sleepChanged?: (name: string) => void
   /** Off-site storage, for specs that name it. */
   offsiteTargets?: () => { id: number; name: string }[]
   /** Called after a server's off-site storage changes, to copy its existing backups. */
@@ -318,6 +322,7 @@ export class SpecService {
       hangar: this.deps.hangar,
       loaders: this.deps.loaders,
       offsiteTargets: this.deps.offsiteTargets?.(),
+      routing: this.deps.routing?.(),
       tasks: this.deps.tasks?.tasks(name),
       memoryProblem: (memoryMb) => {
         const { jobs } = this.deps
@@ -652,6 +657,9 @@ export class SpecService {
           : {}),
         ...(s.pack !== undefined ? { pack: s.pack } : {}),
         ...(s.probe !== undefined ? { probe: s.probe } : {}),
+        ...(s.sleepAfter !== undefined
+          ? { sleepAfter: s.sleepAfter, ...(s.sleepAfter === null ? { asleepSince: null } : {}) }
+          : {}),
         ...(s.publicPage ? { publicPage: s.publicPage } : {}),
         ...(s.stats ? { stats: s.stats } : {}),
         ...(s.map ? { map: s.map } : {}),
@@ -674,5 +682,6 @@ export class SpecService {
     }
     if (s.offsiteTarget) this.deps.offsiteChanged?.(name)
     if (s.hostname !== undefined || s.port !== undefined) await this.deps.addressChanged?.(name)
+    if (s.sleepAfter !== undefined || s.hostname !== undefined) this.deps.sleepChanged?.(name)
   }
 }

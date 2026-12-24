@@ -6,7 +6,7 @@
  *   bun /src/tests/e2e/router.ts
  */
 import type { RouteTable } from '../../packages/protocol/src/index.ts'
-import { callAgent, callRouter } from '../../packages/protocol/src/client.ts'
+import { callAgent, callRouter, subscribeRouter } from '../../packages/protocol/src/client.ts'
 
 const PORT = 25599
 const agent = { socketPath: '/run/flytower/agent.sock', timeoutMs: 60_000 }
@@ -65,6 +65,31 @@ async function motd(hostname: string): Promise<string> {
   const all = Buffer.from(got).toString('utf8')
   const json = all.slice(all.indexOf('{'))
   return (JSON.parse(json) as { description: { text: string } }).description.text
+}
+
+/** Tries to join `hostname` as a player, and returns what the router says on disconnecting. */
+async function join(hostname: string): Promise<string> {
+  const handshake = packet([0x00, ...varint(775), ...text(hostname), PORT >> 8, PORT & 0xff, 2])
+  const login = packet([0x00, ...text('Steve'), ...new Array<number>(16).fill(0)])
+  let got = new Uint8Array(0)
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('no answer from the router')), 5000)
+    void Bun.connect({
+      hostname: '127.0.0.1',
+      port: PORT,
+      socket: {
+        open: (s) => void s.write(new Uint8Array([...handshake, ...login])),
+        data: (_s, d) => void (got = new Uint8Array([...got, ...d])),
+        close: () => {
+          clearTimeout(timer)
+          resolve()
+        },
+        error: (_s, e) => reject(e),
+      },
+    }).catch(reject)
+  })
+  const all = Buffer.from(got).toString('utf8')
+  return (JSON.parse(all.slice(all.indexOf('{'))) as { text: string }).text
 }
 
 async function retry<T>(what: string, f: () => Promise<T>): Promise<T> {
@@ -132,6 +157,32 @@ expectEqual(
 
 const status = await callRouter('routes.status', {}, router)
 expectEqual(status.routes[0]?.name, 'survival', 'routes.status lists the route')
+
+// A sleeping server (#385): the server list says so, and a join is passed on as a wake.
+await callRouter(
+  'routes.set',
+  { ...table, routes: [{ ...table.routes[0]!, state: 'sleeping' }] },
+  router,
+)
+expectEqual(await motd('survival.example.com'), 'Sleeping, join to wake it', 'a sleeping server')
+const woken: string[] = []
+const wakes = subscribeRouter(
+  'wakes.follow',
+  {},
+  { onEvent: (w) => void woken.push(w.server) },
+  { socketPath: router.socketPath },
+)
+await Bun.sleep(500)
+expectEqual(
+  await join('survival.example.com'),
+  'Waking the server up.\nTry again in about 30 seconds.',
+  'joining a sleeping server',
+)
+await retry('the wake', async () => {
+  if (!woken.length) throw new Error('none yet')
+})
+expectEqual(woken.join(), 'survival', 'the join woke it')
+wakes.close()
 
 await callAgent('router.disable', {}, agent)
 const active = Bun.spawnSync(['systemctl', 'is-active', 'flytower-router']).stdout.toString().trim()

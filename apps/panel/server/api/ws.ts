@@ -9,7 +9,7 @@ import { can, NO_ACCESS, type Access, type Permission } from '../../shared/permi
 const Topic = z
   .string()
   .regex(
-    /^(job:\d+|servers|health|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
+    /^(job:\d+|servers|health|sleep|metrics|updates|branding|(console|schedules|map|trim):[a-z][a-z0-9-]{1,30})$/,
   )
 const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), topic: Topic }),
@@ -66,6 +66,11 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
           .filter((name) => can(access(), 'server.view', name)),
     )
   }
+  if (topic === 'sleep') {
+    const off = useJobs().bus.subscribe(topic, (data) => emit(visibleOnly(data, access())))
+    emit(visibleOnly(sleepView(), access()))
+    return off
+  }
   if (topic === 'metrics') {
     const off = useJobs().bus.subscribe(topic, (data) => emit(visibleOnly(data, access())))
     emit(visibleOnly(liveMetrics(), access()))
@@ -119,7 +124,7 @@ function attach(topic: string, emit: (data: unknown) => void, access: () => Acce
 
 /**
  * One authenticated socket per tab. The browser subscribes to topics (`job:<id>`,
- * `servers`, `health`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
+ * `servers`, `health`, `sleep`, `metrics`, `updates`, `branding`, `console:<name>`, `schedules:<name>`, `map:<name>`, `trim:<name>`) and gets `{ topic, data }`
  * messages back.
  */
 export default defineWebSocketHandler({

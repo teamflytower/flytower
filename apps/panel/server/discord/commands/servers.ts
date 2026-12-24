@@ -51,6 +51,7 @@ export function serverChoices(servers: ServerEntry[], typed: string): Choice[] {
 const STATE = {
   online: { label: 'Online', colour: COLOURS.ok },
   starting: { label: 'Starting', colour: COLOURS.warning },
+  sleeping: { label: 'Sleeping', colour: COLOURS.info },
   offline: { label: 'Offline', colour: COLOURS.critical },
 } as const
 

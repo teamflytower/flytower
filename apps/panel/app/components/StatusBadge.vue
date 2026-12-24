@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ status: ServiceState; condition?: Condition }>()
+const props = defineProps<{ status: ServiceState; condition?: Condition; asleep?: boolean }>()
 
 type Look = {
   label: string
@@ -16,7 +16,10 @@ const STATES: Record<ServiceState, Look> = {
 }
 
 const look = computed<Look>(() => {
-  const { status, condition } = props
+  const { status, condition, asleep } = props
+  if (asleep && (status === 'inactive' || status === 'deactivating')) {
+    return { label: 'Sleeping', color: 'neutral', icon: 'i-lucide-moon' }
+  }
   if (condition === 'crash-loop' && status !== 'active') {
     return { label: 'Crash-looping', color: 'error', icon: 'i-lucide-repeat' }
   }

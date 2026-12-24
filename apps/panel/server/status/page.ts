@@ -15,6 +15,8 @@ export interface PageInput {
     mcVersion: string
     hostname: string | null
     port: number
+    /** Put to sleep because nobody was on (#385). */
+    asleepSince?: Date | null
   }
   page: PublicPage
   /** systemd's state for the server. */
@@ -51,7 +53,9 @@ export function publicStatus(input: PageInput): PublicStatus {
         : 'starting'
       : input.service === 'activating'
         ? 'starting'
-        : 'offline'
+        : row.asleepSince
+          ? 'sleeping'
+          : 'offline'
   let players: PublicStatus['players'] = null
   if (page.show.players !== 'none') {
     const names = state === 'online' ? (roster.players ?? []) : []
