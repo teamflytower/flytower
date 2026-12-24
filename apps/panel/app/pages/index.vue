@@ -3,7 +3,7 @@ import { serverUpdateCount } from '#shared/updates'
 import { vitals } from '#shared/vitals'
 
 useHead({ title: 'Servers' })
-const { data: health } = await useFetch('/api/health')
+const { data: health } = await useFetch<PanelHealth>('/api/health')
 const {
   data: servers,
   error,

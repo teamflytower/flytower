@@ -4,7 +4,9 @@ import { DISK_GROUPS, type DiskGroup } from '~~/shared/disk'
 
 const { server } = useServerContext()
 const name = computed(() => server.value?.name ?? '')
-const { data } = await useFetch(() => `/api/servers/${name.value}/disk`, { watch: [name] })
+const { data } = await useFetch<ServerDiskStatus>(() => `/api/servers/${name.value}/disk`, {
+  watch: [name],
+})
 
 const rows = computed(() => {
   const u = data.value?.usage
