@@ -5,12 +5,12 @@
  * spike threshold. Each alert says what most likely caused it: garbage collection, one world,
  * or something outside the worlds' own ticks (a save, players connecting, a mod).
  */
-import type { SubEvent } from '@flytower/protocol'
 import type { Notifier } from '../notify/types'
+import type { ProbeReport } from './probe'
 import type { LagAlerts } from '../../shared/lag-alerts'
 
-type Summary = Extract<SubEvent<'probe.follow'>, { type: 'summary' }>
-type Spike = Extract<SubEvent<'probe.follow'>, { type: 'spike' }>
+type Summary = Extract<ProbeReport, { type: 'summary' }>
+type Spike = Extract<ProbeReport, { type: 'spike' }>
 
 /** Summaries over the threshold in a row before it counts as lagging (one every 10 s). */
 export const LAG_AFTER = 3
@@ -92,7 +92,7 @@ export class LagWatcher {
   }
 
   /** Takes one report from a server's probe. */
-  take(server: string, event: SubEvent<'probe.follow'>) {
+  take(server: string, event: ProbeReport) {
     const settings = this.deps.settings(server)
     if (!settings?.on) {
       if (this.states.has(server)) this.clear(server)
