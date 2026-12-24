@@ -34,10 +34,13 @@ function deviceName(): string {
 
 export function usePasskeys() {
   async function register(name?: string, nickname = deviceName()) {
-    const { options, attemptId } = await $fetch('/api/passkeys/register-options', {
-      method: 'POST',
-      body: { name },
-    })
+    const { options, attemptId } = await $fetch<PasskeyRegistration>(
+      '/api/passkeys/register-options',
+      {
+        method: 'POST',
+        body: { name },
+      },
+    )
     const response = await startRegistration({ optionsJSON: options })
     return $fetch<{ recoveryCodes: string[] | null }>('/api/passkeys/register', {
       method: 'POST',
@@ -46,7 +49,9 @@ export function usePasskeys() {
   }
 
   async function authenticate(purpose: 'login' | 'elevate' = 'login') {
-    const { options, attemptId } = await $fetch(`/api/auth/${purpose}-options`, { method: 'POST' })
+    const { options, attemptId } = await $fetch<PasskeySignIn>(`/api/auth/${purpose}-options`, {
+      method: 'POST',
+    })
     const response = await startAuthentication({ optionsJSON: options })
     await $fetch(`/api/auth/${purpose}`, { method: 'POST', body: { attemptId, response } })
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 useHead({ title: 'System' })
-const { data: health, refresh } = await useFetch('/api/health')
+const { data: health, refresh } = await useFetch<PanelHealth>('/api/health')
 const updates = useLiveUpdates()
 const can = useCan()
 const flytower = computed(() => updates.value?.flytower?.summary?.latest ?? null)

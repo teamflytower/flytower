@@ -10,7 +10,10 @@ export function usePaletteLinks(navigation: Ref<{ label: string; icon: string; t
     default: () => [],
     server: false,
   })
-  const { data: health } = useFetch('/api/health', { key: 'palette-health', server: false })
+  const { data: health } = useFetch<PanelHealth>('/api/health', {
+    key: 'palette-health',
+    server: false,
+  })
   const sheet = useShortcutSheet()
   const report = useReportForm()
   const reporting = useReporting()
