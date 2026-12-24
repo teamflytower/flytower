@@ -194,6 +194,12 @@ export default defineNuxtConfig({
       }
     },
     'nitro:init': (nitro) => {
+      // Nitro types $fetch by matching each URL against every API route, and the panel has more
+      // routes than TypeScript can match (TS2589, "excessively deep"). Our calls say what they
+      // expect back, so leave the routes out of the types.
+      nitro.hooks.hook('types:extend', (types) => {
+        types.routes = {}
+      })
       nitro.hooks.hook('compiled', async () => {
         builtServer = true
         // Off-site copies are encrypted on a worker thread, which needs a script of its own

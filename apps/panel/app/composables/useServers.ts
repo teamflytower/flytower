@@ -65,8 +65,15 @@ export interface Server {
   hostname: string | null
   createdAt: string
   restartWhenUnresponsive: boolean
+  lagAlerts: { on: boolean; tickMs: number; spikeMs: number }
   /** Whether flytower-probe times every tick (from the next start). */
   probe: boolean
+  /** Minutes with nobody on before it sleeps; null when sleep is off. */
+  sleepAfter: number | null
+  /** Stopped because nobody was on; a player joining wakes it. */
+  asleep: boolean
+  /** Reached through the hostname router, so a join can wake it. */
+  routed: boolean
   publicPage: PublicPage
   stats: StatsSettings
   map: MapSettings
@@ -92,6 +99,13 @@ export function useLiveHealth() {
   const health = ref<Record<string, Health>>({})
   useTopic<Record<string, Health>>('health', (m) => (health.value = m))
   return health
+}
+
+/** Servers asleep now (#385), kept current over the shared socket. */
+export function useLiveSleep() {
+  const asleep = ref<Record<string, true> | null>(null)
+  useTopic<Record<string, true>>('sleep', (m) => (asleep.value = m))
+  return asleep
 }
 
 /** Each server's last hour of figures and its memory limit, updated after every sample. */

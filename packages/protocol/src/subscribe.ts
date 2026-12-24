@@ -1,6 +1,8 @@
 import type { Socket } from 'bun'
+import type { z } from 'zod'
 import { Frame, MAX_FRAME_BYTES, type EndReason, type ErrorCode } from './envelope.ts'
 import { encode, lineSplitter } from './framing.ts'
+import { routerSubscriptions, type RouterSubscription } from './router.ts'
 import {
   subscriptions,
   type SubEvent,
@@ -8,6 +10,14 @@ import {
   type SubResult,
   type Subscription,
 } from './verbs.ts'
+
+/** What a subscription takes, answers with and sends. */
+interface SubSpec {
+  params: z.ZodType
+  result: z.ZodType
+  event: z.ZodType
+}
+type SpecMap = Record<string, SubSpec>
 
 /** How a subscription ended for good. `refused` means the agent never started it. */
 export interface SubscriptionEnd {
@@ -17,19 +27,21 @@ export interface SubscriptionEnd {
   code?: ErrorCode
 }
 
-export interface SubscriptionHandlers<S extends Subscription> {
+export interface StreamHandlers<R, E> {
   /**
    * The agent started the subscription. `again` is true when this follows a reconnect (the
    * agent restarted, for an update say): events may have been missed in between, so callers
    * that keep state should re-seed it.
    */
-  onStart?: (result: SubResult<S>, again: boolean) => void
-  onEvent: (event: SubEvent<S>) => void
+  onStart?: (result: R, again: boolean) => void
+  onEvent: (event: E) => void
   /** The agent dropped this many events because the panel fell behind. */
   onSkipped?: (count: number) => void
   /** The subscription ended for good. Not called after `close()`. */
   onEnd?: (end: SubscriptionEnd) => void
 }
+
+export type SubscriptionHandlers<S extends Subscription> = StreamHandlers<SubResult<S>, SubEvent<S>>
 
 export interface AgentSubscription {
   /** Cancels it. No handler is called after this. */
@@ -50,9 +62,9 @@ export interface StreamOptions {
 
 interface Sub {
   id: string
-  verb: Subscription
+  verb: string
   params: unknown
-  handlers: SubscriptionHandlers<Subscription>
+  handlers: StreamHandlers<unknown, unknown>
   /** Answered on some connection, so a later answer is a restart. */
   started: boolean
   /** Answered on the current connection. */
@@ -62,14 +74,15 @@ interface Sub {
 const encoder = new TextEncoder()
 
 /**
- * Subscriptions to the agent (protocol 2) over one shared connection. Opens the connection
+ * Subscriptions (protocol 2) over one shared connection, to the agent or anything else that
+ * speaks its envelope, such as the hostname router. Opens the connection
  * when the first subscription starts and closes it after the last ends. If the connection
  * drops (the agent restarted, for an update), it reconnects with backoff and subscribes again,
  * telling each caller through `onStart(result, true)`.
  *
  * Check `agent.hello` first: an agent that doesn't offer a subscription refuses it.
  */
-export class AgentStreams {
+export class Streams<M extends SpecMap> {
   private readonly subs = new Map<string, Sub>()
   private socket: Socket | undefined
   private connecting = false
@@ -82,24 +95,27 @@ export class AgentStreams {
   private readonly maxBackoffMs: number
   private readonly deadAfterMs: number
 
-  constructor(private readonly opts: StreamOptions) {
+  constructor(
+    private readonly specs: M,
+    private readonly opts: StreamOptions,
+  ) {
     this.minBackoffMs = opts.minBackoffMs ?? 250
     this.maxBackoffMs = opts.maxBackoffMs ?? 10_000
     this.deadAfterMs = opts.deadAfterMs ?? 75_000
   }
 
   /** Starts a subscription. Params are checked here, so a bad one throws straight away. */
-  subscribe<S extends Subscription>(
+  subscribe<S extends keyof M & string>(
     verb: S,
-    params: SubParams<S>,
-    handlers: SubscriptionHandlers<S>,
+    params: z.infer<M[S]['params']>,
+    handlers: StreamHandlers<z.output<M[S]['result']>, z.output<M[S]['event']>>,
   ): AgentSubscription {
-    const checked = subscriptions[verb].params.parse(params)
+    const checked = this.specs[verb]!.params.parse(params)
     const sub: Sub = {
       id: crypto.randomUUID(),
       verb,
       params: checked,
-      handlers: handlers as unknown as SubscriptionHandlers<Subscription>,
+      handlers: handlers as StreamHandlers<unknown, unknown>,
       started: false,
       live: false,
     }
@@ -229,7 +245,7 @@ export class AgentStreams {
     }
     const sub = this.subs.get(f.id)
     if (!sub) return // closed already, or not ours
-    const spec = subscriptions[sub.verb]
+    const spec = this.specs[sub.verb]!
     if ('ok' in f) {
       if (!f.ok) {
         this.subs.delete(sub.id)
@@ -245,7 +261,7 @@ export class AgentStreams {
       sub.handlers.onStart?.(result.success ? result.data : {}, again)
     } else if ('event' in f) {
       const event = spec.event.safeParse(f.event)
-      if (event.success) sub.handlers.onEvent(event.data as SubEvent<Subscription>)
+      if (event.success) sub.handlers.onEvent(event.data)
       else sub.handlers.onSkipped?.(1)
     } else if ('skipped' in f) {
       sub.handlers.onSkipped?.(f.skipped)
@@ -275,6 +291,13 @@ export class AgentStreams {
   }
 }
 
+/** Subscriptions to the agent. */
+export class AgentStreams extends Streams<typeof subscriptions> {
+  constructor(opts: StreamOptions) {
+    super(subscriptions, opts)
+  }
+}
+
 function concat(a: Uint8Array, b: Uint8Array) {
   const out = new Uint8Array(a.length + b.length)
   out.set(a)
@@ -283,6 +306,7 @@ function concat(a: Uint8Array, b: Uint8Array) {
 }
 
 const shared = new Map<string, AgentStreams>()
+const sharedRouter = new Map<string, Streams<typeof routerSubscriptions>>()
 
 /**
  * Subscribes on the shared connection for `socketPath`, so every caller in a process uses one
@@ -298,6 +322,27 @@ export function subscribeAgent<S extends Subscription>(
   if (!streams) {
     streams = new AgentStreams(opts)
     shared.set(opts.socketPath, streams)
+  }
+  return streams.subscribe(verb, params, handlers)
+}
+
+/**
+ * Subscribes to the hostname router's control socket (`routerSubscriptions`), on one shared
+ * connection per socket. A router from before subscriptions refuses, through `onEnd`.
+ */
+export function subscribeRouter<S extends RouterSubscription>(
+  verb: S,
+  params: z.infer<(typeof routerSubscriptions)[S]['params']>,
+  handlers: StreamHandlers<
+    z.output<(typeof routerSubscriptions)[S]['result']>,
+    z.output<(typeof routerSubscriptions)[S]['event']>
+  >,
+  opts: StreamOptions,
+): AgentSubscription {
+  let streams = sharedRouter.get(opts.socketPath)
+  if (!streams) {
+    streams = new Streams(routerSubscriptions, opts)
+    sharedRouter.set(opts.socketPath, streams)
   }
   return streams.subscribe(verb, params, handlers)
 }

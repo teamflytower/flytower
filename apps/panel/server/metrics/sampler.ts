@@ -31,10 +31,10 @@ export interface MetricsDeps {
   /** Runs a console command quietly and returns the reply. */
   rcon: (server: string, command: string) => Promise<string>
   /**
-   * The server's tick time over the last minute from flytower-probe, in milliseconds, or null
-   * when it has none current; then `tick query` is asked instead.
+   * The server's figures over the last minute from flytower-probe, or null when it has none
+   * current; then `tick query` is asked for the tick times instead.
    */
-  probeMspt?: (server: string) => number | null
+  probeFigures?: (server: string) => ProbeFigures | null
   machine: () => Promise<MachineReading>
   cores?: number
   now?: () => Date
@@ -50,12 +50,44 @@ export interface MetricsDeps {
   }) => void
 }
 
-/** "Average time per tick: 3.2ms" from `tick query`, in milliseconds. */
-export function parseTickQuery(reply: string): number | null {
-  const m = reply.match(/Average time per tick:\s*([\d.,]+)\s*ms/i)
+/** A minute of a server's figures from flytower-probe. Times are in milliseconds. */
+export interface ProbeFigures {
+  mspt: number
+  p95: number
+  p99: number
+  heapMb: number
+  heapMaxMb: number
+  /** Garbage collection pauses since the last sample, and their total time. */
+  gcPauses: number
+  gcMs: number
+}
+
+/** Tick times from `tick query`, in milliseconds. */
+export interface TickQuery {
+  mspt: number
+  p95: number | null
+  p99: number | null
+}
+
+const msOf = (reply: string, label: RegExp): number | null => {
+  const m = reply.match(label)
   if (!m) return null
   const ms = Number(m[1]!.replace(',', '.'))
   return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * "Average time per tick: 3.2ms" from `tick query`, with the percentiles line ("P50: 2.9ms
+ * P95: 4.5ms P99: 6.1ms") when the reply has one.
+ */
+export function parseTickQuery(reply: string): TickQuery | null {
+  const mspt = msOf(reply, /Average time per tick:\s*([\d.,]+)\s*ms/i)
+  if (mspt === null) return null
+  return {
+    mspt,
+    p95: msOf(reply, /P95:\s*([\d.,]+)\s*ms/i),
+    p99: msOf(reply, /P99:\s*([\d.,]+)\s*ms/i),
+  }
 }
 
 /** The busy and total CPU time from the first line of /proc/stat. */
@@ -179,12 +211,13 @@ export class MetricsSampler {
           }
           this.prevServer.set(server, { cpuNs: u.cpuNs, at: nowMs })
         }
-        const probed = this.deps.probeMspt?.(server) ?? null
+        const probed = this.deps.probeFigures?.(server) ?? null
         const [list, tick] = await Promise.all([
           this.deps.rcon(server, 'list').catch(() => ''),
           probed === null ? this.deps.rcon(server, 'tick query').catch(() => '') : '',
         ])
-        const mspt = probed ?? parseTickQuery(tick)
+        const ticks = probed ?? parseTickQuery(tick)
+        const ms = (v: number | null | undefined) => (v == null ? null : round(v, 2))
         answered[server] = list !== '' || tick !== ''
         rows.push({
           server,
@@ -192,7 +225,13 @@ export class MetricsSampler {
           cpu,
           memMb: u.memoryBytes === null ? null : Math.round(u.memoryBytes / 1024 / 1024),
           players: parseList(list)?.count ?? null,
-          mspt: mspt === null ? null : round(mspt, 2),
+          mspt: ms(ticks?.mspt),
+          msptP95: ms(ticks?.p95),
+          msptP99: ms(ticks?.p99),
+          heapMb: probed?.heapMb ?? null,
+          heapMaxMb: probed?.heapMaxMb ?? null,
+          gcPauses: probed?.gcPauses ?? null,
+          gcMs: ms(probed?.gcMs),
         })
       }),
     )
@@ -255,13 +294,19 @@ export interface Point {
   memMb: number | null
   players: number | null
   mspt: number | null
+  /** The slowest 1 in 20 ticks (#419). */
+  msptP95: number | null
+  /** Java's heap in use (#420). */
+  heapMb: number | null
+  /** Garbage collection pause time a minute, in milliseconds. */
+  gcMs: number | null
   diskMb: number | null
 }
 
 /**
  * A server's (or the machine's) history over a range, one point per step, oldest first.
  * Steps with no samples are all nulls, which the charts draw as gaps. CPU, memory, tick
- * time and disk are averaged over each step; players is the most online at once.
+ * time, heap, pauses and disk are averaged over each step; players is the most online at once.
  */
 export function series(db: Db, server: string, range: Range, nowMs: number) {
   const { seconds, step } = RANGES[range]
@@ -276,6 +321,9 @@ export function series(db: Db, server: string, range: Range, nowMs: number) {
       memMb: sql<number | null>`avg(${m.memMb})`.mapWith(Number),
       players: sql<number | null>`max(${m.players})`.mapWith(Number),
       mspt: sql<number | null>`avg(${m.mspt})`.mapWith(Number),
+      msptP95: sql<number | null>`avg(${m.msptP95})`.mapWith(Number),
+      heapMb: sql<number | null>`avg(${m.heapMb})`.mapWith(Number),
+      gcMs: sql<number | null>`avg(${m.gcMs})`.mapWith(Number),
       diskMb: sql<number | null>`avg(${m.diskMb})`.mapWith(Number),
     })
     .from(m)
@@ -292,6 +340,9 @@ export function series(db: Db, server: string, range: Range, nowMs: number) {
       memMb: r?.memMb == null ? null : Math.round(r.memMb),
       players: r?.players ?? null,
       mspt: r?.mspt == null ? null : round(r.mspt, 2),
+      msptP95: r?.msptP95 == null ? null : round(r.msptP95, 2),
+      heapMb: r?.heapMb == null ? null : Math.round(r.heapMb),
+      gcMs: r?.gcMs == null ? null : round(r.gcMs, 1),
       diskMb: r?.diskMb == null ? null : Math.round(r.diskMb),
     })
   }

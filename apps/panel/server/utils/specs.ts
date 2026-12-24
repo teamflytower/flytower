@@ -49,6 +49,8 @@ export function useSpecs(): SpecService {
     readProperties,
     writeProperties,
     addressChanged: (name) => useRouting().serverChanged(name),
+    routing: () => useRouting().settings().enabled,
+    sleepChanged: (name) => useSleeper().changed(name),
     schedulesChanged: syncBackupSchedules,
     statsChanged,
     tasks: useSchedules(),

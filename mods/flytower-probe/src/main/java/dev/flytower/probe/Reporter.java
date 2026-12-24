@@ -87,12 +87,15 @@ final class Reporter implements Runnable {
 
     String spike(Recorder.Spike s, long now) {
         long[] gcs = gc.between(s.end() - s.length(), s.end() + SPIKE_SETTLE);
-        return new Json().open()
+        Json j = new Json().open()
                 .field("type", "spike")
                 .field("ms", Recorder.round(s.length() / 1e6))
                 .field("gcMs", Recorder.round(gcs[1] / 1e6))
-                .field("ago", (now - s.end()) / 1_000_000)
-                .close().toString();
+                .field("ago", (now - s.end()) / 1_000_000);
+        if (s.world() != null) {
+            j.field("world", clip(name(s.world()), 100)).field("worldMs", Recorder.round(s.worldLength() / 1e6));
+        }
+        return j.close().toString();
     }
 
     String summary(long now, long since) {

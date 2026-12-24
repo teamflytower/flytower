@@ -18,6 +18,10 @@ const live = useLiveStatuses()
 const status = computed<ServiceState>(
   () => live.value[name.value] ?? server.value?.status ?? 'unknown',
 )
+const liveSleep = useLiveSleep()
+const asleep = computed(() =>
+  liveSleep.value ? !!liveSleep.value[name.value] : !!server.value?.asleep,
+)
 const liveHealth = useLiveHealth()
 const health = computed<Health>(
   () => liveHealth.value[name.value] ?? server.value?.health ?? { condition: null, crash: null },
@@ -205,7 +209,7 @@ const powerMenu = computed(() => [
         </template>
         <template #trailing>
           <span v-if="server" class="hidden sm:contents"
-            ><StatusBadge :status="status" :condition="health.condition"
+            ><StatusBadge :status="status" :condition="health.condition" :asleep="asleep"
           /></span>
           <span
             v-if="server"
@@ -279,7 +283,7 @@ const powerMenu = computed(() => [
           />
         </UDropdownMenu>
         <span class="ml-auto flex items-center sm:hidden"
-          ><StatusBadge :status="status" :condition="health.condition"
+          ><StatusBadge :status="status" :condition="health.condition" :asleep="asleep"
         /></span>
       </UDashboardToolbar>
     </template>

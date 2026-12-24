@@ -4,6 +4,7 @@ import type { StatsSettings } from '../../shared/stats-settings'
 import type { MapSettings } from '../../shared/map-settings'
 import type { TrimRules } from '../../shared/trim-rules'
 import type { StoredRelay } from '../../shared/discord-relay'
+import type { LagAlerts } from '../../shared/lag-alerts'
 import type { Permission } from '../../shared/permissions'
 import { LOADER_IDS } from '@flytower/providers/loaders'
 import { sql } from 'drizzle-orm'
@@ -133,6 +134,10 @@ export const servers = sqliteTable(
     timezone: text('timezone').notNull().default('UTC'),
     /** Load flytower-probe to time every tick, where the game and Java allow it (#421). */
     probe: integer('probe', { mode: 'boolean' }).notNull().default(true),
+    /** Stop after this many minutes with nobody on, and wake on a join (#385); null is off. */
+    sleepAfter: integer('sleep_after'),
+    /** When the panel put the server to sleep; null while it isn't asleep. */
+    asleepSince: integer('asleep_since', { mode: 'timestamp_ms' }),
     /** The public status page's settings; null until it's first set. */
     publicPage: text('public_page', { mode: 'json' }).$type<PublicPage>(),
     /** Whether player stats are kept and who is left out; null until it's first set (on). */
@@ -143,6 +148,8 @@ export const servers = sqliteTable(
     trim: text('trim', { mode: 'json' }).$type<TrimRules>(),
     /** Game chat to a Discord channel's webhook (URL sealed); null when it's off. */
     discordRelay: text('discord_relay', { mode: 'json' }).$type<StoredRelay>(),
+    /** When to send lag alerts (#422); null until it's first set (on, with the defaults). */
+    lagAlerts: text('lag_alerts', { mode: 'json' }).$type<LagAlerts>(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -250,6 +257,15 @@ export const metrics = sqliteTable(
     memMb: integer('mem_mb'),
     players: integer('players'),
     mspt: real('mspt'), // milliseconds per tick
+    /** The slowest 1 in 20 and 1 in 100 ticks, in milliseconds (#419). */
+    msptP95: real('mspt_p95'),
+    msptP99: real('mspt_p99'),
+    /** Java's heap in use and its limit, from flytower-probe (#420). */
+    heapMb: integer('heap_mb'),
+    heapMaxMb: integer('heap_max_mb'),
+    /** Garbage collection pauses in the minute: how many, and how long in all (ms). */
+    gcPauses: integer('gc_pauses'),
+    gcMs: real('gc_ms'),
     diskMb: integer('disk_mb'), // machine only: used on the servers' disk
   },
   (t) => [primaryKey({ columns: [t.server, t.at] })],

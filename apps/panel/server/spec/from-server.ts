@@ -1,4 +1,5 @@
 /** Builds a server's spec from what the panel knows: its database row and server.properties. */
+import { sleepAfterText } from '../../shared/sleep'
 import { isManagedProperty, type ServerSpec } from '../../shared/spec'
 import { readPublicPage } from '../../shared/public-page'
 import { isDefaultStats, readStatsSettings } from '../../shared/stats-settings'
@@ -123,6 +124,7 @@ export function specFromServer(
     ...(row.restartWhenUnresponsive ? { recovery: { restartWhenUnresponsive: true } } : {}),
     ...(row.pack ? { pack: row.pack } : {}),
     probe: row.probe,
+    ...(row.sleepAfter ? { sleep: { after: sleepAfterText(row.sleepAfter) } } : {}),
     timezone: row.timezone,
     ...(row.publicPage ? { public: readPublicPage(row.publicPage) } : {}),
     ...(!isDefaultStats(readStatsSettings(row.stats))

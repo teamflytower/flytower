@@ -17,9 +17,21 @@ export function useMetrics(): MetricsSampler {
         .all()
         .map((r) => r.name),
     rcon: (name, command) => useConsole().command(name, command, { echo: false, timeoutMs: 5000 }),
-    probeMspt: (name) => {
-      const minute = useProbes().fresh(name)?.windows['1m']
-      return minute?.ticks ? minute.mean : null
+    probeFigures: (name) => {
+      const probes = useProbes()
+      const summary = probes.fresh(name)
+      const gc = probes.takeGc(name)
+      const minute = summary?.windows['1m']
+      if (!summary || !minute?.ticks) return null
+      return {
+        mspt: minute.mean,
+        p95: minute.p95,
+        p99: minute.p99,
+        heapMb: summary.heap.usedMb,
+        heapMaxMb: summary.heap.maxMb,
+        gcPauses: gc.pauses,
+        gcMs: gc.ms,
+      }
     },
     machine: () => readMachine(useRuntimeConfig().serversDir),
     onSample: (sample) => {

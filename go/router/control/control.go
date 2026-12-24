@@ -1,7 +1,7 @@
 // Package control serves the router's control socket. It speaks the agent's envelope (one
 // JSON message per line, see go/protocol) with the verbs in packages/protocol/src/router.ts:
-// ping, routes.set and routes.status. The last route table is kept on disk, so players can
-// still join while the panel restarts.
+// ping, routes.set and routes.status, and one subscription, wakes.follow (#385). The last route
+// table is kept on disk, so players can still join while the panel restarts.
 package control
 
 import (
@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/teamflytower/flytower/go/protocol"
 	"github.com/teamflytower/flytower/go/router"
@@ -32,6 +33,10 @@ type Server struct {
 	// AllowUIDs may use the socket, besides root and the router's own user.
 	AllowUIDs []uint32
 	Logger    *slog.Logger
+
+	// PingEvery is how often a connection with subscriptions hears something even when nothing
+	// happens, so the panel can tell a quiet router from a dead one. Default 30 s.
+	PingEvery time.Duration
 
 	mu sync.Mutex // one routes.set at a time, so the file and the router agree
 }
@@ -109,19 +114,27 @@ func (s *Server) conn(ctx context.Context, c *net.UnixConn) {
 		_, _ = c.Write(protocol.Fail("unknown", protocol.NewError(protocol.Forbidden, "not allowed")).Encode())
 		return
 	}
+	sess := newSession(c, s.Router, s.PingEvery)
+	defer sess.close()
 	r := bufio.NewReaderSize(c, 4096)
 	for {
 		line, err := readLine(r)
 		if err != nil {
 			if errors.Is(err, errTooLong) {
-				_, _ = c.Write(protocol.Fail("unknown", protocol.NewError(protocol.BadRequest, "message too long")).Encode())
+				_ = sess.write(protocol.Fail("unknown", protocol.NewError(protocol.BadRequest, "message too long")).Encode())
 			}
 			return
 		}
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		if _, err := c.Write(s.Handle(line).Encode()); err != nil {
+		if handled, err := sess.handle(line); handled {
+			if err != nil {
+				return
+			}
+			continue
+		}
+		if err := sess.write(s.Handle(line).Encode()); err != nil {
 			return
 		}
 	}

@@ -19,6 +19,8 @@ export default defineEventHandler(async (event) => {
   }
   useDb().update(schema.servers).set({ probe: body.on }).where(eq(schema.servers.name, name)).run()
   syncProbes()
+  // Lag alerts come from the probe: close a bout that's still open.
+  if (!body.on) useLagWatcher().clear(name, 'Tick timing was turned off.')
   audit(user.id, 'server.probe', name, { on: body.on })
   return { changed: true }
 })

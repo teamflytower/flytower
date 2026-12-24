@@ -15,6 +15,8 @@ const props = defineProps<{
   /** What the left end of the axis says, in place of how long ago the first point was. */
   since?: string
   emptyText?: string
+  /** A second measure on the same scale, drawn as a plain line, like the slowest ticks. */
+  extra?: { label: string; points: { at: number; value: number | null }[] }
 }>()
 
 const HEIGHT = 96
@@ -29,7 +31,10 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 
 const values = computed(() => props.points.map((p) => p.value))
-const known = computed(() => values.value.filter((v): v is number => v !== null))
+const extraValues = computed(() => props.extra?.points.map((p) => p.value) ?? [])
+const known = computed(() =>
+  [...values.value, ...extraValues.value].filter((v): v is number => v !== null),
+)
 const latest = computed(() => {
   for (let i = values.value.length - 1; i >= 0; i--) if (values.value[i] !== null) return i
   return -1
@@ -44,7 +49,10 @@ const x = (i: number) =>
 const y = (v: number) => PAD_TOP + (1 - v / top.value) * (HEIGHT - PAD_TOP)
 
 /** Each unbroken run of samples, as a line path and a filled area path. */
-const runs = computed(() => {
+const runs = computed(() => runsOf(values.value))
+const extraRuns = computed(() => runsOf(extraValues.value))
+
+function runsOf(vals: (number | null)[]) {
   const out: { line: string; area: string; dot: { cx: number; cy: number } | null }[] = []
   let run: [number, number][] = []
   const flush = () => {
@@ -56,10 +64,10 @@ const runs = computed(() => {
     out.push({ line, area, dot: run.length === 1 ? { cx: run[0]![0], cy: run[0]![1] } : null })
     run = []
   }
-  values.value.forEach((v, i) => (v === null ? flush() : run.push([x(i), y(v)])))
+  vals.forEach((v, i) => (v === null ? flush() : run.push([x(i), y(v)])))
   flush()
   return out
-})
+}
 
 const hover = ref<number | null>(null)
 function onMove(e: PointerEvent) {
@@ -73,6 +81,9 @@ function onMove(e: PointerEvent) {
 }
 const shown = computed(() => hover.value ?? latest.value)
 const shownPoint = computed(() => (shown.value >= 0 ? props.points[shown.value] : undefined))
+const shownExtra = computed(() =>
+  shown.value >= 0 ? (extraValues.value[shown.value] ?? null) : null,
+)
 
 const when = (at: number) => formatWeekdayTime(at * 1000)
 const spanLabel = computed(() => {
@@ -162,6 +173,16 @@ const summary = computed(() => {
             class="fill-[var(--ui-primary)]"
           />
         </g>
+        <path
+          v-for="(r, i) in extraRuns"
+          :key="`extra-${i}`"
+          :d="r.line"
+          fill="none"
+          class="stroke-[var(--ui-text-muted)]"
+          stroke-width="1.5"
+          stroke-dasharray="3 3"
+          stroke-linejoin="round"
+        />
         <g v-if="hover !== null">
           <line
             :x1="x(hover)"
@@ -198,5 +219,9 @@ const summary = computed(() => {
       <span>{{ spanLabel }}</span>
       <span>now</span>
     </div>
+    <p v-if="extra && extraValues.some((v) => v !== null)" class="mt-1 text-xs text-muted">
+      <span aria-hidden="true">┄</span> {{ extra.label }}
+      <span v-if="shownExtra !== null" class="tabular-nums">{{ format(shownExtra) }}</span>
+    </p>
   </figure>
 </template>

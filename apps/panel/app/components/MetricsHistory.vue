@@ -12,6 +12,9 @@ interface Point {
   memMb: number | null
   players: number | null
   mspt: number | null
+  msptP95?: number | null
+  heapMb?: number | null
+  gcMs?: number | null
   diskMb: number | null
 }
 interface History {
@@ -35,7 +38,8 @@ onMounted(() => (timer = setInterval(() => void refresh(), 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
 
 const pick = (k: keyof Omit<Point, 'at'>) =>
-  (data.value?.points ?? []).map((p) => ({ at: p.at, value: p[k] }))
+  (data.value?.points ?? []).map((p) => ({ at: p.at, value: p[k] ?? null }))
+const hasGc = computed(() => (data.value?.points ?? []).some((p) => p.gcMs != null))
 const gb = (mb: number) => `${(mb / 1024).toFixed(mb < 10 * 1024 ? 1 : 0)} GB`
 const pct = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)}%`
 const ms = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)} ms`
@@ -84,6 +88,7 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
         :points="pick('memMb')"
         :format="gb"
         :max="data?.limits.memMb ?? null"
+        :extra="server ? { label: 'Java heap', points: pick('heapMb') } : undefined"
       />
       <template v-if="server">
         <MetricChart label="Players online" :points="pick('players')" :format="count" :max="4" />
@@ -92,6 +97,14 @@ const empty = computed(() => !(data.value?.points ?? []).some((p) => p.memMb !==
           :points="pick('mspt')"
           :format="ms"
           :target="{ value: 50, label: '50 ms: lag above this' }"
+          :extra="{ label: 'Slowest 1 in 20', points: pick('msptP95') }"
+        />
+        <MetricChart
+          v-if="hasGc"
+          label="Garbage collection"
+          :points="pick('gcMs')"
+          :format="ms"
+          empty-text="No pauses"
         />
       </template>
       <MetricChart

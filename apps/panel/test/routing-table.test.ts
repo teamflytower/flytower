@@ -23,6 +23,19 @@ describe('routeTable', () => {
     expect(RouteTable.safeParse(t).success).toBe(true)
   })
 
+  it('says a sleeping server is sleeping, and only while it is down', () => {
+    const asleep = [
+      { name: 'survival', hostname: 'survival.mc.example.com', port: 25566, asleep: true },
+      { name: 'creative', hostname: 'creative.mc.example.com', port: 25567, asleep: true },
+    ]
+    const t = routeTable(asleep, { survival: 'inactive', creative: 'activating' }, messages)
+    expect(t.routes.map((r) => [r.name, r.state])).toEqual([
+      ['creative', 'starting'],
+      ['survival', 'sleeping'],
+    ])
+    expect(RouteTable.safeParse(t).success).toBe(true)
+  })
+
   it('puts the install name in the server list', () => {
     expect(messages.unknownMotd.startsWith('Nottingham New Theatre\n')).toBe(true)
   })

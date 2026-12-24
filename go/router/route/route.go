@@ -21,6 +21,9 @@ const (
 	Running  State = "running"
 	Starting State = "starting"
 	Stopped  State = "stopped"
+	// Sleeping is a server the panel stopped because nobody was on it. A player who tries to
+	// join wakes it (#385).
+	Sleeping State = "sleeping"
 )
 
 // Route sends players who typed one of its hostnames to a server on 127.0.0.1.
@@ -45,6 +48,10 @@ type Messages struct {
 	StartingMOTD       string `json:"startingMotd"`
 	StartingDisconnect string `json:"startingDisconnect"`
 	BannedDisconnect   string `json:"bannedDisconnect"`
+	// The sleeping texts came later than the rest, so a table without them (kept on disk by an
+	// older router, or sent by an older panel) takes the defaults.
+	SleepingMOTD       string `json:"sleepingMotd"`
+	SleepingDisconnect string `json:"sleepingDisconnect"`
 }
 
 // Table is the whole route table.
@@ -65,6 +72,8 @@ var DefaultMessages = Messages{
 	StartingMOTD:       "Starting up, try again in a moment",
 	StartingDisconnect: "The server is starting. Try again in a moment.",
 	BannedDisconnect:   "You can't join this server.",
+	SleepingMOTD:       "Sleeping, join to wake it",
+	SleepingDisconnect: "Waking the server up.\nTry again in about 30 seconds.",
 }
 
 // Empty is a table with no routes and the default messages.
@@ -100,6 +109,9 @@ func Parse(data []byte) (*Table, error) {
 	}
 	if dec.More() {
 		return nil, errors.New("trailing data after the table")
+	}
+	if err := optionalMessages(data, &t.Messages); err != nil {
+		return nil, err
 	}
 	if err := t.compile(); err != nil {
 		return nil, err
@@ -138,6 +150,32 @@ func requireKeys(data []byte) error {
 		"startingMotd", "startingDisconnect", "bannedDisconnect")
 }
 
+// optionalMessages fills in the messages a table may leave out with their defaults.
+func optionalMessages(data []byte, m *Messages) error {
+	var top struct {
+		Messages map[string]json.RawMessage `json:"messages"`
+	}
+	if err := json.Unmarshal(data, &top); err != nil {
+		return err
+	}
+	for _, o := range []struct {
+		key   string
+		field *string
+		def   string
+	}{
+		{"sleepingMotd", &m.SleepingMOTD, DefaultMessages.SleepingMOTD},
+		{"sleepingDisconnect", &m.SleepingDisconnect, DefaultMessages.SleepingDisconnect},
+	} {
+		raw, ok := top.Messages[o.key]
+		if !ok {
+			*o.field = o.def
+		} else if string(raw) == "null" {
+			return fmt.Errorf("%s can't be null", o.key)
+		}
+	}
+	return nil
+}
+
 func need(obj map[string]json.RawMessage, keys ...string) error {
 	for _, k := range keys {
 		v, ok := obj[k]
@@ -157,7 +195,8 @@ func (t *Table) compile() error {
 	}
 	for _, m := range []string{t.Messages.UnknownMOTD, t.Messages.UnknownDisconnect,
 		t.Messages.StoppedMOTD, t.Messages.StoppedDisconnect, t.Messages.StartingMOTD,
-		t.Messages.StartingDisconnect, t.Messages.BannedDisconnect} {
+		t.Messages.StartingDisconnect, t.Messages.BannedDisconnect, t.Messages.SleepingMOTD,
+		t.Messages.SleepingDisconnect} {
 		if jsLen(m) > maxText {
 			return fmt.Errorf("a message is over %d characters", maxText)
 		}
@@ -183,7 +222,7 @@ func (t *Table) compile() error {
 			return fmt.Errorf("%s: port %d is out of range", r.Name, r.Port)
 		}
 		switch r.State {
-		case Running, Starting, Stopped:
+		case Running, Starting, Stopped, Sleeping:
 		default:
 			return fmt.Errorf("%s: unknown state %q", r.Name, r.State)
 		}

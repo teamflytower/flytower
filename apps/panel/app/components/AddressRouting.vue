@@ -10,6 +10,8 @@ interface Messages {
   startingMotd: string
   startingDisconnect: string
   bannedDisconnect: string
+  sleepingMotd: string
+  sleepingDisconnect: string
 }
 interface RouterState {
   settings: { enabled: boolean; port: number; messages: Messages }
@@ -163,6 +165,8 @@ const FIELDS: { key: keyof Messages; label: string; motd: boolean }[] = [
   { key: 'stoppedDisconnect', label: 'Stopped: joining', motd: false },
   { key: 'startingMotd', label: 'Starting: server list', motd: true },
   { key: 'startingDisconnect', label: 'Starting: joining', motd: false },
+  { key: 'sleepingMotd', label: 'Sleeping: server list', motd: true },
+  { key: 'sleepingDisconnect', label: 'Sleeping: joining', motd: false },
   { key: 'bannedDisconnect', label: 'Banned: joining', motd: false },
 ]
 </script>

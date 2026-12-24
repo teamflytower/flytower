@@ -118,6 +118,8 @@ describe('database', () => {
       'schedule.failed',
       'server.crash_loop',
       'server.crashed',
+      'server.lag_spike',
+      'server.lagging',
       'server.unresponsive',
       'update.flytower',
     ])

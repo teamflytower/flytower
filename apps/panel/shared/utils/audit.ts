@@ -34,9 +34,13 @@ const BY_FLYTOWER = [
   'server.crashed',
   'server.crash_loop',
   'server.unresponsive',
+  'server.lagging',
+  'server.lag_spike',
   'schedule.run',
   'server.java_switched',
   'connect.unlinked_elsewhere',
+  'server.slept',
+  'server.woke',
 ]
 
 /**
@@ -263,8 +267,26 @@ export function describeAudit(
       return d.restartWhenUnresponsive
         ? `Set ${t} to restart when it stops responding`
         : `Set ${t} not to restart when it stops responding`
+    case 'server.lagging':
+      return `${t} was lagging${typeof d.p95 === 'number' ? `: 1 in 20 ticks took ${d.p95} ms` : ''}`
+    case 'server.lag_spike':
+      return `${t} froze${typeof d.ms === 'number' ? ` for ${Math.round(d.ms)} ms` : ''}${
+        typeof d.world === 'string' ? ` (slowest world: ${str(d.world)})` : ''
+      }`
+    case 'server.lag_alerts':
+      return d.on === false
+        ? `Turned off lag alerts for ${t}`
+        : `Set lag alerts for ${t}: lagging over ${str(d.tickMs)} ms, frozen over ${str(d.spikeMs)} ms`
     case 'server.probe':
       return d.on ? `Turned on ${t}'s tick probe` : `Turned off ${t}'s tick probe`
+    case 'server.sleep':
+      return d.after
+        ? `Set ${t} to sleep after ${str(d.after)} minutes empty`
+        : `Turned off sleep on ${t}`
+    case 'server.slept':
+      return `${t} went to sleep with nobody on`
+    case 'server.woke':
+      return `${t} woke up for a player joining`
     case 'server.map': {
       const was = (d.was ?? {}) as { enabled?: boolean; public?: boolean; players?: boolean }
       if (d.enabled !== was.enabled) {
