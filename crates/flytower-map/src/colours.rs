@@ -6,6 +6,8 @@
 //!   averaged, weighting each pixel by its opacity. Mostly see-through textures (glass,
 //!   torches, rails) become see-through. Grass, foliage and water tints are the game's own
 //!   list, which lives in its code rather than its data.
+//! - **Growth:** a block with an `age` (crops, mostly) gets a line for each age that looks
+//!   different from its first, so ripe wheat is gold while sprouts show the soil.
 //! - **Biomes:** grass and foliage come from the biome's own colours where it sets them,
 //!   otherwise from the colour maps by temperature and downfall, as the game does. Water is
 //!   the biome's water colour.
@@ -75,8 +77,10 @@ pub fn palette(jar: &Jar) -> Result<String, Error> {
     }
     let water = blocks.get("water").copied();
     for (name, rgba) in &blocks {
-        let (rgba, tint) = match TINTS.iter().find(|(n, _)| n == name).map(|(_, t)| *t) {
-            _ if IN_WATER.contains(&name.as_str()) => match water {
+        // An age is tinted like the block it's an age of.
+        let plain = name.split('[').next().unwrap_or(name);
+        let (rgba, tint) = match TINTS.iter().find(|(n, _)| *n == plain).map(|(_, t)| *t) {
+            _ if IN_WATER.contains(&plain) => match water {
                 Some(w) => (w, Some("water")),
                 None => continue,
             },
@@ -130,7 +134,8 @@ fn json(jar: &Jar, path: &str) -> Option<Value> {
     serde_json::from_slice(&jar.read(path)?).ok()
 }
 
-/// Every block's colour from above, by name without the namespace.
+/// Every block's colour from above, by name without the namespace. Ages that differ from the
+/// block's first state are added as `name[age=N]`.
 fn blocks(jar: &Jar) -> BTreeMap<String, [u8; 4]> {
     let mut out = BTreeMap::new();
     for path in jar.names() {
@@ -143,14 +148,38 @@ fn blocks(jar: &Jar) -> BTreeMap<String, [u8; 4]> {
         let Some(state) = json(jar, path) else {
             continue;
         };
-        let Some(model) = first_model(&state) else {
+        let colour = |model: &str| average(jar, &top_texture(jar, model)?);
+        let Some(first) = first_model(&state).and_then(|m| colour(&m)) else {
             continue;
         };
-        let Some(texture) = top_texture(jar, &model) else {
-            continue;
-        };
-        if let Some(rgba) = average(jar, &texture) {
-            out.insert(name.to_owned(), rgba);
+        out.insert(name.to_owned(), first);
+        for (age, model) in age_models(&state) {
+            if let Some(rgba) = colour(&model).filter(|c| *c != first) {
+                out.insert(format!("{name}[age={age}]"), rgba);
+            }
+        }
+    }
+    out
+}
+
+/// The model of a variant or part, the first if there are several to choose from.
+fn model(v: &Value) -> Option<String> {
+    let v = v.as_array().and_then(|a| a.first()).unwrap_or(v);
+    v.get("model")?.as_str().map(str::to_owned)
+}
+
+/// The first model for each `age` a block can have.
+fn age_models(state: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (key, variant) in state
+        .get("variants")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
+        let age = key.split(',').find_map(|p| p.strip_prefix("age="));
+        if let (Some(age), Some(model)) = (age, model(variant)) {
+            out.entry(age.to_owned()).or_insert(model);
         }
     }
     out
@@ -158,18 +187,14 @@ fn blocks(jar: &Jar) -> BTreeMap<String, [u8; 4]> {
 
 /// The model of a block's first state, from either form of block state file.
 fn first_model(state: &Value) -> Option<String> {
-    let pick = |v: &Value| -> Option<String> {
-        let v = v.as_array().and_then(|a| a.first()).unwrap_or(v);
-        v.get("model")?.as_str().map(str::to_owned)
-    };
     if let Some(variants) = state.get("variants").and_then(Value::as_object) {
         return variants
             .get("")
             .or_else(|| variants.values().next())
-            .and_then(pick);
+            .and_then(model);
     }
     let parts = state.get("multipart")?.as_array()?;
-    parts.iter().find_map(|p| p.get("apply").and_then(pick))
+    parts.iter().find_map(|p| p.get("apply").and_then(model))
 }
 
 /// `minecraft:block/stone` or `block/stone` to a path in the jar.
@@ -409,6 +434,11 @@ mod tests {
             ("assets/minecraft/blockstates/kelp.json", br#"{"variants":{"":{"model":"block/kelp"}}}"#.to_vec()),
             ("assets/minecraft/models/block/kelp.json", br#"{"textures":{"cross":"block/kelp"}}"#.to_vec()),
             ("assets/minecraft/textures/block/kelp.png", solid(0, 255, 0)),
+            // Sprouts are see-through, and ages that look the same share a line.
+            ("assets/minecraft/blockstates/wheat.json", br#"{"variants":{"age=0":{"model":"block/wheat_0"},"age=1":{"model":"block/wheat_0"},"age=2":{"model":"block/wheat_2"}}}"#.to_vec()),
+            ("assets/minecraft/models/block/wheat_0.json", br#"{"textures":{"crop":"block/glass"}}"#.to_vec()),
+            ("assets/minecraft/models/block/wheat_2.json", br#"{"textures":{"crop":"block/wheat_2"}}"#.to_vec()),
+            ("assets/minecraft/textures/block/wheat_2.png", solid(166, 151, 73)),
             ("assets/minecraft/textures/colormap/grass.png", png(256, 256, &grass)),
             ("data/minecraft/worldgen/biome/plains.json", br##"{"temperature":0.8,"downfall":0.4,"effects":{"water_color":"#3f76e4"}}"##.to_vec()),
             ("data/minecraft/worldgen/biome/swamp.json", br##"{"temperature":0.8,"downfall":0.9,"effects":{"foliage_color":"#6a7039","grass_color_modifier":"swamp","water_color":6388580}}"##.to_vec()),
@@ -427,6 +457,8 @@ mod tests {
             "block minecraft:glass 00000000",
             "block minecraft:water c8c8c8 water",
             "block minecraft:kelp c8c8c8 water",
+            "block minecraft:wheat 00000000",
+            "block minecraft:wheat[age=2] a69749",
             "biome minecraft:plains 123456 77ab2f 3f76e4",
             "biome minecraft:swamp 6a7039 6a7039 617b64",
         ] {
@@ -435,6 +467,7 @@ mod tests {
                 "missing {line:?} in\n{text}"
             );
         }
+        assert!(!text.contains("wheat[age=1]"), "{text}");
         let p = Palette::parse(&text).unwrap();
         assert_eq!(p.block(p.block_id("minecraft:kelp")).tint, Tint::Water);
     }

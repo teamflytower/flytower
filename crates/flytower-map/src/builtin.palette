@@ -73,7 +73,25 @@ block minecraft:dead_bush 6b4f29
 block minecraft:pumpkin c6761b
 block minecraft:melon 6f912f
 block minecraft:hay_block a68b0c
-block minecraft:wheat a8964b
+block minecraft:wheat 00000000
+block minecraft:wheat[age=4] 258412
+block minecraft:wheat[age=5] 3f8112
+block minecraft:wheat[age=6] 8d8525
+block minecraft:wheat[age=7] a69749
+block minecraft:carrots 00000000
+block minecraft:carrots[age=4] 387125
+block minecraft:carrots[age=5] 387125
+block minecraft:carrots[age=6] 387125
+block minecraft:carrots[age=7] 517c25
+block minecraft:potatoes 00000000
+block minecraft:potatoes[age=7] 54872f
+block minecraft:beetroots 00000000
+block minecraft:beetroots[age=2] 458227
+block minecraft:beetroots[age=3] 5d5b1e
+block minecraft:nether_wart 00000000
+block minecraft:nether_wart[age=1] 731112
+block minecraft:nether_wart[age=2] 731112
+block minecraft:nether_wart[age=3] 6f1213
 
 # Trees
 block minecraft:oak_leaves 8a8a8a foliage
