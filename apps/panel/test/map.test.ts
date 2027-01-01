@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
@@ -121,7 +128,7 @@ describe('map service', () => {
       join(root, 'maps', 'servers', 'survival'),
       '--progress',
       '--palette',
-      join(root, 'maps', 'palettes', '26.3.palette'),
+      join(root, 'maps', 'palettes', '26.3-2.palette'),
     ])
     expect(published).toContain('drawing')
     expect(published.at(-1)).toBe('idle')
@@ -153,6 +160,17 @@ describe('map service', () => {
     expect(runs.at(-1)).toContain('--full')
     const again = new MapService(deps)
     expect((await again.status('survival')).lastPass?.full).toBe(true)
+  })
+
+  it('replaces a palette made before palettes were numbered', async () => {
+    const { service, root, palettes } = setup()
+    const dir = join(root, 'maps', 'palettes')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, '26.3.palette'), 'block minecraft:wheat 00000000\n')
+    await service.sync('survival')
+    await service.draw('survival')
+    expect(palettes).toEqual(['26.3'])
+    expect(readdirSync(dir)).toEqual(['26.3-2.palette'])
   })
 
   it('falls back to the built-in colours when the jar cannot be fetched', async () => {

@@ -96,6 +96,10 @@ interface Live {
   loaded: boolean
 }
 
+/** Part of each palette's file name. Raise it when `flytower-map palette` writes something
+ * new, so servers stop using the palettes they already have. */
+const PALETTE = 2
+
 const SAFE_VERSION = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
 export class MapService {
@@ -340,15 +344,19 @@ export class MapService {
   private async palette(name: string): Promise<string | null> {
     const mc = this.deps.minecraft(name)
     if (!mc || !SAFE_VERSION.test(mc)) return null
-    const dest = join(this.deps.mapsDir, 'palettes', `${mc}.palette`)
+    const dir = join(this.deps.mapsDir, 'palettes')
+    const dest = join(dir, `${mc}-${PALETTE}.palette`)
     if (existsSync(dest)) return dest
     let making = this.palettes.get(mc)
     if (!making) {
       making = (async () => {
         try {
-          await mkdir(join(this.deps.mapsDir, 'palettes'), { recursive: true })
+          await mkdir(dir, { recursive: true })
           await this.deps.makePalette(mc, dest)
-          return existsSync(dest) ? dest : null
+          if (!existsSync(dest)) return null
+          // The one from before palettes were numbered.
+          await rm(join(dir, `${mc}.palette`), { force: true })
+          return dest
         } catch (err) {
           console.error(`[flytower] couldn't make the map colours for ${mc}`, err)
           return null
