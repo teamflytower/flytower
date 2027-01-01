@@ -7,12 +7,15 @@
 //! block minecraft:stone 7d7d7d
 //! block minecraft:grass_block 949494 grass
 //! block minecraft:glass 00000000
+//! block minecraft:wheat 00000000
+//! block minecraft:wheat[age=7] a69749
 //! biome minecraft:plains 91bd59 77ab2f 3f76e4
 //! ```
 //!
 //! A block has a colour (`rrggbb`, or `rrggbbaa` where alpha `00` means "see through, keep
 //! looking down") and an optional tint: `grass`, `foliage` or `water`. Tinted colours are
-//! multiplied by the biome's colour, as the game does. A biome has its grass, foliage and
+//! multiplied by the biome's colour, as the game does. `[age=N]` after the name is for blocks
+//! that look different as they grow; an age without its own line uses the plain one. A biome has its grass, foliage and
 //! water colours.
 //!
 //! The full palette is made from the game's own textures (`flytower-map palette`). A smaller
@@ -188,6 +191,16 @@ impl Palette {
     #[must_use]
     pub fn block_id(&self, name: &str) -> BlockId {
         self.block_ids.get(name).copied().unwrap_or(UNKNOWN_BLOCK)
+    }
+
+    /// A block that has an age, like a crop. Ages that look the same as the plain block have
+    /// no line of their own.
+    #[must_use]
+    pub fn aged_block_id(&self, name: &str, age: &str) -> BlockId {
+        self.block_ids
+            .get(&format!("{name}[age={age}]"))
+            .copied()
+            .unwrap_or_else(|| self.block_id(name))
     }
 
     #[must_use]
