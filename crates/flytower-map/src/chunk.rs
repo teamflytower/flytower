@@ -156,10 +156,7 @@ pub fn decode(nbt: &Tag, palette: &Palette) -> Result<Option<Chunk>, &'static st
             .get("palette")
             .and_then(Tag::as_list)
             .unwrap_or(&[]);
-        let ids = names
-            .iter()
-            .map(|s| block_name(s).map_or(AIR, |n| palette.block_id(n)))
-            .collect();
+        let ids = names.iter().map(|s| block_id(s, palette)).collect();
         let data = block_states
             .get("data")
             .and_then(Tag::as_longs)
@@ -199,6 +196,22 @@ fn biomes(palette: Vec<u16>, data: &[i64]) -> Result<Packed, &'static str> {
     } else {
         Packed::new(palette, data, BIOME_CELLS, 1)
     }
+}
+
+/// The colour for a block palette entry: by its name, and its age if it has one.
+fn block_id(entry: &Tag, palette: &Palette) -> BlockId {
+    let Some(name) = block_name(entry) else {
+        return AIR;
+    };
+    let age = ["Properties", "properties"]
+        .into_iter()
+        .find_map(|key| entry.get(key))
+        .and_then(|p| p.get("age"))
+        .and_then(Tag::as_str);
+    age.map_or_else(
+        || palette.block_id(name),
+        |age| palette.aged_block_id(name, age),
+    )
 }
 
 /// A block palette entry's name. Up to Minecraft 26.2 every entry is `{Name, Properties}`.
@@ -321,6 +334,37 @@ mod tests {
             let section = &chunk.sections[0];
             assert_eq!(section.block(3, 0, 7), want, "{entries:?}");
             assert_eq!(section.block(3, 1, 7), section.block(0, 15, 0));
+        }
+    }
+
+    #[test]
+    fn crops_are_coloured_by_age() {
+        let palette =
+            Palette::parse("block minecraft:wheat 00000000\nblock minecraft:wheat[age=7] a69749\n")
+                .unwrap();
+        let sprout = palette.block_id("minecraft:wheat");
+        let ripe = palette.aged_block_id("minecraft:wheat", "7");
+        assert_ne!(sprout, ripe);
+        let wheat = |name: &str, properties: &str, age: &str| {
+            compound(vec![
+                (name, text("minecraft:wheat")),
+                (properties, compound(vec![("age", text(age))])),
+            ])
+        };
+        for (entry, want) in [
+            (wheat("Name", "Properties", "7"), ripe),
+            (wheat("id", "properties", "7"), ripe),
+            (wheat("id", "properties", "3"), sprout),
+            // From 26.3 the default state, age 0, is just the name.
+            (text("minecraft:wheat"), sprout),
+        ] {
+            let chunk = decode(
+                &chunk_with(vec![text("minecraft:air"), entry.clone()]),
+                &palette,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(chunk.sections[0].block(3, 0, 7), want, "{entry:?}");
         }
     }
 
